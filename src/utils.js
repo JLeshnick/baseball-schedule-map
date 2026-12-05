@@ -77,6 +77,14 @@ export function teamLogoUrl(teamId) {
   return `https://www.mlbstatic.com/team-logos/${teamId}.svg`;
 }
 
+export function getTeamHomepageUrl(teamId, parentOrgId) {
+  const direct = TEAM_BY_ID.get(teamId);
+  if (direct?.slug) return `https://www.mlb.com/${direct.slug}`;
+  const parent = parentOrgId ? TEAM_BY_ID.get(parentOrgId) : null;
+  if (parent?.slug) return `https://www.mlb.com/${parent.slug}`;
+  return '';
+}
+
 export function getTeamAccentColor(teamId, parentOrgId) {
   const direct = TEAM_BY_ID.get(teamId);
   if (direct) return direct.color;

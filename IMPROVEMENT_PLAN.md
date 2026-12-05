@@ -55,8 +55,10 @@ Living checklist for improving **Baseball Schedule Map**. Update checkboxes (`- 
 
 ## Phase 4: Signature Baseball Features & Test DX
 
-- [ ] **4.1 Rich on-demand ballpark scorecard** (probable pitchers, live inning/outs/runners, W/L/S, Gameday link)
-- [ ] **4.2 Ballpark Road Trip / "Games Near Me" planner + `.ics` export**
-- [ ] **4.3 One-click Share button with copy toast**
-- [ ] **4.4 Historical seasons (`2005–Present`), WBC (`sportId=51`), Arizona Fall League (`sportId=17`) & Day/Night filter**
-- [ ] **4.5 Test DX improvements** (silence Node `localStorage` warning, injectable retry delay `<100ms`, bundle/scrubber/de-overlap unit tests)
+- [x] **4.1 Rich on-demand ballpark scorecard & team homepages** (`src/teams.js`, `src/utils.js`, `src/api.js`, `src/detail.js`, `styles.css`)
+  - Added canonical MLB.com team homepage links on matchup & off-day cards, probable pitchers, live inning/outs + SVG base-runner diamond, W/L/S decisions, broadcasts, and Gameday links.
+- [~] **4.2 Ballpark Road Trip / "Games Near Me" planner + `.ics` export** — Removed per user preference.
+- [x] **4.3 One-click Share button with copy toast** (`index.html`, `src/ui.js`, `src/events.js`, `styles.css`)
+- [x] **4.4 Historical seasons (`2005–Present`), WBC (`sportId=51`), Arizona Fall League (`sportId=17`) & Day/Night filter** (`src/teams.js`, `src/schedule.js`, `src/url.js`, `src/events.js`, `index.html`)
+- [x] **4.5 Test DX improvements** (`src/state.js`, `src/api.js`, `test/fetch.test.js`, `test/dates.test.js`, `test/sw.test.js`)
+  - Silenced Node `localStorage` warning, added injectable `baseDelayMs` for fast retry tests, and added homepage URL and `app.js` bundle `vm.Script` tests.

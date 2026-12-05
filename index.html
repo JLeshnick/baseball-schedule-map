@@ -98,6 +98,22 @@
 
         <button
           type="button"
+          id="btn-share-view"
+          class="icon-btn"
+          title="Share current view link"
+          aria-label="Share current view"
+        >
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="18" cy="5" r="3" />
+            <circle cx="6" cy="12" r="3" />
+            <circle cx="18" cy="19" r="3" />
+            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+          </svg>
+        </button>
+
+        <button
+          type="button"
           id="btn-shortcuts"
           class="icon-btn hide-sm"
           title="Keyboard shortcuts (?)"
@@ -196,6 +212,8 @@
                 <label class="level-check-chip"><input type="checkbox" class="sidebar-level-cb" data-sport-id="12" /><span>AA</span></label>
                 <label class="level-check-chip"><input type="checkbox" class="sidebar-level-cb" data-sport-id="13" /><span>A+</span></label>
                 <label class="level-check-chip"><input type="checkbox" class="sidebar-level-cb" data-sport-id="14" /><span>A</span></label>
+                <label class="level-check-chip"><input type="checkbox" class="sidebar-level-cb" data-sport-id="51" /><span>WBC</span></label>
+                <label class="level-check-chip"><input type="checkbox" class="sidebar-level-cb" data-sport-id="17" /><span>AFL</span></label>
               </div>
             </div>
 
@@ -317,7 +335,7 @@
 
             <div class="option-box">
               <div class="option-box-header">
-                <span class="option-box-title">Schedule range</span>
+                <span class="option-box-title">Schedule range &amp; time</span>
               </div>
               <div class="checkbox-group">
                 <label class="control-label">
@@ -327,6 +345,14 @@
                     <span class="control-sub">Expand slider beyond the regular season</span>
                   </div>
                 </label>
+                <div class="full-route-row">
+                  <span class="full-route-label">First pitch time</span>
+                  <div class="sub-tab-nav marker-size-nav" role="group" aria-label="Day or night games">
+                    <button type="button" class="sub-tab-btn day-night-btn active" data-dn="all" aria-pressed="true">All</button>
+                    <button type="button" class="sub-tab-btn day-night-btn" data-dn="day" aria-pressed="false">Day</button>
+                    <button type="button" class="sub-tab-btn day-night-btn" data-dn="night" aria-pressed="false">Night</button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -362,6 +388,10 @@
           <div class="status-banner status-tracing hidden" id="status-tracing">
             <span id="status-tracing-text">Tracing route</span>
             <button type="button" id="btn-clear-tracing" class="btn btn-secondary btn-xs">Clear</button>
+          </div>
+
+          <div class="status-banner status-toast hidden" id="status-toast" role="status">
+            <span id="status-toast-text">Copied</span>
           </div>
 
           <div class="out-of-view-bar hidden" id="out-of-view-bar"></div>

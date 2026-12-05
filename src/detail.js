@@ -1,6 +1,7 @@
 import { state, dom, view } from './state.js';
 import { scheduleUrlSync } from './url.js';
-import { formatDisplayDate, formatLocalFirstPitch, getLevelCode, getLevelLabel, html, setHtml } from './utils.js';
+import { formatDisplayDate, formatLocalFirstPitch, getLevelCode, getLevelLabel, getTeamHomepageUrl, html, raw, setHtml } from './utils.js';
+import { getCachedGameDetail, fetchGameDetails } from './api.js';
 import { renderTimelineDecorations } from './scrubber.js';
 import { isPostponedOrCancelled, isSuspendedGame, isDelayedGame, isLiveGame, isFinalGame, isNeutralSiteGame, gameTypeLabel } from './schedule.js';
 import { buildLogoImgHtml, renderCurrentDate } from './markers.js';
@@ -35,6 +36,19 @@ export function openDetailDrawer(group) {
   const activeEl = document.querySelector(`[data-venue-key="${CSS.escape(group.key)}"]`);
   if (activeEl) activeEl.classList.add('is-selected');
   scheduleUrlSync();
+
+  if (group.type === 'game' && group.entries?.length) {
+    const pks = group.entries.map(e => e.game.pk).filter(Boolean);
+    if (pks.length > 0) {
+      fetchGameDetails(pks)
+        .then(() => {
+          if (state.activeVenueKey === group.key) renderDetailDrawerContent(group);
+        })
+        .catch(() => {
+          // On-demand enrichment is best-effort
+        });
+    }
+  }
 }
 
 export function closeDetailDrawer() {
@@ -63,6 +77,10 @@ export function renderDetailDrawerContent(group) {
     const affNote = group.team.sportId !== 1 && group.team.parentOrgAbbr
       ? ` · ${group.team.parentOrgAbbr} affiliate`
       : '';
+    const offUrl = getTeamHomepageUrl(group.team.id, group.team.parentOrgId);
+    const offNameHtml = offUrl
+      ? html`<a class="team-homepage-link" href="${offUrl}" target="_blank" rel="noopener" title="Open team homepage">${group.team.name}</a>`
+      : html`<strong>${group.team.name}</strong>`;
     setHtml(dom.detailBadges, html`
       <span class="detail-badge badge-level">${getLevelCode(group.team.sportId)}</span>
       <span class="detail-badge">Off day</span>
@@ -73,7 +91,7 @@ export function renderDetailDrawerContent(group) {
           ${buildLogoImgHtml(group.team.id, group.team.abbr, '')}
         </div>
         <div>
-          <strong>${group.team.name}</strong>
+          ${offNameHtml}
           <p>${levelText + affNote}</p>
           <p>No game scheduled on ${formatDisplayDate(state.selectedDate)}</p>
         </div>
@@ -157,12 +175,62 @@ export function renderDetailDrawerContent(group) {
     const awayTracing = state.fullSeasonRouteTeamKey === awayRouteKey;
     const homeTracing = state.fullSeasonRouteTeamKey === homeRouteKey;
 
+    const detail = getCachedGameDetail(g.pk);
+    if (final && detail?.linescore?.inningsCount > 9) {
+      statusLabel = `Final/${detail.linescore.inningsCount}`;
+    }
+
+    const awayUrl = getTeamHomepageUrl(g.away.id, g.away.parentOrgId);
+    const homeUrl = getTeamHomepageUrl(g.home.id, g.home.parentOrgId);
+    const awayNameHtml = awayUrl
+      ? html`<a class="matchup-team-name team-homepage-link" href="${awayUrl}" target="_blank" rel="noopener" title="Open team homepage">${g.away.name}</a>`
+      : html`<span class="matchup-team-name">${g.away.name}</span>`;
+    const homeNameHtml = homeUrl
+      ? html`<a class="matchup-team-name team-homepage-link" href="${homeUrl}" target="_blank" rel="noopener" title="Open team homepage">${g.home.name}</a>`
+      : html`<span class="matchup-team-name">${g.home.name}</span>`;
+
+    let liveBarHtml = '';
+    if (live && detail?.linescore?.currentInningOrdinal) {
+      const ls = detail.linescore;
+      const halfArrow = ls.inningState === 'Top' ? '▲' : (ls.inningState === 'Bottom' ? '▼' : ls.inningState);
+      const outsText = ls.outs != null ? `${ls.outs} ${ls.outs === 1 ? 'out' : 'outs'}` : '';
+      const diamondSvg = raw(
+        `<svg class="base-diamond" viewBox="0 0 24 24" aria-hidden="true">` +
+        `<polygon points="12,3 15.5,6.5 12,10 8.5,6.5" class="${ls.second ? 'base-on' : 'base-off'}"/>` +
+        `<polygon points="17.5,8.5 21,12 17.5,15.5 14,12" class="${ls.first ? 'base-on' : 'base-off'}"/>` +
+        `<polygon points="6.5,8.5 10,12 6.5,15.5 3,12" class="${ls.third ? 'base-on' : 'base-off'}"/>` +
+        `</svg>`
+      );
+      liveBarHtml = html`
+        <div class="live-linescore-bar">
+          <span>${halfArrow} ${ls.currentInningOrdinal}${outsText ? ` · ${outsText}` : ''}</span>
+          ${diamondSvg}
+        </div>
+      `;
+    }
+
+    const extraInfo = [];
+    if (!live && !final && detail && (detail.awayPitcher || detail.homePitcher)) {
+      extraInfo.push(`SP: ${detail.awayPitcher || 'TBD'} vs ${detail.homePitcher || 'TBD'}`);
+    }
+    if (final && detail?.decisions?.winner) {
+      const decParts = [`W: ${detail.decisions.winner}`];
+      if (detail.decisions.loser) decParts.push(`L: ${detail.decisions.loser}`);
+      if (detail.decisions.save) decParts.push(`S: ${detail.decisions.save}`);
+      extraInfo.push(decParts.join(' · '));
+    }
+    if (detail?.broadcasts?.length) {
+      extraInfo.push(`TV: ${detail.broadcasts.join(', ')}`);
+    }
+
     return html`
       <article class="matchup-card">
         <div class="matchup-card-top">
           <span class="matchup-time">${gameHeaderLeft}</span>
           <span class="game-status-text ${statusClass}">${statusLabel}</span>
         </div>
+
+        ${liveBarHtml}
 
         <div class="matchup-teams">
           <div class="matchup-team-row ${awayLoser ? 'is-loser' : ''}">
@@ -171,7 +239,7 @@ export function renderDetailDrawerContent(group) {
                 ${buildLogoImgHtml(g.away.id, g.away.abbr, '')}
               </span>
               <div class="matchup-team-info">
-                <span class="matchup-team-name">${g.away.name}</span>
+                ${awayNameHtml}
                 <span class="matchup-team-meta">${awayMetaParts.join(' · ')}</span>
               </div>
             </div>
@@ -187,7 +255,7 @@ export function renderDetailDrawerContent(group) {
                 ${buildLogoImgHtml(g.home.id, g.home.abbr, '')}
               </span>
               <div class="matchup-team-info">
-                <span class="matchup-team-name">${g.home.name}</span>
+                ${homeNameHtml}
                 <span class="matchup-team-meta">${homeMetaParts.join(' · ')}</span>
               </div>
             </div>
@@ -198,12 +266,17 @@ export function renderDetailDrawerContent(group) {
           </div>
         </div>
 
+        ${extraInfo.length > 0 ? html`<div class="matchup-note">${extraInfo.join(' · ')}</div>` : ''}
         ${notes.length > 0 ? html`<div class="matchup-note">${notes.join(' · ')}</div>` : ''}
+
+        <div class="matchup-card-footer">
+          <a class="gameday-link" href="${`https://www.mlb.com/gameday/${g.pk}`}" target="_blank" rel="noopener">Gameday ↗</a>
+        </div>
       </article>
     `;
   })}`);
 
-  dom.detailBody.querySelectorAll('.trace-team-btn').forEach(btn => {
+  dom.detailBody.querySelectorAll('.trace-team-btn[data-trace-key]').forEach(btn => {
     btn.addEventListener('click', () => {
       const key = btn.dataset.traceKey;
       const next = state.fullSeasonRouteTeamKey === key ? '' : key;

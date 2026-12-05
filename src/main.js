@@ -7,7 +7,7 @@ import { startLiveRefresh } from './api.js';
 import { loadEnabledLevels } from './schedule.js';
 import { initMap } from './map.js';
 import { syncLevelControlsUI, buildOrgSidebarList, rebuildMilbSidebarList } from './sidebar.js';
-import { populateSeasonSelect, populateFullSeasonRouteSelect, bindEvents } from './events.js';
+import { populateSeasonSelect, populateFullSeasonRouteSelect, bindEvents, syncDayNightUI } from './events.js';
 
 // --------------------------------------------------------------------------
 // 13. Bootstrap
@@ -21,6 +21,7 @@ export function cacheDomReferences() {
   dom.selectMapStyle = document.getElementById('select-map-style');
   dom.btnResetView = document.getElementById('btn-reset-view');
   dom.btnRefreshData = document.getElementById('btn-refresh-data');
+  dom.btnShareView = document.getElementById('btn-share-view');
   dom.btnThemeToggle = document.getElementById('btn-theme-toggle');
 
   dom.btnLevelsMlb = document.getElementById('btn-levels-mlb');
@@ -52,6 +53,8 @@ export function cacheDomReferences() {
   dom.statusTracing = document.getElementById('status-tracing');
   dom.statusTracingText = document.getElementById('status-tracing-text');
   dom.btnClearTracing = document.getElementById('btn-clear-tracing');
+  dom.statusToast = document.getElementById('status-toast');
+  dom.statusToastText = document.getElementById('status-toast-text');
   dom.outOfViewBar = document.getElementById('out-of-view-bar');
 
   dom.sidebarBackdrop = document.getElementById('sidebar-backdrop');
@@ -145,6 +148,7 @@ export function init() {
   buildOrgSidebarList();
   rebuildMilbSidebarList();
   syncLevelControlsUI();
+  syncDayNightUI();
   initMap();
   bindEvents();
   bindKeyboardShortcuts();

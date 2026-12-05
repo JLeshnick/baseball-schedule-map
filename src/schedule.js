@@ -24,7 +24,22 @@ export function isTeamSelected(teamId, sportId, parentOrgId) {
   return state.selectedOrgs.size > 0;
 }
 
+export function isDayGame(game) {
+  if (!game?.dt || game.tba) return null;
+  const d = new Date(game.dt);
+  if (Number.isNaN(d.getTime()) || d.getUTCMinutes() === 33) return null;
+  return d.getHours() < 17;
+}
+
 export function isGameMatchingFilter(game) {
+  if (state.dayNightFilter && state.dayNightFilter !== 'all') {
+    const day = isDayGame(game);
+    if (day !== null) {
+      if (state.dayNightFilter === 'day' && !day) return false;
+      if (state.dayNightFilter === 'night' && day) return false;
+    }
+  }
+
   // When viewing a single team's full-season route, focus pins on that team alone
   if (state.fullSeasonRouteTeamKey) {
     const [spStr, idStr] = state.fullSeasonRouteTeamKey.split('_');

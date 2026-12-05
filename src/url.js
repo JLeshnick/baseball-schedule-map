@@ -57,6 +57,9 @@ export function decodeUrlState(search) {
   const venue = p.get('venue');
   if (venue && /^(v|off)-[\w.-]+$/.test(venue)) out.venue = venue;
 
+  const dn = p.get('dn');
+  if (dn === 'day' || dn === 'night') out.dn = dn;
+
   for (const [param, key] of [['full', 'full'], ['travel', 'travel'], ['offday', 'offday'], ['dim', 'dim']]) {
     if (p.get(param) === '1') out[key] = true;
   }
@@ -92,6 +95,7 @@ export function encodeUrlState(snap) {
     p.set('milb', entries.join(','));
   }
   if (snap.venue) p.set('venue', snap.venue);
+  if (snap.dn && snap.dn !== 'all') p.set('dn', snap.dn);
   if (snap.full) p.set('full', '1');
   if (snap.travel) p.set('travel', '1');
   if (snap.offday) p.set('offday', '1');
@@ -119,6 +123,7 @@ function snapshotFromState() {
     team: state.fullSeasonRouteTeamKey,
     milb: state.milbOverrides,
     venue: state.activeVenueKey,
+    dn: state.dayNightFilter,
     full: state.includeFullCalendar,
     travel: state.showTravelRoutes,
     offday: state.showOffDayTeams,
@@ -141,6 +146,7 @@ export function applyUrlState(search = window.location.search) {
   if (u.team) state.fullSeasonRouteTeamKey = u.team;
   if (u.milb) state.milbOverrides = new Map(u.milb);
   if (u.venue) state.pendingUrlVenueKey = u.venue;
+  if (u.dn) state.dayNightFilter = u.dn;
   if (u.full) state.includeFullCalendar = true;
   if (u.travel) state.showTravelRoutes = true;
   if (u.offday) state.showOffDayTeams = true;

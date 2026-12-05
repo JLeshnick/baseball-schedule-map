@@ -334,11 +334,65 @@ export async function normalizeSchedulePayload(season, sportId, rawJson) {
   };
 }
 
+const gameDetailCache = new Map();
+
+export function getCachedGameDetail(pk) {
+  return gameDetailCache.get(pk)?.data || null;
+}
+
+export async function fetchGameDetails(gamePks) {
+  const now = Date.now();
+  const toFetch = [];
+  for (const pk of gamePks) {
+    if (!pk) continue;
+    const entry = gameDetailCache.get(pk);
+    const ttl = entry?.isFinal ? 10 * 60 * 1000 : 45 * 1000;
+    if (!entry || now - entry.fetchedAt > ttl) {
+      toFetch.push(pk);
+    }
+  }
+  if (toFetch.length === 0) return;
+
+  const url = `https://statsapi.mlb.com/api/v1/schedule?gamePks=${toFetch.join(',')}&hydrate=linescore,decisions,probablePitchers,broadcasts(all)`;
+  const json = await fetchJsonWithRetry(url, { retries: 1, timeoutMs: 12000 });
+  for (const dateEntry of (json?.dates || [])) {
+    for (const g of (dateEntry.games || [])) {
+      const broadcasts = Array.from(new Set(
+        (g.broadcasts || []).map(b => b.name || b.callSign).filter(Boolean)
+      )).slice(0, 3);
+      const detail = {
+        awayPitcher: g.teams?.away?.probablePitcher?.fullName || '',
+        homePitcher: g.teams?.home?.probablePitcher?.fullName || '',
+        broadcasts,
+        linescore: g.linescore ? {
+          inningState: g.linescore.inningState || '',
+          currentInningOrdinal: g.linescore.currentInningOrdinal || '',
+          outs: typeof g.linescore.outs === 'number' ? g.linescore.outs : null,
+          inningsCount: g.linescore.currentInning || g.linescore.innings?.length || 0,
+          first: Boolean(g.linescore.offense?.first),
+          second: Boolean(g.linescore.offense?.second),
+          third: Boolean(g.linescore.offense?.third)
+        } : null,
+        decisions: g.decisions ? {
+          winner: g.decisions.winner?.fullName || '',
+          loser: g.decisions.loser?.fullName || '',
+          save: g.decisions.save?.fullName || ''
+        } : null
+      };
+      gameDetailCache.set(g.gamePk, {
+        fetchedAt: Date.now(),
+        isFinal: g.status?.abstractGameState === 'Final',
+        data: detail
+      });
+    }
+  }
+}
+
 const FETCH_TIMEOUT_MS = 25000;
 const FETCH_RETRIES = 2;
 
 /** fetch() with a timeout and bounded retry on network errors, timeouts, 5xx and 429. */
-export async function fetchJsonWithRetry(url, { retries = FETCH_RETRIES, timeoutMs = FETCH_TIMEOUT_MS } = {}) {
+export async function fetchJsonWithRetry(url, { retries = FETCH_RETRIES, timeoutMs = FETCH_TIMEOUT_MS, baseDelayMs = 600 } = {}) {
   let lastErr;
   for (let attempt = 0; attempt <= retries; attempt++) {
     const ctrl = new AbortController();
@@ -354,7 +408,7 @@ export async function fetchJsonWithRetry(url, { retries = FETCH_RETRIES, timeout
     }
     const permanent = lastErr.status >= 400 && lastErr.status < 500 && lastErr.status !== 429;
     if (permanent || attempt === retries) break;
-    await new Promise(r => setTimeout(r, 600 * 2 ** attempt));
+    if (baseDelayMs > 0) await new Promise(r => setTimeout(r, baseDelayMs * 2 ** attempt));
   }
   throw lastErr;
 }

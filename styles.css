@@ -598,7 +598,7 @@ html[data-theme="light"] .icon-sun {
 
 .sidebar-level-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(46px, 1fr));
   gap: 4px;
 }
 
@@ -1414,6 +1414,71 @@ html[data-theme="light"] .map-tiles-terrain {
   border-left: 1px solid var(--border);
 }
 
+.team-homepage-link {
+  color: inherit;
+  text-decoration: none;
+  transition: color var(--dur-fast) var(--ease);
+}
+
+.team-homepage-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.live-linescore-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  border-radius: var(--radius-xs);
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--accent);
+}
+
+.base-diamond {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.base-diamond .base-on {
+  fill: var(--accent);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.base-diamond .base-off {
+  fill: transparent;
+  stroke: var(--border-focus);
+  stroke-width: 1.5;
+}
+
+.matchup-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.gameday-link {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.gameday-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
 .matchup-note {
   padding-top: 8px;
   border-top: 1px solid var(--border);
@@ -2126,7 +2191,9 @@ footer.control-bar {
   outline-offset: 2px;
 }
 
-/* Stale / offline banner */
+.status-toast {
+  border-color: var(--accent);
+}
 .status-stale {
   border-color: var(--warning);
 }

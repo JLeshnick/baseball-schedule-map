@@ -70,6 +70,7 @@ export const state = {
   loadingLevels: new Set(),            // sportIds currently fetching
 
   includeFullCalendar: false,
+  dayNightFilter: 'all',               // 'all' | 'day' | 'night'
   showTravelRoutes: false,
   fullSeasonRouteTeamKey: '',        // e.g. "1_147" or "11_552"
   showOffDayTeams: false,
@@ -126,19 +127,21 @@ export function getInitialSeason() {
 }
 
 export function loadSavedTheme() {
+  if (typeof window === 'undefined') return 'dark';
   try {
     const saved = localStorage.getItem(STORAGE_THEME_KEY);
     if (saved === 'light' || saved === 'dark') return saved;
   } catch {
     // Ignore storage errors
   }
-  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: light)').matches) {
+  if (window.matchMedia?.('(prefers-color-scheme: light)').matches) {
     return 'light';
   }
   return 'dark';
 }
 
 export function loadSavedMapStyle() {
+  if (typeof window === 'undefined') return 'canvas';
   try {
     const saved = localStorage.getItem(STORAGE_MAP_STYLE_KEY);
     if (saved === 'terrain' || saved === 'canvas' || saved === 'satellite') return saved;
@@ -149,6 +152,7 @@ export function loadSavedMapStyle() {
 }
 
 export function loadSavedMarkerSize() {
+  if (typeof window === 'undefined') return 'normal';
   try {
     const saved = localStorage.getItem(STORAGE_MARKER_SIZE_KEY);
     if (saved === 'small' || saved === 'normal' || saved === 'large') return saved;

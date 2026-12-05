@@ -162,7 +162,7 @@ function getTimelineSeriesKey(dates) {
   const levels = Array.from(state.enabledLevels).sort((a, b) => a - b).join(',');
   const orgs = Array.from(state.selectedOrgs).sort((a, b) => a - b).join(',');
   const milb = Array.from(state.milbOverrides.entries()).sort(([a], [b]) => a - b).map(([k, v]) => `${k}:${v}`).join(',');
-  return `${state.season}|${levels}|${state.includeFullCalendar}|${orgs}|${milb}|${state.fullSeasonRouteTeamKey}|${dates[0]}-${dates[dates.length - 1]}|${state.lastUpdatedAt || 0}`;
+  return `${state.season}|${levels}|${state.includeFullCalendar}|${state.dayNightFilter}|${orgs}|${milb}|${state.fullSeasonRouteTeamKey}|${dates[0]}-${dates[dates.length - 1]}|${state.lastUpdatedAt || 0}`;
 }
 
 export function renderTimelineDecorations() {

@@ -9,18 +9,30 @@ import { setMarkerSize, applyTheme, setMapStyle, resetMapView } from './map.js';
 import { renderTravelRoutes, renderCurrentDate } from './markers.js';
 import { closeDetailDrawer } from './detail.js';
 import { applySidebarSearch, setSidebarMainTab, setSidebarTab, syncFilterUI, setSidebarOpen, syncLevelControlsUI } from './sidebar.js';
-import { openShortcutsHelp } from './ui.js';
+import { openShortcutsHelp, showToast } from './ui.js';
 
 // --------------------------------------------------------------------------
 // 12. Season Dropdown & Event Wiring
 // --------------------------------------------------------------------------
 export function populateSeasonSelect() {
   const nowYear = new Date().getFullYear();
-  const seasons = new Set([2025, 2026, 2027, nowYear, nowYear + 1, state.season]);
-  const sorted = Array.from(seasons).sort((a, b) => a - b);
+  const maxYear = Math.max(2027, nowYear + 1, state.season);
+  const minYear = Math.min(2005, state.season);
+  const sorted = [];
+  for (let yr = maxYear; yr >= minYear; yr--) {
+    sorted.push(yr);
+  }
 
   setHtml(dom.seasonSelect, html`${sorted.map(yr => html`<option value="${yr}">${yr}</option>`)}`);
   dom.seasonSelect.value = String(state.season);
+}
+
+export function syncDayNightUI() {
+  document.querySelectorAll('.day-night-btn').forEach(btn => {
+    const on = btn.dataset.dn === state.dayNightFilter;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', String(on));
+  });
 }
 
 export function populateFullSeasonRouteSelect() {
@@ -142,6 +154,33 @@ export function bindEvents() {
 
   dom.btnRefreshData.addEventListener('click', () => {
     loadEnabledLevels({ forceRefresh: true, allowSeasonFallback: false, preferResetDate: false });
+  });
+
+  dom.btnShareView?.addEventListener('click', async () => {
+    const url = window.location.href;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: document.title, url });
+        return;
+      } catch {
+        // Fallback to clipboard if user cancels or share fails
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('Link copied to clipboard');
+    } catch {
+      showToast('Copy URL from address bar');
+    }
+  });
+
+  document.querySelectorAll('.day-night-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.dayNightFilter = btn.dataset.dn || 'all';
+      syncDayNightUI();
+      renderTimelineDecorations();
+      renderCurrentDate();
+    });
   });
 
   dom.btnThemeToggle.addEventListener('click', () => {
@@ -282,6 +321,7 @@ export function bindEvents() {
     const u = applyUrlState(window.location.search);
     if (dom.seasonSelect) dom.seasonSelect.value = String(state.season);
     syncLevelControlsUI();
+    syncDayNightUI();
     syncFilterUI();
     if (u.map && view.map) {
       view.suppressNextMoveEnd = true;

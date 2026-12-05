@@ -11,7 +11,9 @@
     { id: 11, code: 'AAA', label: 'Triple-A' },
     { id: 12, code: 'AA',  label: 'Double-A' },
     { id: 13, code: 'A+',  label: 'High-A' },
-    { id: 14, code: 'A',   label: 'Single-A' }
+    { id: 14, code: 'A',   label: 'Single-A' },
+    { id: 51, code: 'WBC', label: 'World Baseball Classic' },
+    { id: 17, code: 'AFL', label: 'Arizona Fall League' }
   ];
 
   const LEVEL_BY_ID = new Map(LEVELS.map(l => [l.id, l]));
@@ -19,162 +21,162 @@
   const MLB_TEAMS = [
     // AL East
     {
-      id: 110, name: 'Baltimore Orioles', shortName: 'Orioles', abbr: 'BAL',
+      id: 110, name: 'Baltimore Orioles', shortName: 'Orioles', abbr: 'BAL', slug: 'orioles',
       league: 'AL', division: 'AL East', color: '#DF4601', altColor: '#a1a1aa',
       venue: { name: 'Oriole Park at Camden Yards', city: 'Baltimore', state: 'MD', country: 'USA', lat: 39.2839, lng: -76.6217 }
     },
     {
-      id: 111, name: 'Boston Red Sox', shortName: 'Red Sox', abbr: 'BOS',
+      id: 111, name: 'Boston Red Sox', shortName: 'Red Sox', abbr: 'BOS', slug: 'redsox',
       league: 'AL', division: 'AL East', color: '#BD3039', altColor: '#60a5fa',
       venue: { name: 'Fenway Park', city: 'Boston', state: 'MA', country: 'USA', lat: 42.3467, lng: -71.0972 }
     },
     {
-      id: 147, name: 'New York Yankees', shortName: 'Yankees', abbr: 'NYY',
+      id: 147, name: 'New York Yankees', shortName: 'Yankees', abbr: 'NYY', slug: 'yankees',
       league: 'AL', division: 'AL East', color: '#3b82f6', altColor: '#a1a1aa',
       venue: { name: 'Yankee Stadium', city: 'Bronx', state: 'NY', country: 'USA', lat: 40.8296, lng: -73.9262 }
     },
     {
-      id: 139, name: 'Tampa Bay Rays', shortName: 'Rays', abbr: 'TB',
+      id: 139, name: 'Tampa Bay Rays', shortName: 'Rays', abbr: 'TB', slug: 'rays',
       league: 'AL', division: 'AL East', color: '#38bdf8', altColor: '#818cf8',
       venue: { name: 'Tropicana Field', city: 'St. Petersburg', state: 'FL', country: 'USA', lat: 27.7682, lng: -82.6534 }
     },
     {
-      id: 141, name: 'Toronto Blue Jays', shortName: 'Blue Jays', abbr: 'TOR',
+      id: 141, name: 'Toronto Blue Jays', shortName: 'Blue Jays', abbr: 'TOR', slug: 'bluejays',
       league: 'AL', division: 'AL East', color: '#2563eb', altColor: '#ef4444',
       venue: { name: 'Rogers Centre', city: 'Toronto', state: 'ON', country: 'Canada', lat: 43.6414, lng: -79.3894 }
     },
 
     // AL Central
     {
-      id: 145, name: 'Chicago White Sox', shortName: 'White Sox', abbr: 'CWS',
+      id: 145, name: 'Chicago White Sox', shortName: 'White Sox', abbr: 'CWS', slug: 'whitesox',
       league: 'AL', division: 'AL Central', color: '#a1a1aa', altColor: '#52525b',
       venue: { name: 'Rate Field', city: 'Chicago', state: 'IL', country: 'USA', lat: 41.8300, lng: -87.6339 }
     },
     {
-      id: 114, name: 'Cleveland Guardians', shortName: 'Guardians', abbr: 'CLE',
+      id: 114, name: 'Cleveland Guardians', shortName: 'Guardians', abbr: 'CLE', slug: 'guardians',
       league: 'AL', division: 'AL Central', color: '#E31937', altColor: '#60a5fa',
       venue: { name: 'Progressive Field', city: 'Cleveland', state: 'OH', country: 'USA', lat: 41.4962, lng: -81.6852 }
     },
     {
-      id: 116, name: 'Detroit Tigers', shortName: 'Tigers', abbr: 'DET',
+      id: 116, name: 'Detroit Tigers', shortName: 'Tigers', abbr: 'DET', slug: 'tigers',
       league: 'AL', division: 'AL Central', color: '#FA4616', altColor: '#60a5fa',
       venue: { name: 'Comerica Park', city: 'Detroit', state: 'MI', country: 'USA', lat: 42.3390, lng: -83.0485 }
     },
     {
-      id: 118, name: 'Kansas City Royals', shortName: 'Royals', abbr: 'KC',
+      id: 118, name: 'Kansas City Royals', shortName: 'Royals', abbr: 'KC', slug: 'royals',
       league: 'AL', division: 'AL Central', color: '#2563eb', altColor: '#eab308',
       venue: { name: 'Kauffman Stadium', city: 'Kansas City', state: 'MO', country: 'USA', lat: 39.0517, lng: -94.4803 }
     },
     {
-      id: 142, name: 'Minnesota Twins', shortName: 'Twins', abbr: 'MIN',
+      id: 142, name: 'Minnesota Twins', shortName: 'Twins', abbr: 'MIN', slug: 'twins',
       league: 'AL', division: 'AL Central', color: '#D31145', altColor: '#60a5fa',
       venue: { name: 'Target Field', city: 'Minneapolis', state: 'MN', country: 'USA', lat: 44.9817, lng: -93.2776 }
     },
 
     // AL West
     {
-      id: 133, name: 'Athletics', shortName: 'Athletics', abbr: 'ATH',
+      id: 133, name: 'Athletics', shortName: 'Athletics', abbr: 'ATH', slug: 'athletics',
       league: 'AL', division: 'AL West', color: '#16a34a', altColor: '#eab308',
       venue: { name: 'Sutter Health Park', city: 'West Sacramento', state: 'CA', country: 'USA', lat: 38.5804, lng: -121.5138 }
     },
     {
-      id: 117, name: 'Houston Astros', shortName: 'Astros', abbr: 'HOU',
+      id: 117, name: 'Houston Astros', shortName: 'Astros', abbr: 'HOU', slug: 'astros',
       league: 'AL', division: 'AL West', color: '#EB6E1F', altColor: '#60a5fa',
       venue: { name: 'Daikin Park', city: 'Houston', state: 'TX', country: 'USA', lat: 29.7573, lng: -95.3555 }
     },
     {
-      id: 108, name: 'Los Angeles Angels', shortName: 'Angels', abbr: 'LAA',
+      id: 108, name: 'Los Angeles Angels', shortName: 'Angels', abbr: 'LAA', slug: 'angels',
       league: 'AL', division: 'AL West', color: '#BA0021', altColor: '#a1a1aa',
       venue: { name: 'Angel Stadium', city: 'Anaheim', state: 'CA', country: 'USA', lat: 33.8003, lng: -117.8827 }
     },
     {
-      id: 136, name: 'Seattle Mariners', shortName: 'Mariners', abbr: 'SEA',
+      id: 136, name: 'Seattle Mariners', shortName: 'Mariners', abbr: 'SEA', slug: 'mariners',
       league: 'AL', division: 'AL West', color: '#14b8a6', altColor: '#60a5fa',
       venue: { name: 'T-Mobile Park', city: 'Seattle', state: 'WA', country: 'USA', lat: 47.5914, lng: -122.3325 }
     },
     {
-      id: 140, name: 'Texas Rangers', shortName: 'Rangers', abbr: 'TEX',
+      id: 140, name: 'Texas Rangers', shortName: 'Rangers', abbr: 'TEX', slug: 'rangers',
       league: 'AL', division: 'AL West', color: '#2563eb', altColor: '#ef4444',
       venue: { name: 'Globe Life Field', city: 'Arlington', state: 'TX', country: 'USA', lat: 32.7473, lng: -97.0842 }
     },
 
     // NL East
     {
-      id: 144, name: 'Atlanta Braves', shortName: 'Braves', abbr: 'ATL',
+      id: 144, name: 'Atlanta Braves', shortName: 'Braves', abbr: 'ATL', slug: 'braves',
       league: 'NL', division: 'NL East', color: '#CE1141', altColor: '#60a5fa',
       venue: { name: 'Truist Park', city: 'Atlanta', state: 'GA', country: 'USA', lat: 33.8907, lng: -84.4677 }
     },
     {
-      id: 146, name: 'Miami Marlins', shortName: 'Marlins', abbr: 'MIA',
+      id: 146, name: 'Miami Marlins', shortName: 'Marlins', abbr: 'MIA', slug: 'marlins',
       league: 'NL', division: 'NL East', color: '#00A3E0', altColor: '#ef4444',
       venue: { name: 'loanDepot park', city: 'Miami', state: 'FL', country: 'USA', lat: 25.7781, lng: -80.2197 }
     },
     {
-      id: 121, name: 'New York Mets', shortName: 'Mets', abbr: 'NYM',
+      id: 121, name: 'New York Mets', shortName: 'Mets', abbr: 'NYM', slug: 'mets',
       league: 'NL', division: 'NL East', color: '#FF5910', altColor: '#3b82f6',
       venue: { name: 'Citi Field', city: 'Flushing', state: 'NY', country: 'USA', lat: 40.7571, lng: -73.8458 }
     },
     {
-      id: 143, name: 'Philadelphia Phillies', shortName: 'Phillies', abbr: 'PHI',
+      id: 143, name: 'Philadelphia Phillies', shortName: 'Phillies', abbr: 'PHI', slug: 'phillies',
       league: 'NL', division: 'NL East', color: '#E81828', altColor: '#60a5fa',
       venue: { name: 'Citizens Bank Park', city: 'Philadelphia', state: 'PA', country: 'USA', lat: 39.9061, lng: -75.1665 }
     },
     {
-      id: 120, name: 'Washington Nationals', shortName: 'Nationals', abbr: 'WSH',
+      id: 120, name: 'Washington Nationals', shortName: 'Nationals', abbr: 'WSH', slug: 'nationals',
       league: 'NL', division: 'NL East', color: '#dc2626', altColor: '#60a5fa',
       venue: { name: 'Nationals Park', city: 'Washington', state: 'DC', country: 'USA', lat: 38.8730, lng: -77.0074 }
     },
 
     // NL Central
     {
-      id: 112, name: 'Chicago Cubs', shortName: 'Cubs', abbr: 'CHC',
+      id: 112, name: 'Chicago Cubs', shortName: 'Cubs', abbr: 'CHC', slug: 'cubs',
       league: 'NL', division: 'NL Central', color: '#2563eb', altColor: '#ef4444',
       venue: { name: 'Wrigley Field', city: 'Chicago', state: 'IL', country: 'USA', lat: 41.9484, lng: -87.6553 }
     },
     {
-      id: 113, name: 'Cincinnati Reds', shortName: 'Reds', abbr: 'CIN',
+      id: 113, name: 'Cincinnati Reds', shortName: 'Reds', abbr: 'CIN', slug: 'reds',
       league: 'NL', division: 'NL Central', color: '#C6011F', altColor: '#a1a1aa',
       venue: { name: 'Great American Ball Park', city: 'Cincinnati', state: 'OH', country: 'USA', lat: 39.0974, lng: -84.5065 }
     },
     {
-      id: 158, name: 'Milwaukee Brewers', shortName: 'Brewers', abbr: 'MIL',
+      id: 158, name: 'Milwaukee Brewers', shortName: 'Brewers', abbr: 'MIL', slug: 'brewers',
       league: 'NL', division: 'NL Central', color: '#eab308', altColor: '#60a5fa',
       venue: { name: 'American Family Field', city: 'Milwaukee', state: 'WI', country: 'USA', lat: 43.0280, lng: -87.9712 }
     },
     {
-      id: 134, name: 'Pittsburgh Pirates', shortName: 'Pirates', abbr: 'PIT',
+      id: 134, name: 'Pittsburgh Pirates', shortName: 'Pirates', abbr: 'PIT', slug: 'pirates',
       league: 'NL', division: 'NL Central', color: '#f59e0b', altColor: '#71717a',
       venue: { name: 'PNC Park', city: 'Pittsburgh', state: 'PA', country: 'USA', lat: 40.4469, lng: -80.0057 }
     },
     {
-      id: 138, name: 'St. Louis Cardinals', shortName: 'Cardinals', abbr: 'STL',
+      id: 138, name: 'St. Louis Cardinals', shortName: 'Cardinals', abbr: 'STL', slug: 'cardinals',
       league: 'NL', division: 'NL Central', color: '#C41E3A', altColor: '#60a5fa',
       venue: { name: 'Busch Stadium', city: 'St. Louis', state: 'MO', country: 'USA', lat: 38.6226, lng: -90.1928 }
     },
 
     // NL West
     {
-      id: 109, name: 'Arizona Diamondbacks', shortName: 'D-backs', abbr: 'AZ',
+      id: 109, name: 'Arizona Diamondbacks', shortName: 'D-backs', abbr: 'AZ', slug: 'dbacks',
       league: 'NL', division: 'NL West', color: '#A71930', altColor: '#2dd4bf',
       venue: { name: 'Chase Field', city: 'Phoenix', state: 'AZ', country: 'USA', lat: 33.4455, lng: -112.0667 }
     },
     {
-      id: 115, name: 'Colorado Rockies', shortName: 'Rockies', abbr: 'COL',
+      id: 115, name: 'Colorado Rockies', shortName: 'Rockies', abbr: 'COL', slug: 'rockies',
       league: 'NL', division: 'NL West', color: '#8b5cf6', altColor: '#a1a1aa',
       venue: { name: 'Coors Field', city: 'Denver', state: 'CO', country: 'USA', lat: 39.7559, lng: -104.9942 }
     },
     {
-      id: 119, name: 'Los Angeles Dodgers', shortName: 'Dodgers', abbr: 'LAD',
+      id: 119, name: 'Los Angeles Dodgers', shortName: 'Dodgers', abbr: 'LAD', slug: 'dodgers',
       league: 'NL', division: 'NL West', color: '#2563eb', altColor: '#ef4444',
       venue: { name: 'Dodger Stadium', city: 'Los Angeles', state: 'CA', country: 'USA', lat: 34.0739, lng: -118.2400 }
     },
     {
-      id: 135, name: 'San Diego Padres', shortName: 'Padres', abbr: 'SD',
+      id: 135, name: 'San Diego Padres', shortName: 'Padres', abbr: 'SD', slug: 'padres',
       league: 'NL', division: 'NL West', color: '#eab308', altColor: '#a16207',
       venue: { name: 'Petco Park', city: 'San Diego', state: 'CA', country: 'USA', lat: 32.7076, lng: -117.1570 }
     },
     {
-      id: 137, name: 'San Francisco Giants', shortName: 'Giants', abbr: 'SF',
+      id: 137, name: 'San Francisco Giants', shortName: 'Giants', abbr: 'SF', slug: 'giants',
       league: 'NL', division: 'NL West', color: '#FD5A1E', altColor: '#a1a1aa',
       venue: { name: 'Oracle Park', city: 'San Francisco', state: 'CA', country: 'USA', lat: 37.7786, lng: -122.3893 }
     }
@@ -273,6 +275,7 @@
     loadingLevels: new Set(),            // sportIds currently fetching
 
     includeFullCalendar: false,
+    dayNightFilter: 'all',               // 'all' | 'day' | 'night'
     showTravelRoutes: false,
     fullSeasonRouteTeamKey: '',        // e.g. "1_147" or "11_552"
     showOffDayTeams: false,
@@ -329,19 +332,21 @@
   }
 
   function loadSavedTheme() {
+    if (typeof window === 'undefined') return 'dark';
     try {
       const saved = localStorage.getItem(STORAGE_THEME_KEY);
       if (saved === 'light' || saved === 'dark') return saved;
     } catch {
       // Ignore storage errors
     }
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: light)').matches) {
+    if (window.matchMedia?.('(prefers-color-scheme: light)').matches) {
       return 'light';
     }
     return 'dark';
   }
 
   function loadSavedMapStyle() {
+    if (typeof window === 'undefined') return 'canvas';
     try {
       const saved = localStorage.getItem(STORAGE_MAP_STYLE_KEY);
       if (saved === 'terrain' || saved === 'canvas' || saved === 'satellite') return saved;
@@ -352,6 +357,7 @@
   }
 
   function loadSavedMarkerSize() {
+    if (typeof window === 'undefined') return 'normal';
     try {
       const saved = localStorage.getItem(STORAGE_MARKER_SIZE_KEY);
       if (saved === 'small' || saved === 'normal' || saved === 'large') return saved;
@@ -448,6 +454,14 @@
 
   function teamLogoUrl(teamId) {
     return `https://www.mlbstatic.com/team-logos/${teamId}.svg`;
+  }
+
+  function getTeamHomepageUrl(teamId, parentOrgId) {
+    const direct = TEAM_BY_ID.get(teamId);
+    if (direct?.slug) return `https://www.mlb.com/${direct.slug}`;
+    const parent = parentOrgId ? TEAM_BY_ID.get(parentOrgId) : null;
+    if (parent?.slug) return `https://www.mlb.com/${parent.slug}`;
+    return '';
   }
 
   function getTeamAccentColor(teamId, parentOrgId) {
@@ -595,6 +609,9 @@
     const venue = p.get('venue');
     if (venue && /^(v|off)-[\w.-]+$/.test(venue)) out.venue = venue;
 
+    const dn = p.get('dn');
+    if (dn === 'day' || dn === 'night') out.dn = dn;
+
     for (const [param, key] of [['full', 'full'], ['travel', 'travel'], ['offday', 'offday'], ['dim', 'dim']]) {
       if (p.get(param) === '1') out[key] = true;
     }
@@ -630,6 +647,7 @@
       p.set('milb', entries.join(','));
     }
     if (snap.venue) p.set('venue', snap.venue);
+    if (snap.dn && snap.dn !== 'all') p.set('dn', snap.dn);
     if (snap.full) p.set('full', '1');
     if (snap.travel) p.set('travel', '1');
     if (snap.offday) p.set('offday', '1');
@@ -657,6 +675,7 @@
       team: state.fullSeasonRouteTeamKey,
       milb: state.milbOverrides,
       venue: state.activeVenueKey,
+      dn: state.dayNightFilter,
       full: state.includeFullCalendar,
       travel: state.showTravelRoutes,
       offday: state.showOffDayTeams,
@@ -679,6 +698,7 @@
     if (u.team) state.fullSeasonRouteTeamKey = u.team;
     if (u.milb) state.milbOverrides = new Map(u.milb);
     if (u.venue) state.pendingUrlVenueKey = u.venue;
+    if (u.dn) state.dayNightFilter = u.dn;
     if (u.full) state.includeFullCalendar = true;
     if (u.travel) state.showTravelRoutes = true;
     if (u.offday) state.showOffDayTeams = true;
@@ -746,6 +766,19 @@
     const activeEl = document.querySelector(`[data-venue-key="${CSS.escape(group.key)}"]`);
     if (activeEl) activeEl.classList.add('is-selected');
     scheduleUrlSync();
+
+    if (group.type === 'game' && group.entries?.length) {
+      const pks = group.entries.map(e => e.game.pk).filter(Boolean);
+      if (pks.length > 0) {
+        fetchGameDetails(pks)
+          .then(() => {
+            if (state.activeVenueKey === group.key) renderDetailDrawerContent(group);
+          })
+          .catch(() => {
+            // On-demand enrichment is best-effort
+          });
+      }
+    }
   }
 
   function closeDetailDrawer() {
@@ -774,6 +807,10 @@
       const affNote = group.team.sportId !== 1 && group.team.parentOrgAbbr
         ? ` · ${group.team.parentOrgAbbr} affiliate`
         : '';
+      const offUrl = getTeamHomepageUrl(group.team.id, group.team.parentOrgId);
+      const offNameHtml = offUrl
+        ? html`<a class="team-homepage-link" href="${offUrl}" target="_blank" rel="noopener" title="Open team homepage">${group.team.name}</a>`
+        : html`<strong>${group.team.name}</strong>`;
       setHtml(dom.detailBadges, html`
         <span class="detail-badge badge-level">${getLevelCode(group.team.sportId)}</span>
         <span class="detail-badge">Off day</span>
@@ -784,7 +821,7 @@
             ${buildLogoImgHtml(group.team.id, group.team.abbr, '')}
           </div>
           <div>
-            <strong>${group.team.name}</strong>
+            ${offNameHtml}
             <p>${levelText + affNote}</p>
             <p>No game scheduled on ${formatDisplayDate(state.selectedDate)}</p>
           </div>
@@ -868,12 +905,62 @@
       const awayTracing = state.fullSeasonRouteTeamKey === awayRouteKey;
       const homeTracing = state.fullSeasonRouteTeamKey === homeRouteKey;
 
+      const detail = getCachedGameDetail(g.pk);
+      if (final && detail?.linescore?.inningsCount > 9) {
+        statusLabel = `Final/${detail.linescore.inningsCount}`;
+      }
+
+      const awayUrl = getTeamHomepageUrl(g.away.id, g.away.parentOrgId);
+      const homeUrl = getTeamHomepageUrl(g.home.id, g.home.parentOrgId);
+      const awayNameHtml = awayUrl
+        ? html`<a class="matchup-team-name team-homepage-link" href="${awayUrl}" target="_blank" rel="noopener" title="Open team homepage">${g.away.name}</a>`
+        : html`<span class="matchup-team-name">${g.away.name}</span>`;
+      const homeNameHtml = homeUrl
+        ? html`<a class="matchup-team-name team-homepage-link" href="${homeUrl}" target="_blank" rel="noopener" title="Open team homepage">${g.home.name}</a>`
+        : html`<span class="matchup-team-name">${g.home.name}</span>`;
+
+      let liveBarHtml = '';
+      if (live && detail?.linescore?.currentInningOrdinal) {
+        const ls = detail.linescore;
+        const halfArrow = ls.inningState === 'Top' ? '▲' : (ls.inningState === 'Bottom' ? '▼' : ls.inningState);
+        const outsText = ls.outs != null ? `${ls.outs} ${ls.outs === 1 ? 'out' : 'outs'}` : '';
+        const diamondSvg = raw(
+          `<svg class="base-diamond" viewBox="0 0 24 24" aria-hidden="true">` +
+          `<polygon points="12,3 15.5,6.5 12,10 8.5,6.5" class="${ls.second ? 'base-on' : 'base-off'}"/>` +
+          `<polygon points="17.5,8.5 21,12 17.5,15.5 14,12" class="${ls.first ? 'base-on' : 'base-off'}"/>` +
+          `<polygon points="6.5,8.5 10,12 6.5,15.5 3,12" class="${ls.third ? 'base-on' : 'base-off'}"/>` +
+          `</svg>`
+        );
+        liveBarHtml = html`
+          <div class="live-linescore-bar">
+            <span>${halfArrow} ${ls.currentInningOrdinal}${outsText ? ` · ${outsText}` : ''}</span>
+            ${diamondSvg}
+          </div>
+        `;
+      }
+
+      const extraInfo = [];
+      if (!live && !final && detail && (detail.awayPitcher || detail.homePitcher)) {
+        extraInfo.push(`SP: ${detail.awayPitcher || 'TBD'} vs ${detail.homePitcher || 'TBD'}`);
+      }
+      if (final && detail?.decisions?.winner) {
+        const decParts = [`W: ${detail.decisions.winner}`];
+        if (detail.decisions.loser) decParts.push(`L: ${detail.decisions.loser}`);
+        if (detail.decisions.save) decParts.push(`S: ${detail.decisions.save}`);
+        extraInfo.push(decParts.join(' · '));
+      }
+      if (detail?.broadcasts?.length) {
+        extraInfo.push(`TV: ${detail.broadcasts.join(', ')}`);
+      }
+
       return html`
         <article class="matchup-card">
           <div class="matchup-card-top">
             <span class="matchup-time">${gameHeaderLeft}</span>
             <span class="game-status-text ${statusClass}">${statusLabel}</span>
           </div>
+
+          ${liveBarHtml}
 
           <div class="matchup-teams">
             <div class="matchup-team-row ${awayLoser ? 'is-loser' : ''}">
@@ -882,7 +969,7 @@
                   ${buildLogoImgHtml(g.away.id, g.away.abbr, '')}
                 </span>
                 <div class="matchup-team-info">
-                  <span class="matchup-team-name">${g.away.name}</span>
+                  ${awayNameHtml}
                   <span class="matchup-team-meta">${awayMetaParts.join(' · ')}</span>
                 </div>
               </div>
@@ -898,7 +985,7 @@
                   ${buildLogoImgHtml(g.home.id, g.home.abbr, '')}
                 </span>
                 <div class="matchup-team-info">
-                  <span class="matchup-team-name">${g.home.name}</span>
+                  ${homeNameHtml}
                   <span class="matchup-team-meta">${homeMetaParts.join(' · ')}</span>
                 </div>
               </div>
@@ -909,12 +996,17 @@
             </div>
           </div>
 
+          ${extraInfo.length > 0 ? html`<div class="matchup-note">${extraInfo.join(' · ')}</div>` : ''}
           ${notes.length > 0 ? html`<div class="matchup-note">${notes.join(' · ')}</div>` : ''}
+
+          <div class="matchup-card-footer">
+            <a class="gameday-link" href="${`https://www.mlb.com/gameday/${g.pk}`}" target="_blank" rel="noopener">Gameday ↗</a>
+          </div>
         </article>
       `;
     })}`);
 
-    dom.detailBody.querySelectorAll('.trace-team-btn').forEach(btn => {
+    dom.detailBody.querySelectorAll('.trace-team-btn[data-trace-key]').forEach(btn => {
       btn.addEventListener('click', () => {
         const key = btn.dataset.traceKey;
         const next = state.fullSeasonRouteTeamKey === key ? '' : key;
@@ -2763,11 +2855,65 @@
     };
   }
 
+  const gameDetailCache = new Map();
+
+  function getCachedGameDetail(pk) {
+    return gameDetailCache.get(pk)?.data || null;
+  }
+
+  async function fetchGameDetails(gamePks) {
+    const now = Date.now();
+    const toFetch = [];
+    for (const pk of gamePks) {
+      if (!pk) continue;
+      const entry = gameDetailCache.get(pk);
+      const ttl = entry?.isFinal ? 10 * 60 * 1000 : 45 * 1000;
+      if (!entry || now - entry.fetchedAt > ttl) {
+        toFetch.push(pk);
+      }
+    }
+    if (toFetch.length === 0) return;
+
+    const url = `https://statsapi.mlb.com/api/v1/schedule?gamePks=${toFetch.join(',')}&hydrate=linescore,decisions,probablePitchers,broadcasts(all)`;
+    const json = await fetchJsonWithRetry(url, { retries: 1, timeoutMs: 12000 });
+    for (const dateEntry of (json?.dates || [])) {
+      for (const g of (dateEntry.games || [])) {
+        const broadcasts = Array.from(new Set(
+          (g.broadcasts || []).map(b => b.name || b.callSign).filter(Boolean)
+        )).slice(0, 3);
+        const detail = {
+          awayPitcher: g.teams?.away?.probablePitcher?.fullName || '',
+          homePitcher: g.teams?.home?.probablePitcher?.fullName || '',
+          broadcasts,
+          linescore: g.linescore ? {
+            inningState: g.linescore.inningState || '',
+            currentInningOrdinal: g.linescore.currentInningOrdinal || '',
+            outs: typeof g.linescore.outs === 'number' ? g.linescore.outs : null,
+            inningsCount: g.linescore.currentInning || g.linescore.innings?.length || 0,
+            first: Boolean(g.linescore.offense?.first),
+            second: Boolean(g.linescore.offense?.second),
+            third: Boolean(g.linescore.offense?.third)
+          } : null,
+          decisions: g.decisions ? {
+            winner: g.decisions.winner?.fullName || '',
+            loser: g.decisions.loser?.fullName || '',
+            save: g.decisions.save?.fullName || ''
+          } : null
+        };
+        gameDetailCache.set(g.gamePk, {
+          fetchedAt: Date.now(),
+          isFinal: g.status?.abstractGameState === 'Final',
+          data: detail
+        });
+      }
+    }
+  }
+
   const FETCH_TIMEOUT_MS = 25000;
   const FETCH_RETRIES = 2;
 
   /** fetch() with a timeout and bounded retry on network errors, timeouts, 5xx and 429. */
-  async function fetchJsonWithRetry(url, { retries = FETCH_RETRIES, timeoutMs = FETCH_TIMEOUT_MS } = {}) {
+  async function fetchJsonWithRetry(url, { retries = FETCH_RETRIES, timeoutMs = FETCH_TIMEOUT_MS, baseDelayMs = 600 } = {}) {
     let lastErr;
     for (let attempt = 0; attempt <= retries; attempt++) {
       const ctrl = new AbortController();
@@ -2783,7 +2929,7 @@
       }
       const permanent = lastErr.status >= 400 && lastErr.status < 500 && lastErr.status !== 429;
       if (permanent || attempt === retries) break;
-      await new Promise(r => setTimeout(r, 600 * 2 ** attempt));
+      if (baseDelayMs > 0) await new Promise(r => setTimeout(r, baseDelayMs * 2 ** attempt));
     }
     throw lastErr;
   }
@@ -2919,11 +3065,23 @@
   // --------------------------------------------------------------------------
   function populateSeasonSelect() {
     const nowYear = new Date().getFullYear();
-    const seasons = new Set([2025, 2026, 2027, nowYear, nowYear + 1, state.season]);
-    const sorted = Array.from(seasons).sort((a, b) => a - b);
+    const maxYear = Math.max(2027, nowYear + 1, state.season);
+    const minYear = Math.min(2005, state.season);
+    const sorted = [];
+    for (let yr = maxYear; yr >= minYear; yr--) {
+      sorted.push(yr);
+    }
 
     setHtml(dom.seasonSelect, html`${sorted.map(yr => html`<option value="${yr}">${yr}</option>`)}`);
     dom.seasonSelect.value = String(state.season);
+  }
+
+  function syncDayNightUI() {
+    document.querySelectorAll('.day-night-btn').forEach(btn => {
+      const on = btn.dataset.dn === state.dayNightFilter;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
   }
 
   function populateFullSeasonRouteSelect() {
@@ -3045,6 +3203,33 @@
 
     dom.btnRefreshData.addEventListener('click', () => {
       loadEnabledLevels({ forceRefresh: true, allowSeasonFallback: false, preferResetDate: false });
+    });
+
+    dom.btnShareView?.addEventListener('click', async () => {
+      const url = window.location.href;
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: document.title, url });
+          return;
+        } catch {
+          // Fallback to clipboard if user cancels or share fails
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast('Link copied to clipboard');
+      } catch {
+        showToast('Copy URL from address bar');
+      }
+    });
+
+    document.querySelectorAll('.day-night-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.dayNightFilter = btn.dataset.dn || 'all';
+        syncDayNightUI();
+        renderTimelineDecorations();
+        renderCurrentDate();
+      });
     });
 
     dom.btnThemeToggle.addEventListener('click', () => {
@@ -3185,6 +3370,7 @@
       const u = applyUrlState(window.location.search);
       if (dom.seasonSelect) dom.seasonSelect.value = String(state.season);
       syncLevelControlsUI();
+      syncDayNightUI();
       syncFilterUI();
       if (u.map && view.map) {
         view.suppressNextMoveEnd = true;
@@ -3223,7 +3409,22 @@
     return state.selectedOrgs.size > 0;
   }
 
+  function isDayGame(game) {
+    if (!game?.dt || game.tba) return null;
+    const d = new Date(game.dt);
+    if (Number.isNaN(d.getTime()) || d.getUTCMinutes() === 33) return null;
+    return d.getHours() < 17;
+  }
+
   function isGameMatchingFilter(game) {
+    if (state.dayNightFilter && state.dayNightFilter !== 'all') {
+      const day = isDayGame(game);
+      if (day !== null) {
+        if (state.dayNightFilter === 'day' && !day) return false;
+        if (state.dayNightFilter === 'night' && day) return false;
+      }
+    }
+
     // When viewing a single team's full-season route, focus pins on that team alone
     if (state.fullSeasonRouteTeamKey) {
       const [spStr, idStr] = state.fullSeasonRouteTeamKey.split('_');
@@ -3730,7 +3931,7 @@
     const levels = Array.from(state.enabledLevels).sort((a, b) => a - b).join(',');
     const orgs = Array.from(state.selectedOrgs).sort((a, b) => a - b).join(',');
     const milb = Array.from(state.milbOverrides.entries()).sort(([a], [b]) => a - b).map(([k, v]) => `${k}:${v}`).join(',');
-    return `${state.season}|${levels}|${state.includeFullCalendar}|${orgs}|${milb}|${state.fullSeasonRouteTeamKey}|${dates[0]}-${dates[dates.length - 1]}|${state.lastUpdatedAt || 0}`;
+    return `${state.season}|${levels}|${state.includeFullCalendar}|${state.dayNightFilter}|${orgs}|${milb}|${state.fullSeasonRouteTeamKey}|${dates[0]}-${dates[dates.length - 1]}|${state.lastUpdatedAt || 0}`;
   }
 
   function renderTimelineDecorations() {
@@ -4036,6 +4237,17 @@
     dom.timezoneHint.textContent = parts.join(' · ');
   }
 
+  let toastTimer = null;
+  function showToast(message, durationMs = 2400) {
+    if (!dom.statusToast || !dom.statusToastText) return;
+    dom.statusToastText.textContent = message;
+    dom.statusToast.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      dom.statusToast.classList.add('hidden');
+    }, durationMs);
+  }
+
   let announceTimer = null;
   /** Debounced polite announcement for assistive tech (e.g. "14 games on Thursday, March 25"). */
   function announce(message) {
@@ -4161,6 +4373,7 @@
     dom.selectMapStyle = document.getElementById('select-map-style');
     dom.btnResetView = document.getElementById('btn-reset-view');
     dom.btnRefreshData = document.getElementById('btn-refresh-data');
+    dom.btnShareView = document.getElementById('btn-share-view');
     dom.btnThemeToggle = document.getElementById('btn-theme-toggle');
 
     dom.btnLevelsMlb = document.getElementById('btn-levels-mlb');
@@ -4192,6 +4405,8 @@
     dom.statusTracing = document.getElementById('status-tracing');
     dom.statusTracingText = document.getElementById('status-tracing-text');
     dom.btnClearTracing = document.getElementById('btn-clear-tracing');
+    dom.statusToast = document.getElementById('status-toast');
+    dom.statusToastText = document.getElementById('status-toast-text');
     dom.outOfViewBar = document.getElementById('out-of-view-bar');
 
     dom.sidebarBackdrop = document.getElementById('sidebar-backdrop');
@@ -4285,6 +4500,7 @@
     buildOrgSidebarList();
     rebuildMilbSidebarList();
     syncLevelControlsUI();
+    syncDayNightUI();
     initMap();
     bindEvents();
     bindKeyboardShortcuts();

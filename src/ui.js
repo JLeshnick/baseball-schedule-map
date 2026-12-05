@@ -47,6 +47,17 @@ export function updateFreshnessLabel() {
   dom.timezoneHint.textContent = parts.join(' · ');
 }
 
+let toastTimer = null;
+export function showToast(message, durationMs = 2400) {
+  if (!dom.statusToast || !dom.statusToastText) return;
+  dom.statusToastText.textContent = message;
+  dom.statusToast.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    dom.statusToast.classList.add('hidden');
+  }, durationMs);
+}
+
 let announceTimer = null;
 /** Debounced polite announcement for assistive tech (e.g. "14 games on Thursday, March 25"). */
 export function announce(message) {
