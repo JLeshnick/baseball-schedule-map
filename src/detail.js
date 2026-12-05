@@ -26,9 +26,9 @@ export function openDetailDrawer(group) {
   if (view.map && window.innerWidth > 680 && group.venue?.lat != null && group.venue?.lng != null) {
     const pt = view.map.latLngToContainerPoint([group.venue.lat, group.venue.lng]);
     const mapW = view.map.getSize().x;
-    if (pt.x > mapW - 368) {
+    if (pt.x > mapW - 388) {
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      view.map.panBy([pt.x - (mapW - 384), 0], { animate: !reduced, duration: 0.25 });
+      view.map.panBy([pt.x - (mapW - 404), 0], { animate: !reduced, duration: 0.25 });
     }
   }
 
