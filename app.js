@@ -1082,6 +1082,18 @@
     return mapSpecial;
   }
 
+  function getSingleFocusedTeam() {
+    if (state.fullSeasonRouteTeamKey) {
+      const [spStr, idStr] = state.fullSeasonRouteTeamKey.split('_');
+      return { sportId: Number(spStr), teamId: Number(idStr) };
+    }
+    if (state.selectedOrgs.size === 1 && state.milbOverrides.size === 0 && state.enabledLevels.has(1)) {
+      const onlyId = Array.from(state.selectedOrgs)[0];
+      return { sportId: 1, teamId: onlyId };
+    }
+    return null;
+  }
+
   function renderTimelineDecorations() {
     if (!dom.scrubberHistogram || !dom.scrubberTicks) return;
 
@@ -1092,17 +1104,15 @@
     if (!dates || dates.length <= 1) {
       if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
       dom.scrubberTicks.innerHTML = '';
+      if (dom.timelineLegend) dom.timelineLegend.classList.add('hidden');
       state.specialDatesMap = new Map();
       return;
     }
 
-    const counts = dates.map(d => getVisibleGamesForDate(d).filter(isGameMatchingFilter).length);
-    const maxCount = Math.max(1, ...counts);
-    const nonZero = counts.filter(c => c > 0);
-    const minNonZero = nonZero.length > 0 ? Math.min(...nonZero) : 0;
+    const focused = getSingleFocusedTeam();
     const isDark = state.theme === 'dark';
 
-    // Draw crisp DPR-scaled bar histogram aligned with the 14px slider thumb track
+    // Draw crisp DPR-scaled bar histogram aligned with the 20px baseball thumb track
     const rect = canvas.getBoundingClientRect();
     const cssWidth = Math.max(120, Math.round(rect.width || canvas.parentElement?.clientWidth || 400));
     const cssHeight = 16;
@@ -1111,48 +1121,92 @@
     canvas.width = cssWidth * dpr;
     canvas.height = cssHeight * dpr;
 
-    if (ctx) {
+    const inset = 10;
+    const usableW = Math.max(10, cssWidth - inset * 2);
+    const step = usableW / (dates.length - 1);
+    const barW = Math.max(1.5, Math.min(5, step * 0.72));
+
+    if (focused && ctx) {
+      // Single-team Home (emerald) / Away (sky blue) / Off (blank) shading
+      const sched = state.levelCache.get(cacheKey(state.season, focused.sportId));
+      let homeGames = 0;
+      let awayGames = 0;
+
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cssWidth, cssHeight);
 
-      const inset = 7;
-      const usableW = Math.max(10, cssWidth - inset * 2);
-      const step = usableW / (dates.length - 1);
-      const barW = Math.max(1.5, Math.min(5, step * 0.72));
+      for (let idx = 0; idx < dates.length; idx++) {
+        const d = dates[idx];
+        const games = (sched?.gamesByDate?.[d] || []).filter(g =>
+          (state.includeFullCalendar || REGULAR_GAME_TYPES.has(g.gt)) &&
+          (g.home.id === focused.teamId || g.away.id === focused.teamId)
+        );
+        if (games.length === 0) continue; // Off-day = blank
 
-      for (let idx = 0; idx < counts.length; idx++) {
-        const count = counts[idx];
+        const isHome = games.some(g => g.home.id === focused.teamId);
+        if (isHome) homeGames += games.length;
+        else awayGames += games.length;
+
+        const barH = games.length > 1 ? cssHeight : 11;
         const x = inset + idx * step - barW * 0.5;
-
-        if (count === 0) {
-          ctx.fillStyle = isDark ? 'rgba(63, 63, 70, 0.55)' : 'rgba(212, 212, 216, 0.8)';
-          ctx.fillRect(x, cssHeight - 1.5, barW, 1.5);
-          continue;
-        }
-
-        // Contrast-stretched ratio so light travel days vs 15-game slates are clearly distinct
-        const norm = maxCount > minNonZero
-          ? (count - minNonZero) / (maxCount - minNonZero)
-          : count / maxCount;
-        const curved = Math.pow(Math.max(0, Math.min(1, norm)), 1.35);
-        const barH = Math.max(3, Math.round(3 + curved * (cssHeight - 3)));
         const y = cssHeight - barH;
 
-        if (norm >= 0.88) {
-          ctx.fillStyle = isDark ? '#4ade80' : '#15803d';
-        } else if (norm >= 0.55) {
-          ctx.fillStyle = isDark ? 'rgba(34, 197, 94, 0.72)' : 'rgba(22, 163, 74, 0.72)';
-        } else if (norm >= 0.25) {
-          ctx.fillStyle = isDark ? 'rgba(34, 197, 94, 0.38)' : 'rgba(22, 163, 74, 0.4)';
-        } else {
-          ctx.fillStyle = isDark ? 'rgba(161, 161, 170, 0.42)' : 'rgba(113, 113, 122, 0.38)';
-        }
-
+        ctx.fillStyle = isHome
+          ? (isDark ? '#22c55e' : '#16a34a')
+          : (isDark ? '#38bdf8' : '#2563eb');
         ctx.fillRect(x, y, barW, barH);
+      }
+
+      if (dom.timelineLegend && dom.legendHomeCount && dom.legendAwayCount) {
+        dom.legendHomeCount.textContent = `Home (${homeGames})`;
+        dom.legendAwayCount.textContent = `Away (${awayGames})`;
+        dom.timelineLegend.classList.remove('hidden');
+      }
+    } else {
+      if (dom.timelineLegend) dom.timelineLegend.classList.add('hidden');
+
+      const counts = dates.map(d => getVisibleGamesForDate(d).filter(isGameMatchingFilter).length);
+      const maxCount = Math.max(1, ...counts);
+      const nonZero = counts.filter(c => c > 0);
+      const minNonZero = nonZero.length > 0 ? Math.min(...nonZero) : 0;
+
+      if (ctx) {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, cssWidth, cssHeight);
+
+        for (let idx = 0; idx < counts.length; idx++) {
+          const count = counts[idx];
+          const x = inset + idx * step - barW * 0.5;
+
+          if (count === 0) {
+            ctx.fillStyle = isDark ? 'rgba(63, 63, 70, 0.55)' : 'rgba(212, 212, 216, 0.8)';
+            ctx.fillRect(x, cssHeight - 1.5, barW, 1.5);
+            continue;
+          }
+
+          const norm = maxCount > minNonZero
+            ? (count - minNonZero) / (maxCount - minNonZero)
+            : count / maxCount;
+          const curved = Math.pow(Math.max(0, Math.min(1, norm)), 1.35);
+          const barH = Math.max(3, Math.round(3 + curved * (cssHeight - 3)));
+          const y = cssHeight - barH;
+
+          if (norm >= 0.88) {
+            ctx.fillStyle = isDark ? '#4ade80' : '#15803d';
+          } else if (norm >= 0.55) {
+            ctx.fillStyle = isDark ? 'rgba(34, 197, 94, 0.72)' : 'rgba(22, 163, 74, 0.72)';
+          } else if (norm >= 0.25) {
+            ctx.fillStyle = isDark ? 'rgba(34, 197, 94, 0.38)' : 'rgba(22, 163, 74, 0.4)';
+          } else {
+            ctx.fillStyle = isDark ? 'rgba(161, 161, 170, 0.42)' : 'rgba(113, 113, 122, 0.38)';
+          }
+
+          ctx.fillRect(x, y, barW, barH);
+        }
       }
     }
 
-    // Render clickable special-day tick marks aligned with the 14px slider thumb
+    // Render clickable special-day tick marks aligned with the 20px baseball thumb
     state.specialDatesMap = computeSpecialDates(dates);
     const maxIdx = dates.length - 1;
     const ticksHtml = [];
@@ -1161,7 +1215,7 @@
       const idx = dates.indexOf(ymd);
       if (idx === -1) continue;
       const frac = idx / maxIdx;
-      const leftExpr = `calc(7px + (100% - 14px) * ${frac.toFixed(5)})`;
+      const leftExpr = `calc(10px + (100% - 20px) * ${frac.toFixed(5)})`;
       const cls = info.kind === 'peak'
         ? 'tick-peak'
         : (info.kind === 'postseason' ? 'tick-postseason' : 'tick-holiday');
@@ -2342,6 +2396,11 @@
         notes.push(`Makeup from ${formatDisplayDate(g.rescheduledFrom.slice(0, 10))}`);
       }
 
+      const awayRouteKey = `${g.sp}_${g.away.id}`;
+      const homeRouteKey = `${g.sp}_${g.home.id}`;
+      const awayTracing = state.fullSeasonRouteTeamKey === awayRouteKey;
+      const homeTracing = state.fullSeasonRouteTeamKey === homeRouteKey;
+
       return `
         <article class="matchup-card">
           <div class="matchup-card-top">
@@ -2360,7 +2419,10 @@
                   <span class="matchup-team-meta">${escapeHtml(awayMetaParts.join(' · '))}</span>
                 </div>
               </div>
-              <span class="matchup-team-score">${showScore ? g.away.score : ''}</span>
+              <div class="matchup-team-actions">
+                <button type="button" class="trace-team-btn ${awayTracing ? 'is-active' : ''}" data-trace-key="${awayRouteKey}" title="Toggle full-season route &amp; Home/Away timeline">${awayTracing ? 'Clear' : 'Route'}</button>
+                <span class="matchup-team-score">${showScore ? g.away.score : ''}</span>
+              </div>
             </div>
 
             <div class="matchup-team-row ${homeLoser ? 'is-loser' : ''}">
@@ -2373,7 +2435,10 @@
                   <span class="matchup-team-meta">${escapeHtml(homeMetaParts.join(' · '))}</span>
                 </div>
               </div>
-              <span class="matchup-team-score">${showScore ? g.home.score : ''}</span>
+              <div class="matchup-team-actions">
+                <button type="button" class="trace-team-btn ${homeTracing ? 'is-active' : ''}" data-trace-key="${homeRouteKey}" title="Toggle full-season route &amp; Home/Away timeline">${homeTracing ? 'Clear' : 'Route'}</button>
+                <span class="matchup-team-score">${showScore ? g.home.score : ''}</span>
+              </div>
             </div>
           </div>
 
@@ -2381,6 +2446,17 @@
         </article>
       `;
     }).join('');
+
+    dom.detailBody.querySelectorAll('.trace-team-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.traceKey;
+        const next = state.fullSeasonRouteTeamKey === key ? '' : key;
+        state.fullSeasonRouteTeamKey = next;
+        if (dom.selectFullSeasonRoute) dom.selectFullSeasonRoute.value = next;
+        renderTimelineDecorations();
+        renderCurrentDate();
+      });
+    });
   }
 
   // --------------------------------------------------------------------------
@@ -3067,6 +3143,9 @@
 
     dom.phaseBadge = document.getElementById('phase-badge');
     dom.specialDayTag = document.getElementById('special-day-tag');
+    dom.timelineLegend = document.getElementById('timeline-legend');
+    dom.legendHomeCount = document.getElementById('legend-home-count');
+    dom.legendAwayCount = document.getElementById('legend-away-count');
     dom.selectedDateLabel = document.getElementById('selected-date-label');
     dom.gamesCountLabel = document.getElementById('games-count-label');
     dom.timezoneHint = document.getElementById('timezone-hint');
