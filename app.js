@@ -408,7 +408,7 @@
     } catch {
       // Ignore storage errors
     }
-    return 'terrain';
+    return 'canvas';
   }
 
   function escapeHtml(str) {
@@ -1022,6 +1022,14 @@
   }
 
   function isGameMatchingFilter(game) {
+    // When viewing a single team's full-season route, focus pins on that team alone
+    if (state.fullSeasonRouteTeamKey) {
+      const [spStr, idStr] = state.fullSeasonRouteTeamKey.split('_');
+      const sp = Number(spStr);
+      const tid = Number(idStr);
+      return game.sp === sp && (game.away.id === tid || game.home.id === tid);
+    }
+
     const allOrgsAndNoOverrides =
       state.selectedOrgs.size === MLB_TEAMS.length &&
       state.milbOverrides.size === 0;
@@ -1564,7 +1572,7 @@
       if (isGameMatchingFilter(game)) {
         matchedGames.push(game);
         displayEntries.push({ game, dimmed: false });
-      } else if (state.dimUnselected) {
+      } else if (state.dimUnselected && !state.fullSeasonRouteTeamKey) {
         displayEntries.push({ game, dimmed: true });
       }
     }
@@ -1646,8 +1654,12 @@
     let activeDrawerGroup = null;
 
     // 1. Off-day teams at home parks (for all enabled levels)
-    if (state.showOffDayTeams) {
+    if (state.showOffDayTeams || state.fullSeasonRouteTeamKey) {
+      const routeParts = state.fullSeasonRouteTeamKey
+        ? state.fullSeasonRouteTeamKey.split('_').map(Number)
+        : null;
       for (const sched of getLoadedSchedulesForEnabledLevels()) {
+        if (routeParts && sched.sportId !== routeParts[0]) continue;
         const candidates = sched.sportId === 1
           ? MLB_TEAMS.map(t => ({
               id: t.id,
@@ -1671,8 +1683,9 @@
             }));
 
         for (const team of candidates) {
+          if (routeParts && team.id !== routeParts[1]) continue;
           if (!team.venue) continue;
-          if (!isTeamSelected(team.id, team.sportId, team.parentOrgId)) continue;
+          if (!routeParts && !isTeamSelected(team.id, team.sportId, team.parentOrgId)) continue;
           if (activeTeamIdsToday.has(team.id)) continue;
           if (occupiedVenueIds.has(String(team.venue.id))) continue;
 
@@ -2674,7 +2687,7 @@
 
     dom.selectFullSeasonRoute.addEventListener('change', () => {
       state.fullSeasonRouteTeamKey = dom.selectFullSeasonRoute.value;
-      renderTravelRoutes();
+      renderCurrentDate();
     });
 
     dom.toggleOffDayTeams.addEventListener('change', () => {
