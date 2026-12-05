@@ -287,6 +287,7 @@
     activeDates: [],
     selectedDateIndex: 0,
     selectedDate: null,
+    specialDatesMap: new Map(),
 
     // Playback
     isPlaying: false,
@@ -984,6 +985,129 @@
     const todayInRange = state.activeDates.includes(getTodayYMD());
     dom.btnJumpAnchor.textContent = todayInRange ? 'Today' : 'Opening Day';
     dom.btnJumpAnchor.title = todayInRange ? 'Jump to today' : 'Jump to Opening Day';
+
+    renderTimelineDecorations();
+  }
+
+  function computeSpecialDates(dates) {
+    const mapSpecial = new Map();
+    if (!dates || dates.length === 0) return mapSpecial;
+
+    const addSpecial = (ymd, label, kind) => {
+      if (!ymd || !dates.includes(ymd)) return;
+      const existing = mapSpecial.get(ymd);
+      if (existing) {
+        if (!existing.label.includes(label)) {
+          existing.label = `${existing.label} · ${label}`;
+        }
+      } else {
+        mapSpecial.set(ymd, { label, kind });
+      }
+    };
+
+    // Calendar & baseball holidays
+    for (const ymd of dates) {
+      const d = parseYMD(ymd);
+      const m = d.getMonth();
+      const day = d.getDate();
+      const dow = d.getDay();
+
+      if (m === 3 && day === 15) addSpecial(ymd, 'Jackie Robinson Day', 'holiday');
+      if (m === 4 && day >= 25 && dow === 1) addSpecial(ymd, 'Memorial Day', 'holiday');
+      if (m === 6 && day === 4) addSpecial(ymd, 'Independence Day', 'holiday');
+      if (m === 8 && day <= 7 && dow === 1) addSpecial(ymd, 'Labor Day', 'holiday');
+    }
+
+    // Schedule-driven milestones (Opening Day, All-Star Game, Postseason, Peak Day)
+    let openingDay = null;
+    let firstPostseason = null;
+    let firstWorldSeries = null;
+    let peakDate = null;
+    let peakCount = 0;
+
+    for (const ymd of dates) {
+      const games = getVisibleGamesForDate(ymd);
+      const regCount = games.filter(g => g.gt === 'R').length;
+      if (!openingDay && regCount >= 5) openingDay = ymd;
+      if (games.some(g => g.gt === 'A')) addSpecial(ymd, 'All-Star Game', 'peak');
+      if (!firstPostseason && games.some(g => POSTSEASON_TYPES.has(g.gt))) firstPostseason = ymd;
+      if (!firstWorldSeries && games.some(g => g.gt === 'W')) firstWorldSeries = ymd;
+
+      const matched = games.filter(isGameMatchingFilter).length;
+      if (matched > peakCount) {
+        peakCount = matched;
+        peakDate = ymd;
+      }
+    }
+
+    if (openingDay) addSpecial(openingDay, 'Opening Day', 'holiday');
+    if (firstPostseason) addSpecial(firstPostseason, 'Postseason starts', 'postseason');
+    if (firstWorldSeries) addSpecial(firstWorldSeries, 'World Series Game 1', 'postseason');
+    if (peakDate && peakCount > 0) {
+      addSpecial(peakDate, `Busiest day (${peakCount} games)`, 'peak');
+    }
+
+    return mapSpecial;
+  }
+
+  function renderTimelineDecorations() {
+    if (!dom.scrubberHeatmap || !dom.scrubberTicks) return;
+
+    const dates = state.activeDates;
+    if (!dates || dates.length <= 1) {
+      dom.scrubberHeatmap.style.background = 'var(--border)';
+      dom.scrubberTicks.innerHTML = '';
+      state.specialDatesMap = new Map();
+      return;
+    }
+
+    const counts = dates.map(d => getVisibleGamesForDate(d).filter(isGameMatchingFilter).length);
+    const maxCount = Math.max(1, ...counts);
+    const isDark = state.theme === 'dark';
+
+    const stops = counts.map((count, idx) => {
+      const pct = ((idx / (dates.length - 1)) * 100).toFixed(2);
+      const ratio = count / maxCount;
+      let color;
+      if (count === 0) {
+        color = isDark ? 'rgba(39, 39, 42, 0.7)' : 'rgba(228, 228, 231, 0.85)';
+      } else {
+        const alpha = (0.18 + ratio * 0.68).toFixed(2);
+        color = isDark
+          ? `rgba(34, 197, 94, ${alpha})`
+          : `rgba(22, 163, 74, ${alpha})`;
+      }
+      return `${color} ${pct}%`;
+    });
+
+    dom.scrubberHeatmap.style.background = `linear-gradient(to right, ${stops.join(', ')})`;
+
+    // Render clickable special-day tick marks aligned with the 14px slider thumb
+    state.specialDatesMap = computeSpecialDates(dates);
+    const maxIdx = dates.length - 1;
+    const ticksHtml = [];
+
+    for (const [ymd, info] of state.specialDatesMap.entries()) {
+      const idx = dates.indexOf(ymd);
+      if (idx === -1) continue;
+      const frac = idx / maxIdx;
+      const leftExpr = `calc(7px + (100% - 14px) * ${frac.toFixed(5)})`;
+      const cls = info.kind === 'peak'
+        ? 'tick-peak'
+        : (info.kind === 'postseason' ? 'tick-postseason' : 'tick-holiday');
+
+      ticksHtml.push(
+        `<button type="button" class="scrubber-tick ${cls}" style="left: ${leftExpr}" data-date="${ymd}" title="${escapeHtml(`${formatShortDate(ymd)} · ${info.label}`)}" aria-label="${escapeHtml(`${formatShortDate(ymd)}: ${info.label}`)}"></button>`
+      );
+    }
+
+    dom.scrubberTicks.innerHTML = ticksHtml.join('');
+    dom.scrubberTicks.querySelectorAll('.scrubber-tick').forEach(btn => {
+      btn.addEventListener('click', () => {
+        stopTimelapse();
+        setDateByYMD(btn.dataset.date);
+      });
+    });
   }
 
   function setDateByIndex(index) {
@@ -1201,6 +1325,9 @@
     }
 
     applyBasemapLayers();
+    if (state.activeDates.length > 0) {
+      renderTimelineDecorations();
+    }
     if (state.lastRenderPayload) {
       repositionExistingMarkers();
     }
@@ -1555,10 +1682,18 @@
     dom.btnPrevDay.disabled = state.selectedDateIndex <= 0;
     dom.btnNextDay.disabled = state.selectedDateIndex >= state.activeDates.length - 1;
 
-    // Phase label
+    // Phase & special-day label
     const phase = detectDayPhase(ymd, allDayGames);
     dom.phaseBadge.textContent = phase.label;
     dom.phaseBadge.className = `phase-tag ${phase.className}`.trim();
+
+    const special = state.specialDatesMap.get(ymd);
+    if (special) {
+      dom.specialDayTag.textContent = special.label;
+      dom.specialDayTag.classList.remove('hidden');
+    } else {
+      dom.specialDayTag.classList.add('hidden');
+    }
 
     // Filter games
     const allUnfiltered =
@@ -2392,6 +2527,10 @@
       const btn = league === 'AL' ? dom.btnToggleAL : dom.btnToggleNL;
       btn.classList.toggle('is-active', allIn);
     });
+
+    if (state.activeDates.length > 0) {
+      renderTimelineDecorations();
+    }
   }
 
   function updateSidebarDailyStatuses(dayGames) {
@@ -2687,6 +2826,7 @@
 
     dom.selectFullSeasonRoute.addEventListener('change', () => {
       state.fullSeasonRouteTeamKey = dom.selectFullSeasonRoute.value;
+      renderTimelineDecorations();
       renderCurrentDate();
     });
 
@@ -2828,11 +2968,14 @@
     dom.btnDetailClose = document.getElementById('btn-detail-close');
 
     dom.phaseBadge = document.getElementById('phase-badge');
+    dom.specialDayTag = document.getElementById('special-day-tag');
     dom.selectedDateLabel = document.getElementById('selected-date-label');
     dom.gamesCountLabel = document.getElementById('games-count-label');
     dom.timezoneHint = document.getElementById('timezone-hint');
     dom.rangeStartLabel = document.getElementById('range-start-label');
     dom.rangeEndLabel = document.getElementById('range-end-label');
+    dom.scrubberTicks = document.getElementById('scrubber-ticks');
+    dom.scrubberHeatmap = document.getElementById('scrubber-heatmap');
     dom.dateSlider = document.getElementById('date-slider');
     dom.datePicker = document.getElementById('date-picker');
     dom.btnPrevDay = document.getElementById('btn-prev-day');

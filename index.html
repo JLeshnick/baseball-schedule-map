@@ -311,6 +311,7 @@
           <div class="date-headline">
             <h2 id="selected-date-label">Loading schedule</h2>
             <span class="phase-tag" id="phase-badge">Regular season</span>
+            <span class="phase-tag special-day-tag hidden" id="special-day-tag"></span>
           </div>
 
           <div class="game-stats">
@@ -326,16 +327,20 @@
         <div class="scrubber-row">
           <span class="range-bound-label" id="range-start-label">Mar</span>
           <div class="slider-wrapper">
-            <input
-              type="range"
-              id="date-slider"
-              class="date-slider"
-              min="0"
-              max="180"
-              value="0"
-              step="1"
-              aria-label="Season date slider"
-            />
+            <div class="scrubber-ticks" id="scrubber-ticks"></div>
+            <div class="scrubber-track-stack">
+              <div class="scrubber-heatmap" id="scrubber-heatmap" aria-hidden="true"></div>
+              <input
+                type="range"
+                id="date-slider"
+                class="date-slider"
+                min="0"
+                max="180"
+                value="0"
+                step="1"
+                aria-label="Season date slider"
+              />
+            </div>
           </div>
           <span class="range-bound-label" id="range-end-label">Sep</span>
         </div>
