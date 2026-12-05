@@ -234,6 +234,20 @@
         className: '',
         attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ'
       }
+    },
+    satellite: {
+      dark: {
+        baseUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        refUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+        className: '',
+        attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics'
+      },
+      light: {
+        baseUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        refUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+        className: '',
+        attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics'
+      }
     }
   };
 
@@ -390,7 +404,7 @@
   function loadSavedMapStyle() {
     try {
       const saved = localStorage.getItem(STORAGE_MAP_STYLE_KEY);
-      if (saved === 'terrain' || saved === 'canvas') return saved;
+      if (saved === 'terrain' || saved === 'canvas' || saved === 'satellite') return saved;
     } catch {
       // Ignore storage errors
     }
@@ -1109,13 +1123,6 @@
       zoom: isNarrow ? 3 : 4,
       minZoom: 2,
       maxZoom: 16,
-      zoomSnap: 0,
-      zoomDelta: 0.5,
-      wheelDebounceTime: 10,
-      wheelPxPerZoomLevel: 120,
-      zoomAnimation: true,
-      markerZoomAnimation: true,
-      fadeAnimation: true,
       zoomControl: false,
       worldCopyJump: true
     });
@@ -1138,8 +1145,8 @@
   }
 
   function syncMapStyleUI() {
-    if (dom.mapStyleLabel) {
-      dom.mapStyleLabel.textContent = state.mapStyle === 'terrain' ? 'Terrain' : 'Canvas';
+    if (dom.selectMapStyle) {
+      dom.selectMapStyle.value = state.mapStyle;
     }
   }
 
@@ -2592,8 +2599,8 @@
       renderCurrentDate();
     });
 
-    dom.btnMapStyle.addEventListener('click', () => {
-      setMapStyle(state.mapStyle === 'terrain' ? 'canvas' : 'terrain');
+    dom.selectMapStyle.addEventListener('change', () => {
+      setMapStyle(dom.selectMapStyle.value);
     });
 
     dom.btnResetView.addEventListener('click', resetMapView);
@@ -2759,8 +2766,7 @@
     dom.btnSidebarToggle = document.getElementById('btn-sidebar-toggle');
     dom.btnSidebarClose = document.getElementById('btn-sidebar-close');
     dom.filterCountBadge = document.getElementById('filter-count-badge');
-    dom.btnMapStyle = document.getElementById('btn-map-style');
-    dom.mapStyleLabel = document.getElementById('map-style-label');
+    dom.selectMapStyle = document.getElementById('select-map-style');
     dom.btnResetView = document.getElementById('btn-reset-view');
     dom.btnRefreshData = document.getElementById('btn-refresh-data');
     dom.btnThemeToggle = document.getElementById('btn-theme-toggle');

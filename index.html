@@ -67,21 +67,6 @@
 
         <button
           type="button"
-          id="btn-map-style"
-          class="control-btn"
-          title="Switch between Terrain and Canvas map"
-          aria-label="Toggle map style"
-        >
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6" />
-            <line x1="8" y1="2" x2="8" y2="18" />
-            <line x1="16" y1="6" x2="16" y2="22" />
-          </svg>
-          <span id="map-style-label" class="hide-sm">Terrain</span>
-        </button>
-
-        <button
-          type="button"
           id="btn-reset-view"
           class="icon-btn"
           title="Reset map view to US & Canada"
@@ -202,6 +187,14 @@
                   <span class="control-sub">Trace recent ballpark-to-ballpark paths as you scrub</span>
                 </div>
               </label>
+              <div class="full-route-row">
+                <label class="full-route-label" for="select-map-style">Map style</label>
+                <select id="select-map-style" class="select-input select-input-sm">
+                  <option value="terrain">Terrain</option>
+                  <option value="canvas">Canvas</option>
+                  <option value="satellite">Satellite</option>
+                </select>
+              </div>
               <div class="full-route-row">
                 <label class="full-route-label" for="select-full-season-route">Full-season route (1 team)</label>
                 <select id="select-full-season-route" class="select-input select-input-sm">
