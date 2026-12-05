@@ -808,8 +808,9 @@
         ? ` · ${group.team.parentOrgAbbr} affiliate`
         : '';
       const offUrl = getTeamHomepageUrl(group.team.id, group.team.parentOrgId);
+      const extIcon = raw('<svg class="ext-link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>');
       const offNameHtml = offUrl
-        ? html`<a class="team-homepage-link" href="${offUrl}" target="_blank" rel="noopener" title="Open team homepage">${group.team.name}</a>`
+        ? html`<a class="team-homepage-link" href="${offUrl}" target="_blank" rel="noopener" title="Open team homepage"><span>${group.team.name}</span>${extIcon}</a>`
         : html`<strong>${group.team.name}</strong>`;
       setHtml(dom.detailBadges, html`
         <span class="detail-badge badge-level">${getLevelCode(group.team.sportId)}</span>
@@ -912,12 +913,17 @@
 
       const awayUrl = getTeamHomepageUrl(g.away.id, g.away.parentOrgId);
       const homeUrl = getTeamHomepageUrl(g.home.id, g.home.parentOrgId);
+      const extIcon = raw('<svg class="ext-link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>');
       const awayNameHtml = awayUrl
-        ? html`<a class="matchup-team-name team-homepage-link" href="${awayUrl}" target="_blank" rel="noopener" title="Open team homepage">${g.away.name}</a>`
+        ? html`<a class="matchup-team-name team-homepage-link" href="${awayUrl}" target="_blank" rel="noopener" title="Open team homepage"><span>${g.away.name}</span>${extIcon}</a>`
         : html`<span class="matchup-team-name">${g.away.name}</span>`;
       const homeNameHtml = homeUrl
-        ? html`<a class="matchup-team-name team-homepage-link" href="${homeUrl}" target="_blank" rel="noopener" title="Open team homepage">${g.home.name}</a>`
+        ? html`<a class="matchup-team-name team-homepage-link" href="${homeUrl}" target="_blank" rel="noopener" title="Open team homepage"><span>${g.home.name}</span>${extIcon}</a>`
         : html`<span class="matchup-team-name">${g.home.name}</span>`;
+      const homeSlug = g.sp === 1 ? TEAM_BY_ID.get(g.home.id)?.slug : '';
+      const ticketUrl = !final && !postponed && homeSlug
+        ? `https://www.mlb.com/${homeSlug}/tickets/single-game-tickets`
+        : '';
 
       let liveBarHtml = '';
       if (live && detail?.linescore?.currentInningOrdinal) {
@@ -974,7 +980,7 @@
                 </div>
               </div>
               <div class="matchup-team-actions">
-                <button type="button" class="trace-team-btn ${awayTracing ? 'is-active' : ''}" data-trace-key="${awayRouteKey}" title="Toggle full-season route & Home/Away timeline">${awayTracing ? 'Clear' : 'Route'}</button>
+                <button type="button" class="trace-team-btn ${awayTracing ? 'is-active' : ''}" data-trace-key="${awayRouteKey}" title="Focus map &amp; timeline on this team's full season">${awayTracing ? 'Show all' : 'Season map'}</button>
                 <span class="matchup-team-score">${showScore ? g.away.score : ''}</span>
               </div>
             </div>
@@ -990,7 +996,7 @@
                 </div>
               </div>
               <div class="matchup-team-actions">
-                <button type="button" class="trace-team-btn ${homeTracing ? 'is-active' : ''}" data-trace-key="${homeRouteKey}" title="Toggle full-season route & Home/Away timeline">${homeTracing ? 'Clear' : 'Route'}</button>
+                <button type="button" class="trace-team-btn ${homeTracing ? 'is-active' : ''}" data-trace-key="${homeRouteKey}" title="Focus map &amp; timeline on this team's full season">${homeTracing ? 'Show all' : 'Season map'}</button>
                 <span class="matchup-team-score">${showScore ? g.home.score : ''}</span>
               </div>
             </div>
@@ -1000,6 +1006,7 @@
           ${notes.length > 0 ? html`<div class="matchup-note">${notes.join(' · ')}</div>` : ''}
 
           <div class="matchup-card-footer">
+            ${ticketUrl ? html`<a class="gameday-link" href="${ticketUrl}" target="_blank" rel="noopener">Tickets ↗</a>` : ''}
             <a class="gameday-link" href="${`https://www.mlb.com/gameday/${g.pk}`}" target="_blank" rel="noopener">Gameday ↗</a>
           </div>
         </article>
@@ -3344,8 +3351,10 @@
 
     dom.btnPlayPause.addEventListener('click', toggleTimelapse);
 
-    dom.speedBtns.forEach(btn => {
-      btn.addEventListener('click', () => setPlaySpeed(Number(btn.dataset.speed)));
+    const speeds = [1, 2, 4];
+    dom.btnSpeedCycle?.addEventListener('click', () => {
+      const next = speeds[(speeds.indexOf(state.playSpeed) + 1) % speeds.length];
+      setPlaySpeed(next);
     });
 
     window.addEventListener('popstate', () => {
@@ -3794,11 +3803,10 @@
 
   function setPlaySpeed(speed) {
     state.playSpeed = Number(speed);
-    dom.speedBtns.forEach(btn => {
-      const on = Number(btn.dataset.speed) === state.playSpeed;
-      btn.classList.toggle('active', on);
-      btn.setAttribute('aria-pressed', String(on));
-    });
+    if (dom.btnSpeedCycle) {
+      dom.btnSpeedCycle.textContent = `${state.playSpeed}x`;
+      dom.btnSpeedCycle.setAttribute('aria-label', `Timelapse speed: ${state.playSpeed}x`);
+    }
     if (state.isPlaying) scheduleNextTimelapseTick();
   }
 
@@ -4435,7 +4443,7 @@
     dom.playIcon = dom.btnPlayPause.querySelector('.icon-play');
     dom.pauseIcon = dom.btnPlayPause.querySelector('.icon-pause');
     dom.playPauseLabel = document.getElementById('play-pause-label');
-    dom.speedBtns = Array.from(document.querySelectorAll('.speed-btn'));
+    dom.btnSpeedCycle = document.getElementById('btn-speed-cycle');
     dom.statusStale = document.getElementById('status-stale');
     dom.btnRetryStale = document.getElementById('btn-retry-stale');
     dom.srAnnouncer = document.getElementById('sr-announcer');

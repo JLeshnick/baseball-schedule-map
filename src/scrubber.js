@@ -47,11 +47,10 @@ export function toggleTimelapse() {
 
 export function setPlaySpeed(speed) {
   state.playSpeed = Number(speed);
-  dom.speedBtns.forEach(btn => {
-    const on = Number(btn.dataset.speed) === state.playSpeed;
-    btn.classList.toggle('active', on);
-    btn.setAttribute('aria-pressed', String(on));
-  });
+  if (dom.btnSpeedCycle) {
+    dom.btnSpeedCycle.textContent = `${state.playSpeed}x`;
+    dom.btnSpeedCycle.setAttribute('aria-label', `Timelapse speed: ${state.playSpeed}x`);
+  }
   if (state.isPlaying) scheduleNextTimelapseTick();
 }
 

@@ -102,7 +102,7 @@ export function cacheDomReferences() {
   dom.playIcon = dom.btnPlayPause.querySelector('.icon-play');
   dom.pauseIcon = dom.btnPlayPause.querySelector('.icon-pause');
   dom.playPauseLabel = document.getElementById('play-pause-label');
-  dom.speedBtns = Array.from(document.querySelectorAll('.speed-btn'));
+  dom.btnSpeedCycle = document.getElementById('btn-speed-cycle');
   dom.statusStale = document.getElementById('status-stale');
   dom.btnRetryStale = document.getElementById('btn-retry-stale');
   dom.srAnnouncer = document.getElementById('sr-announcer');

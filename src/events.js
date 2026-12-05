@@ -303,8 +303,10 @@ export function bindEvents() {
 
   dom.btnPlayPause.addEventListener('click', toggleTimelapse);
 
-  dom.speedBtns.forEach(btn => {
-    btn.addEventListener('click', () => setPlaySpeed(Number(btn.dataset.speed)));
+  const speeds = [1, 2, 4];
+  dom.btnSpeedCycle?.addEventListener('click', () => {
+    const next = speeds[(speeds.indexOf(state.playSpeed) + 1) % speeds.length];
+    setPlaySpeed(next);
   });
 
   window.addEventListener('popstate', () => {

@@ -51,7 +51,7 @@
           <span>Baseball Schedule Map</span>
         </div>
 
-        <p class="brand-tagline">Explore MLB &amp; minor league games on any date — open Filters for MiLB &amp; Spring Training</p>
+        <p class="brand-tagline">Where every MLB &amp; minor league team plays — open Filters for MiLB &amp; Spring Training</p>
       </div>
 
       <div class="nav-right">
@@ -468,21 +468,20 @@
               <span class="hide-xs">Prev day</span>
             </button>
 
-            <button type="button" id="btn-play-pause" class="btn btn-primary btn-sm play-btn" title="Play or pause timelapse">
-              <svg class="icon icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <polygon points="7 4 20 12 7 20 7 4" />
-              </svg>
-              <svg class="icon icon-pause hidden" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <rect x="6" y="4" width="4" height="16" rx="1" />
-                <rect x="14" y="4" width="4" height="16" rx="1" />
-              </svg>
-              <span id="play-pause-label">Play</span>
-            </button>
-
-            <div class="sub-tab-nav speed-seg-nav" role="group" aria-label="Timelapse speed">
-              <button type="button" class="sub-tab-btn speed-btn active" data-speed="1" aria-pressed="true">1x</button>
-              <button type="button" class="sub-tab-btn speed-btn" data-speed="2" aria-pressed="false">2x</button>
-              <button type="button" class="sub-tab-btn speed-btn" data-speed="4" aria-pressed="false">4x</button>
+            <div class="play-split-btn" role="group" aria-label="Timelapse playback">
+              <button type="button" id="btn-play-pause" class="btn btn-primary btn-sm play-btn" title="Play or pause timelapse">
+                <svg class="icon icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <polygon points="7 4 20 12 7 20 7 4" />
+                </svg>
+                <svg class="icon icon-pause hidden" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <rect x="6" y="4" width="4" height="16" rx="1" />
+                  <rect x="14" y="4" width="4" height="16" rx="1" />
+                </svg>
+                <span id="play-pause-label">Play</span>
+              </button>
+              <button type="button" id="btn-speed-cycle" class="btn btn-secondary btn-sm speed-cycle-btn" title="Cycle timelapse speed (1x, 2x, 4x)" aria-label="Timelapse speed: 1x">
+                1x
+              </button>
             </div>
 
             <button type="button" id="btn-next-day" class="btn btn-secondary btn-sm" title="Next day">
