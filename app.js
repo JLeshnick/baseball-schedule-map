@@ -239,6 +239,7 @@
 
     includeFullCalendar: false,
     showTravelRoutes: false,
+    fullSeasonRouteTeamKey: '',        // e.g. "1_147" or "11_552"
     showOffDayTeams: false,
     dimUnselected: false,
 
@@ -273,6 +274,7 @@
   let travelLayer = null;
   let leaderLayer = null;
   let markerLayer = null;
+  let activeMarkerRecords = [];
   const dom = {};
 
   // --------------------------------------------------------------------------
@@ -833,6 +835,7 @@
       targetLevels.forEach(id => state.loadingLevels.delete(id));
       syncLevelControlsUI();
       rebuildMilbSidebarList();
+      populateFullSeasonRouteSelect();
       rebuildActiveDateRange({ preferResetDate });
       hideLoading();
       renderCurrentDate();
@@ -884,6 +887,7 @@
     }
 
     rebuildMilbSidebarList();
+    populateFullSeasonRouteSelect();
     rebuildActiveDateRange({ preferResetDate: false });
     renderCurrentDate();
   }
@@ -1074,6 +1078,12 @@
       zoom: isNarrow ? 3 : 4,
       minZoom: 2,
       maxZoom: 16,
+      zoomSnap: 0.25,
+      zoomDelta: 0.5,
+      wheelPxPerZoomLevel: 90,
+      zoomAnimation: true,
+      markerZoomAnimation: true,
+      fadeAnimation: true,
       zoomControl: false,
       worldCopyJump: true
     });
@@ -1089,9 +1099,7 @@
     map.on('moveend', () => updateOutOfViewChips());
     map.on('zoomend', () => {
       updateOutOfViewChips();
-      if (state.lastRenderPayload) {
-        renderMapMarkers(state.lastRenderPayload, { animate: false });
-      }
+      repositionExistingMarkers();
     });
   }
 
@@ -1109,15 +1117,21 @@
       const cfg = TILE_LAYERS[theme] || TILE_LAYERS.dark;
       const base = L.tileLayer(cfg.baseUrl, {
         attribution: cfg.attribution,
-        maxZoom: 16
+        maxZoom: 16,
+        keepBuffer: 8,
+        updateWhenIdle: false,
+        updateWhenZooming: true
       });
       const labels = L.tileLayer(cfg.refUrl, {
         maxZoom: 16,
-        pane: 'overlayPane'
+        pane: 'overlayPane',
+        keepBuffer: 8,
+        updateWhenIdle: false,
+        updateWhenZooming: true
       });
       activeTileLayer = L.layerGroup([base, labels]).addTo(map);
       if (state.lastRenderPayload) {
-        renderMapMarkers(state.lastRenderPayload, { animate: false });
+        repositionExistingMarkers();
       }
     }
   }
@@ -1263,9 +1277,102 @@
     });
   }
 
+  function haversineMiles(lat1, lng1, lat2, lng2) {
+    const toRad = d => (d * Math.PI) / 180;
+    const R = 3958.8;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function renderFullSeasonSingleTeamRoute(teamKey) {
+    const [spStr, idStr] = teamKey.split('_');
+    const sportId = Number(spStr);
+    const teamId = Number(idStr);
+    const sched = state.levelCache.get(cacheKey(state.season, sportId));
+    if (!sched || state.activeDates.length === 0) {
+      dom.fullRouteMeta.classList.add('hidden');
+      return;
+    }
+
+    const teamInfo = sched.teams?.[teamId] || TEAM_BY_ID.get(teamId);
+    const color = getTeamAccentColor(teamId, teamInfo?.parentOrgId);
+    const stops = [];
+
+    for (const d of state.activeDates) {
+      const games = sched.gamesByDate?.[d] || [];
+      for (const g of games) {
+        if (!state.includeFullCalendar && !REGULAR_GAME_TYPES.has(g.gt)) continue;
+        if (isPostponedOrCancelled(g)) continue;
+        if (g.away.id !== teamId && g.home.id !== teamId) continue;
+
+        const last = stops[stops.length - 1];
+        if (!last || String(last.venueId) !== String(g.venue.id)) {
+          stops.push({
+            date: d,
+            venueId: g.venue.id,
+            lat: g.venue.lat,
+            lng: g.venue.lng
+          });
+        }
+        break;
+      }
+    }
+
+    if (stops.length < 2) {
+      dom.fullRouteMeta.textContent = 'Not enough games to trace route';
+      dom.fullRouteMeta.classList.remove('hidden');
+      return;
+    }
+
+    let totalMiles = 0;
+    for (let k = 0; k < stops.length - 1; k++) {
+      const a = stops[k];
+      const b = stops[k + 1];
+      totalMiles += haversineMiles(a.lat, a.lng, b.lat, b.lng);
+      const isCompleted = b.date <= state.selectedDate;
+
+      L.polyline(
+        [[a.lat, a.lng], [b.lat, b.lng]],
+        {
+          color,
+          weight: isCompleted ? 2.2 : 1.3,
+          opacity: isCompleted ? 0.65 : 0.22,
+          dashArray: isCompleted ? null : '4 6',
+          interactive: false
+        }
+      ).addTo(travelLayer);
+
+      L.circleMarker([a.lat, a.lng], {
+        radius: 2.5,
+        color,
+        weight: 1,
+        opacity: isCompleted ? 0.75 : 0.3,
+        fillColor: color,
+        fillOpacity: isCompleted ? 0.65 : 0.25,
+        interactive: false
+      }).addTo(travelLayer);
+    }
+
+    const trips = stops.length - 1;
+    dom.fullRouteMeta.textContent = `${trips} ${trips === 1 ? 'trip' : 'trips'} · ~${Math.round(totalMiles).toLocaleString()} mi`;
+    dom.fullRouteMeta.classList.remove('hidden');
+  }
+
   function renderTravelRoutes() {
     if (!travelLayer) return;
     travelLayer.clearLayers();
+
+    if (state.fullSeasonRouteTeamKey) {
+      if (!state.selectedDate || state.activeDates.length === 0) return;
+      renderFullSeasonSingleTeamRoute(state.fullSeasonRouteTeamKey);
+      return;
+    }
+
+    if (dom.fullRouteMeta) dom.fullRouteMeta.classList.add('hidden');
     if (!state.showTravelRoutes || !state.selectedDate || state.activeDates.length === 0) return;
 
     const endIdx = state.selectedDateIndex;
@@ -1554,11 +1661,49 @@
     updateOutOfViewChips();
   }
 
+  function drawLeaderLine(spec, pos, lineColor) {
+    if (!pos.showLeader) return;
+    L.polyline(
+      [[spec.lat, spec.lng], [pos.lat, pos.lng]],
+      {
+        color: lineColor,
+        weight: 1.25,
+        opacity: 0.65,
+        dashArray: '2 3',
+        interactive: false
+      }
+    ).addTo(leaderLayer);
+
+    L.circleMarker([spec.lat, spec.lng], {
+      radius: 3,
+      color: lineColor,
+      weight: 1,
+      fillColor: state.theme === 'dark' ? '#fafafa' : '#09090b',
+      fillOpacity: 0.85,
+      interactive: false
+    }).addTo(leaderLayer);
+  }
+
+  function repositionExistingMarkers() {
+    if (!map || !leaderLayer || activeMarkerRecords.length === 0) return;
+    leaderLayer.clearLayers();
+    const specs = activeMarkerRecords.map(r => r.spec);
+    const positions = computeDeoverlappedPositions(specs);
+    const lineColor = state.theme === 'dark' ? '#71717a' : '#a1a1aa';
+
+    activeMarkerRecords.forEach((record, idx) => {
+      const pos = positions[idx] || { lat: record.spec.lat, lng: record.spec.lng, showLeader: false };
+      record.marker.setLatLng([pos.lat, pos.lng]);
+      drawLeaderLine(record.spec, pos, lineColor);
+    });
+  }
+
   function renderMapMarkers(markerSpecs, { animate = true } = {}) {
     if (!map || !markerLayer || !leaderLayer) return;
 
     leaderLayer.clearLayers();
     markerLayer.clearLayers();
+    activeMarkerRecords = [];
 
     if (!markerSpecs || markerSpecs.length === 0) return;
 
@@ -1575,33 +1720,12 @@
     const lngSpan = Math.max(1, maxLng - minLng);
 
     markerSpecs.forEach((spec, idx) => {
-      const pos = positions[idx] || { lat: spec.lat, lng: spec.lng, displaced: false };
+      const pos = positions[idx] || { lat: spec.lat, lng: spec.lng, showLeader: false };
       const enterDelayMs = animate
         ? Math.round(((spec.lng - minLng) / lngSpan) * 110)
         : 0;
 
-      // Draw subtle anchor dot + leader line if pin was separated from a crowded cluster
-      if (pos.showLeader) {
-        L.polyline(
-          [[spec.lat, spec.lng], [pos.lat, pos.lng]],
-          {
-            color: lineColor,
-            weight: 1.25,
-            opacity: 0.65,
-            dashArray: '2 3',
-            interactive: false
-          }
-        ).addTo(leaderLayer);
-
-        L.circleMarker([spec.lat, spec.lng], {
-          radius: 3,
-          color: lineColor,
-          weight: 1,
-          fillColor: state.theme === 'dark' ? '#fafafa' : '#09090b',
-          fillOpacity: 0.85,
-          interactive: false
-        }).addTo(leaderLayer);
-      }
+      drawLeaderLine(spec, pos, lineColor);
 
       if (spec.kind === 'offday') {
         const offGroup = spec.group;
@@ -1640,6 +1764,7 @@
         });
 
         marker.addTo(markerLayer);
+        activeMarkerRecords.push({ spec, marker });
         return;
       }
 
@@ -1724,6 +1849,7 @@
       });
 
       marker.addTo(markerLayer);
+      activeMarkerRecords.push({ spec, marker });
     });
   }
 
@@ -2317,6 +2443,39 @@
     dom.seasonSelect.value = String(state.season);
   }
 
+  function populateFullSeasonRouteSelect() {
+    if (!dom.selectFullSeasonRoute) return;
+    const prev = state.fullSeasonRouteTeamKey;
+
+    const mlbOpts = MLB_TEAMS
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(t => `<option value="1_${t.id}">${escapeHtml(t.name)}</option>`)
+      .join('');
+
+    let milbGroupsHtml = '';
+    for (const lvl of LEVELS) {
+      if (lvl.id === 1 || !state.enabledLevels.has(lvl.id)) continue;
+      const sched = state.levelCache.get(cacheKey(state.season, lvl.id));
+      const clubs = Object.values(sched?.teams || {}).sort((a, b) => a.name.localeCompare(b.name));
+      if (clubs.length === 0) continue;
+      const opts = clubs
+        .map(c => `<option value="${lvl.id}_${c.id}">${escapeHtml(c.name)} (${lvl.code})</option>`)
+        .join('');
+      milbGroupsHtml += `<optgroup label="${escapeHtml(lvl.label)} (${lvl.code})">${opts}</optgroup>`;
+    }
+
+    dom.selectFullSeasonRoute.innerHTML = `
+      <option value="">Off (recent trail only)</option>
+      <optgroup label="MLB">${mlbOpts}</optgroup>
+      ${milbGroupsHtml}
+    `;
+
+    const hasPrev = Array.from(dom.selectFullSeasonRoute.options).some(o => o.value === prev);
+    state.fullSeasonRouteTeamKey = hasPrev ? prev : '';
+    dom.selectFullSeasonRoute.value = state.fullSeasonRouteTeamKey;
+  }
+
   function bindEvents() {
     dom.btnSidebarToggle.addEventListener('click', () => setSidebarOpen(!state.sidebarOpen));
     dom.btnSidebarClose.addEventListener('click', () => setSidebarOpen(false));
@@ -2419,6 +2578,11 @@
 
     dom.toggleTravelRoutes.addEventListener('change', () => {
       state.showTravelRoutes = dom.toggleTravelRoutes.checked;
+      renderTravelRoutes();
+    });
+
+    dom.selectFullSeasonRoute.addEventListener('change', () => {
+      state.fullSeasonRouteTeamKey = dom.selectFullSeasonRoute.value;
       renderTravelRoutes();
     });
 
@@ -2546,6 +2710,8 @@
     dom.btnToggleAL = document.getElementById('btn-toggle-al');
     dom.btnToggleNL = document.getElementById('btn-toggle-nl');
     dom.toggleTravelRoutes = document.getElementById('toggle-travel-routes');
+    dom.selectFullSeasonRoute = document.getElementById('select-full-season-route');
+    dom.fullRouteMeta = document.getElementById('full-route-meta');
     dom.toggleOffDayTeams = document.getElementById('toggle-off-day-teams');
     dom.toggleDimUnselected = document.getElementById('toggle-dim-unselected');
 
@@ -2577,6 +2743,7 @@
   function init() {
     cacheDomReferences();
     populateSeasonSelect();
+    populateFullSeasonRouteSelect();
     buildOrgSidebarList();
     rebuildMilbSidebarList();
     syncLevelControlsUI();
