@@ -730,6 +730,12 @@ html[data-theme="light"] .icon-sun {
   font-size: 12px;
 }
 
+.marker-size-nav {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 100%;
+}
+
 .full-route-meta {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -1691,7 +1697,7 @@ kbd {
   box-shadow: var(--shadow-map);
   cursor: pointer;
   transform-origin: 50% calc(100% + 6px);
-  transform: translate(-50%, calc(-100% - 6px));
+  transform: translate(-50%, calc(-100% - 6px)) scale(var(--marker-scale, 1));
   transition: border-color var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease), filter var(--dur-fast) var(--ease), transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
   user-select: none;
 }
@@ -1720,28 +1726,28 @@ kbd {
 @keyframes pinBounceIn {
   0% {
     opacity: 0;
-    transform: translate(-50%, calc(-100% - 14px)) scale(0.76);
+    transform: translate(-50%, calc(-100% - 14px)) scale(calc(var(--marker-scale, 1) * 0.76));
   }
   65% {
     opacity: 1;
-    transform: translate(-50%, calc(-100% - 5px)) scale(1.06);
+    transform: translate(-50%, calc(-100% - 5px)) scale(calc(var(--marker-scale, 1) * 1.06));
   }
   100% {
     opacity: 1;
-    transform: translate(-50%, calc(-100% - 6px)) scale(1);
+    transform: translate(-50%, calc(-100% - 6px)) scale(var(--marker-scale, 1));
   }
 }
 
 .mlb-marker:hover {
   --pin-border: var(--text-heading);
-  transform: translate(-50%, calc(-100% - 8px)) scale(1.06);
+  transform: translate(-50%, calc(-100% - 8px)) scale(calc(var(--marker-scale, 1) * 1.06));
   z-index: 900;
 }
 
 .mlb-marker.is-selected {
   --pin-border: var(--accent);
   box-shadow: 0 0 0 2px var(--accent), var(--shadow-map);
-  transform: translate(-50%, calc(-100% - 8px)) scale(1.06);
+  transform: translate(-50%, calc(-100% - 8px)) scale(calc(var(--marker-scale, 1) * 1.06));
 }
 
 .mlb-marker.is-dimmed {
@@ -1759,20 +1765,12 @@ kbd {
   opacity: 0.78;
 }
 
-/* Slightly tighter footprint for Minor League markers so multi-level maps stay clean */
+/* Minor League markers share the exact same pin silhouette as MLB */
 .mlb-marker.is-milb {
-  padding: 2px 4px;
-  gap: 2px;
-  border-radius: var(--radius-sm);
-  border-width: 1px;
-}
-
-.mlb-marker.is-milb::after {
-  width: 7px;
-  height: 7px;
-  bottom: -4px;
-  border-right-width: 1px;
-  border-bottom-width: 1px;
+  padding: 3px 5px;
+  gap: 3px;
+  border-radius: var(--radius);
+  border-width: 1.5px;
 }
 
 .marker-logo-disc {
@@ -1789,9 +1787,9 @@ kbd {
 }
 
 .mlb-marker.is-milb .marker-logo-disc {
-  width: 18px;
-  height: 18px;
-  padding: 1px;
+  width: 20px;
+  height: 20px;
+  padding: 2px;
 }
 
 .marker-logo-img {
@@ -1842,16 +1840,14 @@ kbd {
 }
 
 .marker-badge-level {
-  top: auto;
-  bottom: -7px;
-  left: 50%;
+  top: -7px;
+  left: -6px;
   right: auto;
-  transform: translateX(-50%);
   background-color: var(--bg-card);
   color: var(--text-main);
   border: 1px solid var(--border-focus);
   font-size: 8px;
-  padding: 0 3px;
+  padding: 0 4px;
 }
 
 .marker-live-dot {
@@ -1872,7 +1868,7 @@ kbd {
   flex-direction: column;
   align-items: center;
   transform-origin: 50% calc(100% + 5px);
-  transform: translate(-50%, calc(-100% - 5px));
+  transform: translate(-50%, calc(-100% - 5px)) scale(var(--marker-scale, 1));
   cursor: pointer;
   opacity: 0.52;
   filter: grayscale(92%);
@@ -1901,11 +1897,11 @@ kbd {
 @keyframes offdayBounceIn {
   0% {
     opacity: 0;
-    transform: translate(-50%, calc(-100% - 10px)) scale(0.8);
+    transform: translate(-50%, calc(-100% - 10px)) scale(calc(var(--marker-scale, 1) * 0.8));
   }
   100% {
     opacity: 0.52;
-    transform: translate(-50%, calc(-100% - 5px)) scale(1);
+    transform: translate(-50%, calc(-100% - 5px)) scale(var(--marker-scale, 1));
   }
 }
 
@@ -1913,7 +1909,7 @@ kbd {
 .mlb-offday-marker.is-selected {
   opacity: 0.92;
   filter: grayscale(10%);
-  transform: translate(-50%, calc(-100% - 7px)) scale(1.06);
+  transform: translate(-50%, calc(-100% - 7px)) scale(calc(var(--marker-scale, 1) * 1.06));
 }
 
 .offday-logo-disc {

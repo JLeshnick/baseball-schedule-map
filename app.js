@@ -255,6 +255,8 @@
   const CACHE_PREFIX = 'mlb_sched_map_v2_';
   const STORAGE_THEME_KEY = 'baseball_sched_theme';
   const STORAGE_MAP_STYLE_KEY = 'baseball_sched_map_style';
+  const STORAGE_MARKER_SIZE_KEY = 'baseball_sched_marker_size';
+  const MARKER_SIZE_SCALES = { small: 0.85, normal: 1.0, large: 1.24 };
   const SPEED_INTERVALS_MS = { 1: 900, 2: 420, 4: 180 };
 
   const REGULAR_GAME_TYPES = new Set(['R', 'A']);
@@ -266,7 +268,8 @@
   // --------------------------------------------------------------------------
   const state = {
     theme: loadSavedTheme(),
-    mapStyle: loadSavedMapStyle(),      // 'terrain' | 'canvas'
+    mapStyle: loadSavedMapStyle(),      // 'terrain' | 'canvas' | 'satellite'
+    markerSize: loadSavedMarkerSize(),  // 'small' | 'normal' | 'large'
     season: getInitialSeason(),
     enabledLevels: new Set([1]),         // Active sportIds: 1 (MLB), 11 (AAA), 12 (AA), 13 (A+), 14 (A)
     loadingLevels: new Set(),            // sportIds currently fetching
@@ -410,6 +413,30 @@
       // Ignore storage errors
     }
     return 'canvas';
+  }
+
+  function loadSavedMarkerSize() {
+    try {
+      const saved = localStorage.getItem(STORAGE_MARKER_SIZE_KEY);
+      if (saved === 'small' || saved === 'normal' || saved === 'large') return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    return 'normal';
+  }
+
+  function getEffectiveMarkerScale() {
+    const base = MARKER_SIZE_SCALES[state.markerSize] || 1.0;
+    const zoom = map ? map.getZoom() : 4;
+    const zoomBoost = zoom >= 9 ? 1.16 : (zoom >= 7 ? 1.08 : 1.0);
+    return Number((base * zoomBoost).toFixed(3));
+  }
+
+  function applyMarkerScale() {
+    const mapEl = document.getElementById('map');
+    if (mapEl) {
+      mapEl.style.setProperty('--marker-scale', String(getEffectiveMarkerScale()));
+    }
   }
 
   function escapeHtml(str) {
@@ -1267,10 +1294,13 @@
 
     applyTheme(state.theme);
     syncMapStyleUI();
+    syncMarkerSizeUI();
+    applyMarkerScale();
 
     map.on('click', () => closeDetailDrawer());
     map.on('moveend', () => updateOutOfViewChips());
     map.on('zoomend', () => {
+      applyMarkerScale();
       updateOutOfViewChips();
       repositionExistingMarkers();
     });
@@ -1280,6 +1310,25 @@
     if (dom.selectMapStyle) {
       dom.selectMapStyle.value = state.mapStyle;
     }
+  }
+
+  function syncMarkerSizeUI() {
+    document.querySelectorAll('.marker-size-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.size === state.markerSize);
+    });
+  }
+
+  function setMarkerSize(size) {
+    if (!MARKER_SIZE_SCALES[size]) return;
+    state.markerSize = size;
+    try {
+      localStorage.setItem(STORAGE_MARKER_SIZE_KEY, size);
+    } catch {
+      // Ignore storage errors
+    }
+    syncMarkerSizeUI();
+    applyMarkerScale();
+    repositionExistingMarkers();
   }
 
   function applyBasemapLayers() {
@@ -1403,14 +1452,15 @@
 
     const nodes = items.map((item, idx) => {
       const origin = map.latLngToLayerPoint([item.lat, item.lng]);
+      const scale = getEffectiveMarkerScale();
       return {
         idx,
         ox: origin.x,
         oy: origin.y,
         x: origin.x,
         y: origin.y,
-        w: item.w * boxScale,
-        h: item.h * boxScale
+        w: item.w * boxScale * scale,
+        h: item.h * boxScale * scale
       };
     });
 
@@ -2753,6 +2803,10 @@
 
     dom.selectMapStyle.addEventListener('change', () => {
       setMapStyle(dom.selectMapStyle.value);
+    });
+
+    document.querySelectorAll('.marker-size-btn').forEach(btn => {
+      btn.addEventListener('click', () => setMarkerSize(btn.dataset.size));
     });
 
     dom.btnResetView.addEventListener('click', resetMapView);
