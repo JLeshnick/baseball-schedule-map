@@ -1238,14 +1238,6 @@
       const chip = cb.closest('.level-check-chip');
       if (chip) chip.classList.toggle('is-loading', loading);
     });
-    document.querySelectorAll('.header-level-btn').forEach(btn => {
-      const id = Number(btn.dataset.sportId);
-      const active = state.enabledLevels.has(id);
-      const loading = state.loadingLevels.has(id);
-      btn.classList.toggle('active', active);
-      btn.classList.toggle('is-loading', loading);
-      btn.setAttribute('aria-pressed', String(active));
-    });
   }
 
   function clearMilbOverridesForOrgs(orgIds) {
@@ -1957,7 +1949,7 @@
     const matchedCount = matchedGames.length;
     const ppdCount = allDayGames.filter(isPostponedOrCancelled).length;
     const levelNote = state.enabledLevels.size > 1
-      ? ` · ${Array.from(state.enabledLevels).map(getLevelCode).join('+')}`
+      ? ` · ${Array.from(state.enabledLevels).map(getLevelCode).join(', ')}`
       : '';
 
     let countText = '';
@@ -3120,12 +3112,9 @@
     dom.btnSidebarClose.addEventListener('click', () => setSidebarOpen(false));
     dom.sidebarBackdrop.addEventListener('click', () => setSidebarOpen(false));
 
-    // Sidebar & header level controls
+    // Sidebar level checkboxes
     document.querySelectorAll('.sidebar-level-cb').forEach(cb => {
       cb.addEventListener('change', () => toggleLevel(Number(cb.dataset.sportId), cb.checked));
-    });
-    document.querySelectorAll('.header-level-btn').forEach(btn => {
-      btn.addEventListener('click', () => toggleLevel(Number(btn.dataset.sportId)));
     });
 
     dom.btnLevelsMlb.addEventListener('click', () => setLevelsPreset([1]));
@@ -3357,13 +3346,6 @@
 
     dom.speedBtns.forEach(btn => {
       btn.addEventListener('click', () => setPlaySpeed(Number(btn.dataset.speed)));
-    });
-
-    dom.btnJumpAnchor.addEventListener('click', () => {
-      stopTimelapse();
-      if (state.activeDates.length === 0) return;
-      const target = pickDefaultDate(state.activeDates);
-      if (target) setDateByYMD(target);
     });
 
     window.addEventListener('popstate', () => {
@@ -3766,10 +3748,6 @@
     const idx = Math.max(0, state.activeDates.indexOf(targetDate));
     state.selectedDateIndex = idx;
     state.selectedDate = state.activeDates[idx];
-
-    const todayInRange = state.activeDates.includes(getTodayYMD());
-    dom.btnJumpAnchor.textContent = todayInRange ? 'Today' : 'Opening Day';
-    dom.btnJumpAnchor.title = todayInRange ? 'Jump to today' : 'Jump to Opening Day';
 
     renderTimelineDecorations();
   }
@@ -4340,9 +4318,12 @@
           e.preventDefault();
           break;
         case 't':
-        case 'T':
-          dom.btnJumpAnchor.click();
+        case 'T': {
+          stopTimelapse();
+          const target = pickDefaultDate(state.activeDates);
+          if (target) setDateByYMD(target);
           break;
+        }
         case 'n':
         case 'N':
           stopTimelapse();
@@ -4455,7 +4436,6 @@
     dom.pauseIcon = dom.btnPlayPause.querySelector('.icon-pause');
     dom.playPauseLabel = document.getElementById('play-pause-label');
     dom.speedBtns = Array.from(document.querySelectorAll('.speed-btn'));
-    dom.btnJumpAnchor = document.getElementById('btn-jump-anchor');
     dom.statusStale = document.getElementById('status-stale');
     dom.btnRetryStale = document.getElementById('btn-retry-stale');
     dom.srAnnouncer = document.getElementById('sr-announcer');

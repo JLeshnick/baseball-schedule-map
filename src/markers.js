@@ -400,7 +400,7 @@ export function renderCurrentDate() {
   const matchedCount = matchedGames.length;
   const ppdCount = allDayGames.filter(isPostponedOrCancelled).length;
   const levelNote = state.enabledLevels.size > 1
-    ? ` · ${Array.from(state.enabledLevels).map(getLevelCode).join('+')}`
+    ? ` · ${Array.from(state.enabledLevels).map(getLevelCode).join(', ')}`
     : '';
 
   let countText = '';

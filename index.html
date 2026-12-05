@@ -51,13 +51,7 @@
           <span>Baseball Schedule Map</span>
         </div>
 
-        <div class="sub-tab-nav nav-levels" role="group" aria-label="League levels">
-          <button type="button" class="sub-tab-btn header-level-btn active" data-sport-id="1" aria-pressed="true">MLB</button>
-          <button type="button" class="sub-tab-btn header-level-btn" data-sport-id="11" aria-pressed="false">AAA</button>
-          <button type="button" class="sub-tab-btn header-level-btn" data-sport-id="12" aria-pressed="false">AA</button>
-          <button type="button" class="sub-tab-btn header-level-btn" data-sport-id="13" aria-pressed="false">A+</button>
-          <button type="button" class="sub-tab-btn header-level-btn" data-sport-id="14" aria-pressed="false">A</button>
-        </div>
+        <p class="brand-tagline">Explore MLB &amp; minor league games on any date — open Filters for MiLB &amp; Spring Training</p>
       </div>
 
       <div class="nav-right">
@@ -215,6 +209,13 @@
                 <label class="level-check-chip"><input type="checkbox" class="sidebar-level-cb" data-sport-id="51" /><span>WBC</span></label>
                 <label class="level-check-chip"><input type="checkbox" class="sidebar-level-cb" data-sport-id="17" /><span>AFL</span></label>
               </div>
+              <label class="control-label levels-extra-toggle">
+                <input type="checkbox" id="toggle-full-calendar" />
+                <div>
+                  <span class="control-title">Include Spring Training &amp; Postseason</span>
+                  <span class="control-sub">Expand timeline beyond the regular season</span>
+                </div>
+              </label>
             </div>
 
             <!-- Sub-Tabs: MLB Organizations vs Individual MiLB Clubs -->
@@ -335,18 +336,10 @@
 
             <div class="option-box">
               <div class="option-box-header">
-                <span class="option-box-title">Schedule range &amp; time</span>
+                <span class="option-box-title">First pitch time</span>
               </div>
               <div class="checkbox-group">
-                <label class="control-label">
-                  <input type="checkbox" id="toggle-full-calendar" />
-                  <div>
-                    <span class="control-title">Include Spring Training &amp; Postseason</span>
-                    <span class="control-sub">Expand slider beyond the regular season</span>
-                  </div>
-                </label>
-                <div class="full-route-row">
-                  <span class="full-route-label">First pitch time</span>
+                <div class="full-route-row full-route-row-first">
                   <div class="sub-tab-nav marker-size-nav" role="group" aria-label="Day or night games">
                     <button type="button" class="sub-tab-btn day-night-btn active" data-dn="all" aria-pressed="true">All</button>
                     <button type="button" class="sub-tab-btn day-night-btn" data-dn="day" aria-pressed="false">Day</button>
@@ -465,6 +458,8 @@
         </div>
 
         <div class="transport-row">
+          <div class="transport-spacer" aria-hidden="true"></div>
+
           <div class="transport-group">
             <button type="button" id="btn-prev-day" class="btn btn-secondary btn-sm" title="Previous day">
               <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -499,9 +494,6 @@
           </div>
 
           <div class="date-input-group">
-            <button type="button" id="btn-jump-anchor" class="btn btn-secondary btn-sm" title="Jump to Today or Opening Day">
-              Opening Day
-            </button>
             <label class="date-picker-wrap" aria-label="Pick a specific date">
               <input type="date" id="date-picker" class="date-picker" />
             </label>

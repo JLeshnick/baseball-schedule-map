@@ -382,9 +382,5 @@ export function rebuildActiveDateRange({ preferResetDate = false } = {}) {
   state.selectedDateIndex = idx;
   state.selectedDate = state.activeDates[idx];
 
-  const todayInRange = state.activeDates.includes(getTodayYMD());
-  dom.btnJumpAnchor.textContent = todayInRange ? 'Today' : 'Opening Day';
-  dom.btnJumpAnchor.title = todayInRange ? 'Jump to today' : 'Jump to Opening Day';
-
   renderTimelineDecorations();
 }

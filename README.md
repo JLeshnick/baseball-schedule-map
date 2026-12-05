@@ -6,7 +6,7 @@ An interactive, client-side web app that maps where Major League Baseball (MLB),
 
 ## Features
 
-- **Multi-Level Coverage:** Toggle any combination of **MLB** (`1`), **Triple-A** (`11`), **Double-A** (`12`), **High-A** (`13`), **Single-A** (`14`), **WBC** (`51`), and **AFL** (`17`) live from the public MLB Stats API, with quick desktop header toggles.
+- **Multi-Level Coverage:** Toggle any combination of **MLB** (`1`), **Triple-A** (`11`), **Double-A** (`12`), **High-A** (`13`), **Single-A** (`14`), **WBC** (`51`), and **AFL** (`17`) live from the public MLB Stats API inside **Filters → Teams**.
 - **3-Tab Filter & Settings Sidebar:**
   - **Teams:** Filter by the **30 MLB organizations** (grouped by AL/NL division) to track an entire farm system, or switch to **MiLB clubs** to search and toggle individual affiliates.
   - **Appearance:** Choose **Terrain**, **Canvas**, or **Satellite** basemaps (Esri tiles, no API key), **Small / Normal / Large** marker sizes, **Show off-day teams at home park**, and **Dim unselected matchups**.

@@ -18,14 +18,6 @@ export function syncLevelControlsUI() {
     const chip = cb.closest('.level-check-chip');
     if (chip) chip.classList.toggle('is-loading', loading);
   });
-  document.querySelectorAll('.header-level-btn').forEach(btn => {
-    const id = Number(btn.dataset.sportId);
-    const active = state.enabledLevels.has(id);
-    const loading = state.loadingLevels.has(id);
-    btn.classList.toggle('active', active);
-    btn.classList.toggle('is-loading', loading);
-    btn.setAttribute('aria-pressed', String(active));
-  });
 }
 
 function clearMilbOverridesForOrgs(orgIds) {

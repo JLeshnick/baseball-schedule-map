@@ -175,21 +175,14 @@ header.nav-bar {
   min-width: 0;
 }
 
-.nav-levels {
-  margin-left: 4px;
-}
-
-.header-level-btn {
-  font-family: var(--font-mono);
-  padding: 0 8px;
-}
-
-.header-level-btn.active {
-  color: var(--accent);
-}
-
-.header-level-btn.is-loading {
-  color: var(--warning);
+.brand-tagline {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
 }
 
 .brand-title {
@@ -594,6 +587,12 @@ html[data-theme="light"] .icon-sun {
 
 .text-link-btn:hover {
   color: var(--text-heading);
+}
+
+.levels-extra-toggle {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
 }
 
 .sidebar-level-grid {
@@ -1748,25 +1747,42 @@ footer.control-bar {
 
 /* Transport Controls */
 .transport-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
 }
 
-.transport-group,
+.transport-group {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
 .date-input-group {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+}
+
+.transport-group .btn-sm,
+.speed-seg-nav,
+.date-picker {
+  height: 32px;
 }
 
 .play-btn {
   min-width: 78px;
 }
 
+.speed-seg-nav {
+  padding: 2px;
+}
+
 .speed-seg-nav .sub-tab-btn {
+  height: 100%;
   font-family: var(--font-mono);
   min-width: 34px;
   padding: 0 8px;
@@ -2060,8 +2076,8 @@ footer.control-bar {
 /* ==========================================================================
    Responsive Breakpoints
    ========================================================================== */
-@media (max-width: 960px) {
-  .nav-levels {
+@media (max-width: 1120px) {
+  .brand-tagline {
     display: none;
   }
 }
@@ -2138,6 +2154,16 @@ footer.control-bar {
   .date-picker {
     width: 126px;
     padding: 0 6px;
+  }
+
+  .transport-row {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .transport-spacer {
+    display: none;
   }
 }
 
@@ -2347,7 +2373,9 @@ footer.control-bar {
   .control-btn,
   .select-input,
   .btn-sm,
+  .speed-seg-nav,
   .date-picker {
+    height: 38px;
     min-height: 38px;
   }
 
@@ -2358,6 +2386,10 @@ footer.control-bar {
   .sub-tab-btn {
     height: 32px;
     min-width: 34px;
+  }
+
+  .speed-seg-nav .sub-tab-btn {
+    height: 100%;
   }
 
   .trace-team-btn {

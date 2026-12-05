@@ -1,6 +1,7 @@
 import { state, dom } from './state.js';
 import { getLocalTimeZoneShort } from './utils.js';
-import { setDateByIndex, stopTimelapse, toggleTimelapse, jumpToNextGameDay } from './scrubber.js';
+import { setDateByIndex, setDateByYMD, stopTimelapse, toggleTimelapse, jumpToNextGameDay } from './scrubber.js';
+import { pickDefaultDate } from './schedule.js';
 import { closeDetailDrawer } from './detail.js';
 import { setSidebarOpen } from './sidebar.js';
 
@@ -150,9 +151,12 @@ export function bindKeyboardShortcuts() {
         e.preventDefault();
         break;
       case 't':
-      case 'T':
-        dom.btnJumpAnchor.click();
+      case 'T': {
+        stopTimelapse();
+        const target = pickDefaultDate(state.activeDates);
+        if (target) setDateByYMD(target);
         break;
+      }
       case 'n':
       case 'N':
         stopTimelapse();

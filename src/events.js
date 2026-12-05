@@ -3,7 +3,7 @@ import { state, dom, view } from './state.js';
 import { applyUrlState } from './url.js';
 import { html, setHtml } from './utils.js';
 import { cacheKey } from './api.js';
-import { pickDefaultDate, loadEnabledLevels, toggleLevel, setLevelsPreset, rebuildActiveDateRange } from './schedule.js';
+import { loadEnabledLevels, toggleLevel, setLevelsPreset, rebuildActiveDateRange } from './schedule.js';
 import { renderTimelineDecorations, setDateByIndex, setDateByYMD, stopTimelapse, toggleTimelapse, setPlaySpeed, jumpToNextGameDay } from './scrubber.js';
 import { setMarkerSize, applyTheme, setMapStyle, resetMapView } from './map.js';
 import { renderTravelRoutes, renderCurrentDate } from './markers.js';
@@ -71,12 +71,9 @@ export function bindEvents() {
   dom.btnSidebarClose.addEventListener('click', () => setSidebarOpen(false));
   dom.sidebarBackdrop.addEventListener('click', () => setSidebarOpen(false));
 
-  // Sidebar & header level controls
+  // Sidebar level checkboxes
   document.querySelectorAll('.sidebar-level-cb').forEach(cb => {
     cb.addEventListener('change', () => toggleLevel(Number(cb.dataset.sportId), cb.checked));
-  });
-  document.querySelectorAll('.header-level-btn').forEach(btn => {
-    btn.addEventListener('click', () => toggleLevel(Number(btn.dataset.sportId)));
   });
 
   dom.btnLevelsMlb.addEventListener('click', () => setLevelsPreset([1]));
@@ -308,13 +305,6 @@ export function bindEvents() {
 
   dom.speedBtns.forEach(btn => {
     btn.addEventListener('click', () => setPlaySpeed(Number(btn.dataset.speed)));
-  });
-
-  dom.btnJumpAnchor.addEventListener('click', () => {
-    stopTimelapse();
-    if (state.activeDates.length === 0) return;
-    const target = pickDefaultDate(state.activeDates);
-    if (target) setDateByYMD(target);
   });
 
   window.addEventListener('popstate', () => {
