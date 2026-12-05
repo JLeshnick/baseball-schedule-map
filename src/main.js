@@ -26,6 +26,12 @@ export function cacheDomReferences() {
   dom.btnLevelsMlb = document.getElementById('btn-levels-mlb');
   dom.btnLevelsMilb = document.getElementById('btn-levels-milb');
   dom.btnLevelsAll = document.getElementById('btn-levels-all');
+  dom.mainTabTeams = document.getElementById('main-tab-teams');
+  dom.mainTabAppearance = document.getElementById('main-tab-appearance');
+  dom.mainTabMore = document.getElementById('main-tab-more');
+  dom.panelTeams = document.getElementById('sidebar-panel-teams');
+  dom.panelAppearance = document.getElementById('sidebar-panel-appearance');
+  dom.panelMore = document.getElementById('sidebar-panel-more');
   dom.tabOrgsBtn = document.getElementById('tab-orgs-btn');
   dom.tabMilbBtn = document.getElementById('tab-milb-btn');
   dom.teamSearchInput = document.getElementById('team-search-input');

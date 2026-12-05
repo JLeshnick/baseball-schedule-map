@@ -157,7 +157,7 @@
       <aside class="team-sidebar" id="team-sidebar" aria-label="Team and league filters" inert>
         <div class="sidebar-header">
           <div>
-            <h2>Filter teams &amp; levels</h2>
+            <h2>Filters &amp; settings</h2>
             <p class="sidebar-subtitle" id="sidebar-selection-summary">30 of 30 organizations</p>
           </div>
           <button type="button" id="btn-sidebar-close" class="icon-btn icon-btn-sm" aria-label="Close filter sidebar">
@@ -168,119 +168,166 @@
           </button>
         </div>
 
-        <div class="sidebar-controls">
-          <!-- Levels Box (synced with top bar; includes quick presets) -->
-          <div class="option-box">
-            <div class="option-box-header">
-              <span class="option-box-title">Levels</span>
-              <div class="inline-links">
-                <button type="button" class="text-link-btn" id="btn-levels-mlb">MLB only</button>
-                <button type="button" class="text-link-btn" id="btn-levels-milb">All MiLB</button>
-                <button type="button" class="text-link-btn" id="btn-levels-all">All</button>
-              </div>
-            </div>
-            <div class="sidebar-level-grid" id="sidebar-level-grid">
-              <label class="level-check-chip"><input type="checkbox" class="sidebar-level-cb" data-sport-id="1" checked /><span>MLB</span></label>
-              <label class="level-check-chip"><input type="checkbox" class="sidebar-level-cb" data-sport-id="11" /><span>AAA</span></label>
-              <label class="level-check-chip"><input type="checkbox" class="sidebar-level-cb" data-sport-id="12" /><span>AA</span></label>
-              <label class="level-check-chip"><input type="checkbox" class="sidebar-level-cb" data-sport-id="13" /><span>A+</span></label>
-              <label class="level-check-chip"><input type="checkbox" class="sidebar-level-cb" data-sport-id="14" /><span>A</span></label>
-            </div>
-          </div>
-
-          <!-- Display & Schedule Options -->
-          <div class="option-box">
-            <div class="checkbox-group">
-              <label class="control-label">
-                <input type="checkbox" id="toggle-full-calendar" />
-                <div>
-                  <span class="control-title">Include Spring Training &amp; Postseason</span>
-                  <span class="control-sub">Expand slider beyond the regular season</span>
-                </div>
-              </label>
-              <label class="control-label">
-                <input type="checkbox" id="toggle-travel-routes" />
-                <div>
-                  <span class="control-title">Show team travel routes</span>
-                  <span class="control-sub">Trace recent ballpark-to-ballpark paths as you scrub</span>
-                </div>
-              </label>
-              <div class="full-route-row">
-                <label class="full-route-label" for="select-map-style">Map style</label>
-                <select id="select-map-style" class="select-input select-input-sm">
-                  <option value="terrain">Terrain</option>
-                  <option value="canvas">Canvas</option>
-                  <option value="satellite">Satellite</option>
-                </select>
-              </div>
-              <div class="full-route-row">
-                <span class="full-route-label">Marker size</span>
-                <div class="sub-tab-nav marker-size-nav" role="group" aria-label="Marker size">
-                  <button type="button" class="sub-tab-btn marker-size-btn" data-size="small" aria-pressed="false">Small</button>
-                  <button type="button" class="sub-tab-btn marker-size-btn active" data-size="normal" aria-pressed="true">Normal</button>
-                  <button type="button" class="sub-tab-btn marker-size-btn" data-size="large" aria-pressed="false">Large</button>
-                </div>
-              </div>
-              <div class="full-route-row">
-                <label class="full-route-label" for="select-full-season-route">Full-season route (1 team)</label>
-                <select id="select-full-season-route" class="select-input select-input-sm">
-                  <option value="">Off (recent trail only)</option>
-                </select>
-                <div class="full-route-meta hidden" id="full-route-meta"></div>
-              </div>
-              <label class="control-label">
-                <input type="checkbox" id="toggle-off-day-teams" />
-                <div>
-                  <span class="control-title">Show off-day teams at home park</span>
-                  <span class="control-sub">Display idle teams muted at their home stadium</span>
-                </div>
-              </label>
-              <label class="control-label">
-                <input type="checkbox" id="toggle-dim-unselected" />
-                <div>
-                  <span class="control-title">Dim unselected matchups</span>
-                  <span class="control-sub">Fade other games instead of hiding them</span>
-                </div>
-              </label>
-            </div>
-          </div>
-
-          <!-- Sub-Tabs: MLB Organizations vs Individual MiLB Clubs -->
-          <div class="sub-tab-nav sidebar-sub-tabs" role="tablist" aria-label="Team filter view" id="sidebar-tablist">
-            <button type="button" class="sub-tab-btn active" id="tab-orgs-btn" role="tab" aria-selected="true" aria-controls="sidebar-divisions" tabindex="0" data-sidebar-tab="orgs">MLB organizations</button>
-            <button type="button" class="sub-tab-btn" id="tab-milb-btn" role="tab" aria-selected="false" aria-controls="sidebar-milb-list" tabindex="-1" data-sidebar-tab="milb">MiLB clubs</button>
-          </div>
-
-          <!-- Search + Quick Actions -->
-          <div class="search-wrap">
-            <svg class="icon search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="7" />
-              <line x1="20" y1="20" x2="16.65" y2="16.65" />
-            </svg>
-            <input type="text" id="team-search-input" class="text-input" placeholder="Search teams or cities" aria-label="Search teams or cities" autocomplete="off" />
-            <button type="button" id="btn-clear-search" class="search-clear-btn hidden" aria-label="Clear search">&times;</button>
-          </div>
-
-          <div class="quick-actions-grid" id="org-quick-actions">
-            <button type="button" id="btn-select-all" class="btn btn-secondary btn-sm">All</button>
-            <button type="button" id="btn-clear-all" class="btn btn-secondary btn-sm">None</button>
-            <button type="button" id="btn-toggle-al" class="btn btn-secondary btn-sm" data-league="AL">AL</button>
-            <button type="button" id="btn-toggle-nl" class="btn btn-secondary btn-sm" data-league="NL">NL</button>
-          </div>
-
-          <div class="quick-actions-grid quick-actions-milb hidden" id="milb-quick-actions">
-            <button type="button" id="btn-milb-select-all" class="btn btn-secondary btn-sm">All clubs</button>
-            <button type="button" id="btn-milb-clear-all" class="btn btn-secondary btn-sm">Clear clubs</button>
+        <div class="sidebar-top-tabs">
+          <div class="sub-tab-nav sidebar-main-tabs" role="tablist" aria-label="Sidebar sections" id="sidebar-main-tablist">
+            <button type="button" class="sub-tab-btn active" id="main-tab-teams" role="tab" aria-selected="true" aria-controls="sidebar-panel-teams" tabindex="0" data-main-tab="teams">Teams</button>
+            <button type="button" class="sub-tab-btn" id="main-tab-appearance" role="tab" aria-selected="false" aria-controls="sidebar-panel-appearance" tabindex="-1" data-main-tab="appearance">Appearance</button>
+            <button type="button" class="sub-tab-btn" id="main-tab-more" role="tab" aria-selected="false" aria-controls="sidebar-panel-more" tabindex="-1" data-main-tab="more">More</button>
           </div>
         </div>
 
-        <!-- Scrollable List Container -->
-        <div class="sidebar-list-wrap">
-          <div class="sidebar-divisions" id="sidebar-divisions" role="tabpanel" aria-labelledby="tab-orgs-btn">
-            <!-- Populated dynamically: 30 MLB Organizations by Division -->
+        <!-- Tab 1: Teams & Leagues (Default) -->
+        <div class="sidebar-tab-panel" id="sidebar-panel-teams" role="tabpanel" aria-labelledby="main-tab-teams">
+          <div class="sidebar-controls">
+            <!-- Levels Box -->
+            <div class="option-box">
+              <div class="option-box-header">
+                <span class="option-box-title">Levels</span>
+                <div class="inline-links">
+                  <button type="button" class="text-link-btn" id="btn-levels-mlb">MLB only</button>
+                  <button type="button" class="text-link-btn" id="btn-levels-milb">All MiLB</button>
+                  <button type="button" class="text-link-btn" id="btn-levels-all">All</button>
+                </div>
+              </div>
+              <div class="sidebar-level-grid" id="sidebar-level-grid">
+                <label class="level-check-chip"><input type="checkbox" class="sidebar-level-cb" data-sport-id="1" checked /><span>MLB</span></label>
+                <label class="level-check-chip"><input type="checkbox" class="sidebar-level-cb" data-sport-id="11" /><span>AAA</span></label>
+                <label class="level-check-chip"><input type="checkbox" class="sidebar-level-cb" data-sport-id="12" /><span>AA</span></label>
+                <label class="level-check-chip"><input type="checkbox" class="sidebar-level-cb" data-sport-id="13" /><span>A+</span></label>
+                <label class="level-check-chip"><input type="checkbox" class="sidebar-level-cb" data-sport-id="14" /><span>A</span></label>
+              </div>
+            </div>
+
+            <!-- Sub-Tabs: MLB Organizations vs Individual MiLB Clubs -->
+            <div class="sub-tab-nav sidebar-sub-tabs" role="tablist" aria-label="Team filter view" id="sidebar-tablist">
+              <button type="button" class="sub-tab-btn active" id="tab-orgs-btn" role="tab" aria-selected="true" aria-controls="sidebar-divisions" tabindex="0" data-sidebar-tab="orgs">MLB organizations</button>
+              <button type="button" class="sub-tab-btn" id="tab-milb-btn" role="tab" aria-selected="false" aria-controls="sidebar-milb-list" tabindex="-1" data-sidebar-tab="milb">MiLB clubs</button>
+            </div>
+
+            <!-- Search + Quick Actions -->
+            <div class="search-wrap">
+              <svg class="icon search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <line x1="20" y1="20" x2="16.65" y2="16.65" />
+              </svg>
+              <input type="text" id="team-search-input" class="text-input" placeholder="Search teams or cities" aria-label="Search teams or cities" autocomplete="off" />
+              <button type="button" id="btn-clear-search" class="search-clear-btn hidden" aria-label="Clear search">&times;</button>
+            </div>
+
+            <div class="quick-actions-grid" id="org-quick-actions">
+              <button type="button" id="btn-select-all" class="btn btn-secondary btn-sm">All</button>
+              <button type="button" id="btn-clear-all" class="btn btn-secondary btn-sm">None</button>
+              <button type="button" id="btn-toggle-al" class="btn btn-secondary btn-sm" data-league="AL">AL</button>
+              <button type="button" id="btn-toggle-nl" class="btn btn-secondary btn-sm" data-league="NL">NL</button>
+            </div>
+
+            <div class="quick-actions-grid quick-actions-milb hidden" id="milb-quick-actions">
+              <button type="button" id="btn-milb-select-all" class="btn btn-secondary btn-sm">All clubs</button>
+              <button type="button" id="btn-milb-clear-all" class="btn btn-secondary btn-sm">Clear clubs</button>
+            </div>
           </div>
-          <div class="sidebar-divisions hidden" id="sidebar-milb-list" role="tabpanel" aria-labelledby="tab-milb-btn">
-            <!-- Populated dynamically: Loaded Minor League Clubs by Level & League -->
+
+          <!-- Scrollable List Container -->
+          <div class="sidebar-list-wrap">
+            <div class="sidebar-divisions" id="sidebar-divisions" role="tabpanel" aria-labelledby="tab-orgs-btn">
+              <!-- Populated dynamically: 30 MLB Organizations by Division -->
+            </div>
+            <div class="sidebar-divisions hidden" id="sidebar-milb-list" role="tabpanel" aria-labelledby="tab-milb-btn">
+              <!-- Populated dynamically: Loaded Minor League Clubs by Level & League -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Appearance -->
+        <div class="sidebar-tab-panel hidden" id="sidebar-panel-appearance" role="tabpanel" aria-labelledby="main-tab-appearance">
+          <div class="sidebar-controls sidebar-controls-panel">
+            <div class="option-box">
+              <div class="option-box-header">
+                <span class="option-box-title">Map &amp; pins</span>
+              </div>
+              <div class="checkbox-group">
+                <div class="full-route-row full-route-row-first">
+                  <label class="full-route-label" for="select-map-style">Map style</label>
+                  <select id="select-map-style" class="select-input select-input-sm">
+                    <option value="terrain">Terrain</option>
+                    <option value="canvas">Canvas</option>
+                    <option value="satellite">Satellite</option>
+                  </select>
+                </div>
+                <div class="full-route-row">
+                  <span class="full-route-label">Marker size</span>
+                  <div class="sub-tab-nav marker-size-nav" role="group" aria-label="Marker size">
+                    <button type="button" class="sub-tab-btn marker-size-btn" data-size="small" aria-pressed="false">Small</button>
+                    <button type="button" class="sub-tab-btn marker-size-btn active" data-size="normal" aria-pressed="true">Normal</button>
+                    <button type="button" class="sub-tab-btn marker-size-btn" data-size="large" aria-pressed="false">Large</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="option-box">
+              <div class="option-box-header">
+                <span class="option-box-title">Visibility</span>
+              </div>
+              <div class="checkbox-group">
+                <label class="control-label">
+                  <input type="checkbox" id="toggle-off-day-teams" />
+                  <div>
+                    <span class="control-title">Show off-day teams at home park</span>
+                    <span class="control-sub">Display idle teams muted at their home stadium</span>
+                  </div>
+                </label>
+                <label class="control-label">
+                  <input type="checkbox" id="toggle-dim-unselected" />
+                  <div>
+                    <span class="control-title">Dim unselected matchups</span>
+                    <span class="control-sub">Fade other games instead of hiding them</span>
+                  </div>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: More (Routes & Calendar) -->
+        <div class="sidebar-tab-panel hidden" id="sidebar-panel-more" role="tabpanel" aria-labelledby="main-tab-more">
+          <div class="sidebar-controls sidebar-controls-panel">
+            <div class="option-box">
+              <div class="option-box-header">
+                <span class="option-box-title">Travel routes</span>
+              </div>
+              <div class="checkbox-group">
+                <label class="control-label">
+                  <input type="checkbox" id="toggle-travel-routes" />
+                  <div>
+                    <span class="control-title">Show team travel routes</span>
+                    <span class="control-sub">Trace recent ballpark-to-ballpark paths as you scrub</span>
+                  </div>
+                </label>
+                <div class="full-route-row">
+                  <label class="full-route-label" for="select-full-season-route">Full-season route (1 team)</label>
+                  <select id="select-full-season-route" class="select-input select-input-sm">
+                    <option value="">Off (recent trail only)</option>
+                  </select>
+                  <div class="full-route-meta hidden" id="full-route-meta"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="option-box">
+              <div class="option-box-header">
+                <span class="option-box-title">Schedule range</span>
+              </div>
+              <div class="checkbox-group">
+                <label class="control-label">
+                  <input type="checkbox" id="toggle-full-calendar" />
+                  <div>
+                    <span class="control-title">Include Spring Training &amp; Postseason</span>
+                    <span class="control-sub">Expand slider beyond the regular season</span>
+                  </div>
+                </label>
+              </div>
+            </div>
           </div>
         </div>
       </aside>

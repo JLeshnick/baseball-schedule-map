@@ -281,6 +281,7 @@
     // Organization & MiLB team filtering
     selectedOrgs: new Set(MLB_TEAMS.map(t => t.id)),
     milbOverrides: new Map(),            // teamId -> boolean (explicit overrides from MiLB clubs tab)
+    sidebarMainTab: 'teams',             // 'teams' | 'appearance' | 'more'
     sidebarTab: 'orgs',                  // 'orgs' | 'milb'
     searchQuery: '',
 
@@ -1333,6 +1334,24 @@
     });
   }
 
+  function setSidebarMainTab(tab) {
+    state.sidebarMainTab = tab;
+    const tabs = [
+      ['teams', dom.mainTabTeams, dom.panelTeams],
+      ['appearance', dom.mainTabAppearance, dom.panelAppearance],
+      ['more', dom.mainTabMore, dom.panelMore]
+    ];
+    for (const [key, btn, panel] of tabs) {
+      const active = key === tab;
+      if (btn) {
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', String(active));
+        btn.tabIndex = active ? 0 : -1;
+      }
+      if (panel) panel.classList.toggle('hidden', !active);
+    }
+  }
+
   function setSidebarTab(tab) {
     state.sidebarTab = tab;
     const isOrgs = tab === 'orgs';
@@ -1445,7 +1464,8 @@
 
     // Keyboard users: move focus into the panel on open, and back to the toggle on close
     if (open) {
-      setTimeout(() => dom.teamSearchInput?.focus({ preventScroll: true }), 60);
+      const target = state.sidebarMainTab === 'teams' ? dom.teamSearchInput : dom.mainTabTeams;
+      setTimeout(() => target?.focus({ preventScroll: true }), 60);
     }
 
     // Resize Leaflet cleanly after desktop docked sidebar transition
@@ -2854,6 +2874,26 @@
     dom.btnLevelsMilb.addEventListener('click', () => setLevelsPreset([11, 12, 13, 14]));
     dom.btnLevelsAll.addEventListener('click', () => setLevelsPreset([1, 11, 12, 13, 14]));
 
+    // Sidebar top-level tabs (Teams / Appearance / More)
+    const mainOrder = ['teams', 'appearance', 'more'];
+    const mainBtns = { teams: dom.mainTabTeams, appearance: dom.mainTabAppearance, more: dom.mainTabMore };
+    dom.mainTabTeams?.addEventListener('click', () => setSidebarMainTab('teams'));
+    dom.mainTabAppearance?.addEventListener('click', () => setSidebarMainTab('appearance'));
+    dom.mainTabMore?.addEventListener('click', () => setSidebarMainTab('more'));
+    document.getElementById('sidebar-main-tablist')?.addEventListener('keydown', e => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+      const curIdx = mainOrder.indexOf(state.sidebarMainTab);
+      let nextIdx = curIdx;
+      if (e.key === 'Home') nextIdx = 0;
+      else if (e.key === 'End') nextIdx = mainOrder.length - 1;
+      else if (e.key === 'ArrowLeft') nextIdx = (curIdx - 1 + mainOrder.length) % mainOrder.length;
+      else if (e.key === 'ArrowRight') nextIdx = (curIdx + 1) % mainOrder.length;
+      const next = mainOrder[nextIdx];
+      setSidebarMainTab(next);
+      mainBtns[next]?.focus();
+      e.preventDefault();
+    });
+
     // Sidebar sub-tabs
     dom.tabOrgsBtn.addEventListener('click', () => setSidebarTab('orgs'));
     document.getElementById('sidebar-tablist').addEventListener('keydown', e => {
@@ -3994,6 +4034,12 @@
     dom.btnLevelsMlb = document.getElementById('btn-levels-mlb');
     dom.btnLevelsMilb = document.getElementById('btn-levels-milb');
     dom.btnLevelsAll = document.getElementById('btn-levels-all');
+    dom.mainTabTeams = document.getElementById('main-tab-teams');
+    dom.mainTabAppearance = document.getElementById('main-tab-appearance');
+    dom.mainTabMore = document.getElementById('main-tab-more');
+    dom.panelTeams = document.getElementById('sidebar-panel-teams');
+    dom.panelAppearance = document.getElementById('sidebar-panel-appearance');
+    dom.panelMore = document.getElementById('sidebar-panel-more');
     dom.tabOrgsBtn = document.getElementById('tab-orgs-btn');
     dom.tabMilbBtn = document.getElementById('tab-milb-btn');
     dom.teamSearchInput = document.getElementById('team-search-input');

@@ -8,7 +8,7 @@ import { renderTimelineDecorations, setDateByIndex, setDateByYMD, stopTimelapse,
 import { setMarkerSize, applyTheme, setMapStyle, resetMapView } from './map.js';
 import { renderTravelRoutes, renderCurrentDate } from './markers.js';
 import { closeDetailDrawer } from './detail.js';
-import { applySidebarSearch, setSidebarTab, syncFilterUI, setSidebarOpen, syncLevelControlsUI } from './sidebar.js';
+import { applySidebarSearch, setSidebarMainTab, setSidebarTab, syncFilterUI, setSidebarOpen, syncLevelControlsUI } from './sidebar.js';
 import { openShortcutsHelp } from './ui.js';
 
 // --------------------------------------------------------------------------
@@ -70,6 +70,26 @@ export function bindEvents() {
   dom.btnLevelsMlb.addEventListener('click', () => setLevelsPreset([1]));
   dom.btnLevelsMilb.addEventListener('click', () => setLevelsPreset([11, 12, 13, 14]));
   dom.btnLevelsAll.addEventListener('click', () => setLevelsPreset([1, 11, 12, 13, 14]));
+
+  // Sidebar top-level tabs (Teams / Appearance / More)
+  const mainOrder = ['teams', 'appearance', 'more'];
+  const mainBtns = { teams: dom.mainTabTeams, appearance: dom.mainTabAppearance, more: dom.mainTabMore };
+  dom.mainTabTeams?.addEventListener('click', () => setSidebarMainTab('teams'));
+  dom.mainTabAppearance?.addEventListener('click', () => setSidebarMainTab('appearance'));
+  dom.mainTabMore?.addEventListener('click', () => setSidebarMainTab('more'));
+  document.getElementById('sidebar-main-tablist')?.addEventListener('keydown', e => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    const curIdx = mainOrder.indexOf(state.sidebarMainTab);
+    let nextIdx = curIdx;
+    if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = mainOrder.length - 1;
+    else if (e.key === 'ArrowLeft') nextIdx = (curIdx - 1 + mainOrder.length) % mainOrder.length;
+    else if (e.key === 'ArrowRight') nextIdx = (curIdx + 1) % mainOrder.length;
+    const next = mainOrder[nextIdx];
+    setSidebarMainTab(next);
+    mainBtns[next]?.focus();
+    e.preventDefault();
+  });
 
   // Sidebar sub-tabs
   dom.tabOrgsBtn.addEventListener('click', () => setSidebarTab('orgs'));

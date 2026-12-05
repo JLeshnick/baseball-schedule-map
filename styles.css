@@ -523,12 +523,34 @@ html[data-theme="light"] .icon-sun {
   margin-top: 2px;
 }
 
+.sidebar-top-tabs {
+  padding: 10px 16px 0;
+  background-color: var(--bg-card);
+  flex-shrink: 0;
+}
+
+.sidebar-main-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 100%;
+}
+
 .sidebar-controls {
   padding: 12px 16px;
   border-bottom: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.sidebar-controls-panel {
+  border-bottom: none;
+}
+
+.full-route-row-first {
+  padding-top: 0;
+  margin-top: 0;
+  border-top: none;
 }
 
 /* Flight KML .option-box pattern */

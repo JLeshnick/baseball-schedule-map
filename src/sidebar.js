@@ -207,6 +207,24 @@ export function applySidebarSearch() {
   });
 }
 
+export function setSidebarMainTab(tab) {
+  state.sidebarMainTab = tab;
+  const tabs = [
+    ['teams', dom.mainTabTeams, dom.panelTeams],
+    ['appearance', dom.mainTabAppearance, dom.panelAppearance],
+    ['more', dom.mainTabMore, dom.panelMore]
+  ];
+  for (const [key, btn, panel] of tabs) {
+    const active = key === tab;
+    if (btn) {
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+      btn.tabIndex = active ? 0 : -1;
+    }
+    if (panel) panel.classList.toggle('hidden', !active);
+  }
+}
+
 export function setSidebarTab(tab) {
   state.sidebarTab = tab;
   const isOrgs = tab === 'orgs';
@@ -319,7 +337,8 @@ export function setSidebarOpen(open) {
 
   // Keyboard users: move focus into the panel on open, and back to the toggle on close
   if (open) {
-    setTimeout(() => dom.teamSearchInput?.focus({ preventScroll: true }), 60);
+    const target = state.sidebarMainTab === 'teams' ? dom.teamSearchInput : dom.mainTabTeams;
+    setTimeout(() => target?.focus({ preventScroll: true }), 60);
   }
 
   // Resize Leaflet cleanly after desktop docked sidebar transition
