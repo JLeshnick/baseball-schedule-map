@@ -1257,6 +1257,7 @@
     let awaySoFar = 0;
     let totalRegGames = 0;
     let playedToday = false;
+    let latestRecord = '';
 
     for (const d of state.activeDates) {
       const games = (sched.gamesByDate?.[d] || []).filter(g =>
@@ -1266,9 +1267,12 @@
       for (const g of games) {
         if (g.gt === 'R') totalRegGames += 1;
         if (d <= state.selectedDate && (state.includeFullCalendar || REGULAR_GAME_TYPES.has(g.gt))) {
-          if (g.home.id === focused.teamId) homeSoFar += 1;
+          const isHome = g.home.id === focused.teamId;
+          if (isHome) homeSoFar += 1;
           else awaySoFar += 1;
           if (d === state.selectedDate) playedToday = true;
+          const rec = isHome ? g.home.rec : g.away.rec;
+          if (rec) latestRecord = rec;
         }
       }
     }
@@ -1279,13 +1283,18 @@
     if (dom.legendHomeCount) dom.legendHomeCount.textContent = `Home (${homeSoFar})`;
     if (dom.legendAwayCount) dom.legendAwayCount.textContent = `Away (${awaySoFar})`;
     if (dom.legendGameProgress) {
+      let progressText = '';
       if (totalSoFar === 0) {
-        dom.legendGameProgress.textContent = `0 of ${denom}`;
+        progressText = `0 of ${denom}`;
       } else if (playedToday) {
-        dom.legendGameProgress.textContent = `Game ${totalSoFar} of ${denom}`;
+        progressText = `Game ${totalSoFar} of ${denom}`;
       } else {
-        dom.legendGameProgress.textContent = `${totalSoFar} of ${denom} played`;
+        progressText = `${totalSoFar} of ${denom} played`;
       }
+      if (latestRecord) {
+        progressText += ` · ${latestRecord}`;
+      }
+      dom.legendGameProgress.textContent = progressText;
     }
     dom.timelineLegend.classList.remove('hidden');
   }
@@ -3102,34 +3111,6 @@
       if (state.activeDates.length === 0) return;
       const target = pickDefaultDate(state.activeDates);
       if (target) setDateByYMD(target);
-    });
-
-    // Keyboard shortcuts
-    document.addEventListener('keydown', e => {
-      const tag = document.activeElement?.tagName;
-      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
-        if (e.key === 'Escape') document.activeElement.blur();
-        return;
-      }
-
-      if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        stopTimelapse();
-        setDateByIndex(state.selectedDateIndex - 1);
-      } else if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        stopTimelapse();
-        setDateByIndex(state.selectedDateIndex + 1);
-      } else if (e.key === ' ') {
-        e.preventDefault();
-        toggleTimelapse();
-      } else if (e.key === 'Escape') {
-        closeDetailDrawer();
-        if (state.sidebarOpen) setSidebarOpen(false);
-      } else if (e.key.toLowerCase() === 'f') {
-        e.preventDefault();
-        setSidebarOpen(!state.sidebarOpen);
-      }
     });
 
     window.addEventListener('resize', () => {

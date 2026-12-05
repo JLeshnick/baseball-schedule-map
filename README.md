@@ -11,9 +11,7 @@ An interactive, client-side single-page web application that maps where Major Le
   - Switch to the **MiLB clubs** tab to search and filter individual Minor League teams by level and league.
   - Toggle **Show off-day teams at home park** and **Dim unselected matchups**.
 - **Season Time Scrubber & Timelapse:**
-  - Full-width date slider spanning Opening Day through the Regular Season (plus a **Spring & Postseason** toggle).
-  - `Prev day` / `Next day`, synced calendar picker, and `Play` / `Pause` timelapse (`1x`, `2x`, `4x`).
-  - Keyboard shortcuts: `←` / `→` step day, `Space` play/pause, `F` toggle filter sidebar, `Esc` close panels.
+  - Full-width date slider with a game-density histogram, clickable holiday/milestone ticks, `Prev day` / `Next day`, synced calendar picker, and `Play` / `Pause` timelapse (`1x`, `2x`, `4x`).
 - **Ballpark Detail Scorecard:** Clicking any marker opens a docked panel showing venue location, level & league badges, `Away @ Home` matchups, affiliate parent orgs for MiLB clubs, local-timezone first pitch times, doubleheaders (`2x`), postponements (`PPD`), and final/live scores.
 - **Instant Scrubbing:** Normalized schedules are cached per season and level in `localStorage` and memory.
 
