@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { state } from '../src/state.js';
 import { MLB_TEAMS } from '../src/teams.js';
 import {
-  isPostponedOrCancelled, isLiveGame, isFinalGame, isGameMatchingFilter, isTeamSelected,
-  detectDayPhase, gameTypeLabel, isRemoteInternationalCoords
+  isPostponedOrCancelled, isSuspendedGame, isDelayedGame, isLiveGame, isFinalGame,
+  isGameMatchingFilter, isTeamSelected, detectDayPhase, gameTypeLabel, isRemoteInternationalCoords
 } from '../src/schedule.js';
+import { buildRouteLatLngs } from '../src/markers.js';
+import { resolveCoordinates } from '../src/api.js';
 
 const g = (o = {}) => ({
   sp: 1, gt: 'R', abs: 'Preview', sc: 'S', dst: 'Scheduled',
@@ -71,4 +73,34 @@ test('day phase and game type labels', () => {
 test('remote / international coordinate check', () => {
   assert.ok(isRemoteInternationalCoords(19.4, -99.1)); // Mexico City
   assert.ok(!isRemoteInternationalCoords(41.88, -87.63)); // Chicago
+});
+
+test('suspended and delayed detection + live exclusion', () => {
+  assert.ok(isSuspendedGame(g({ sc: 'UR' })));
+  assert.ok(isSuspendedGame(g({ sc: 'X', dst: 'Suspended: Rain' })));
+  assert.ok(!isLiveGame(g({ abs: 'Live', sc: 'UR' })));
+  assert.ok(isDelayedGame(g({ sc: 'IR' })));
+  assert.ok(isDelayedGame(g({ sc: 'X', dst: 'Delayed: Rain' })));
+});
+
+test('buildRouteLatLngs splits trans-Pacific routes at +/-180 and keeps domestic routes single', () => {
+  const domestic = buildRouteLatLngs({ lat: 41.88, lng: -87.63 }, { lat: 40.83, lng: -73.93 });
+  assert.equal(domestic.length, 1);
+
+  const tokyoToLA = buildRouteLatLngs({ lat: 35.7056, lng: 139.7519 }, { lat: 34.0739, lng: -118.24 });
+  assert.equal(tokyoToLA.length, 2);
+  assert.equal(tokyoToLA[0][1][1], 180);
+  assert.equal(tokyoToLA[1][0][1], -180);
+
+  const laToTokyo = buildRouteLatLngs({ lat: 34.0739, lng: -118.24 }, { lat: 35.7056, lng: 139.7519 });
+  assert.equal(laToTokyo.length, 2);
+  assert.equal(laToTokyo[0][1][1], -180);
+  assert.equal(laToTokyo[1][0][1], 180);
+});
+
+test('resolveCoordinates includes Santo Domingo and Monterrey international venues', () => {
+  const dr = resolveCoordinates({ id: 1, name: 'Estadio Quisqueya Juan Marichal' }, 1, 1, new Map());
+  assert.ok(dr && dr.country === 'Dominican Republic');
+  const mx = resolveCoordinates({ id: 2, name: 'Estadio Mobil Super' }, 1, 1, new Map());
+  assert.ok(mx && mx.country === 'Mexico');
 });

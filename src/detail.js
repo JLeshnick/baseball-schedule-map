@@ -1,7 +1,7 @@
 import { state, dom } from './state.js';
 import { formatDisplayDate, formatLocalFirstPitch, getLevelCode, getLevelLabel, html, setHtml } from './utils.js';
 import { renderTimelineDecorations } from './scrubber.js';
-import { isPostponedOrCancelled, isLiveGame, isFinalGame, isNeutralSiteGame, gameTypeLabel } from './schedule.js';
+import { isPostponedOrCancelled, isSuspendedGame, isDelayedGame, isLiveGame, isFinalGame, isNeutralSiteGame, gameTypeLabel } from './schedule.js';
 import { buildLogoImgHtml, renderCurrentDate } from './markers.js';
 
 // --------------------------------------------------------------------------
@@ -75,8 +75,13 @@ export function renderDetailDrawerContent(group) {
   if (primary.league && primary.sp !== 1) {
     badges.push(html`<span class="detail-badge">${primary.league}</span>`);
   }
+  const isTrueDoubleheader = games.length > 1 && (
+    games.some(g => g.dh) ||
+    new Set(games.map(g => `${g.sp}_${g.home.id}_${g.away.id}`)).size === 1
+  );
   if (games.length > 1) {
-    badges.push(html`<span class="detail-badge badge-dh">Doubleheader · ${games.length} games</span>`);
+    const label = isTrueDoubleheader ? `Doubleheader · ${games.length} games` : `${games.length} games at venue`;
+    badges.push(html`<span class="detail-badge badge-dh">${label}</span>`);
   }
   if (games.some(isNeutralSiteGame)) {
     badges.push(html`<span class="detail-badge">Neutral site</span>`);
@@ -89,22 +94,24 @@ export function renderDetailDrawerContent(group) {
 
   setHtml(dom.detailBody, html`${games.map((g, idx) => {
     const postponed = isPostponedOrCancelled(g);
+    const suspended = isSuspendedGame(g);
+    const delayed = isDelayedGame(g);
     const live = isLiveGame(g);
     const final = isFinalGame(g);
-    const showScore = (live || final) && g.away.score !== null && g.home.score !== null;
+    const showScore = (live || final || suspended || delayed) && g.away.score !== null && g.home.score !== null;
 
     let statusClass = '';
     let statusLabel = g.dst || 'Scheduled';
-    if (postponed) statusClass = 'st-postponed';
+    if (postponed || suspended || delayed) statusClass = 'st-postponed';
     else if (live) {
       statusClass = 'st-live';
       statusLabel = g.dst === 'In Progress' ? 'Live' : g.dst;
     }
 
     const firstPitch = formatLocalFirstPitch(g.dt, g.tba);
-    const gameHeaderLeft = games.length > 1
+    const gameHeaderLeft = isTrueDoubleheader
       ? `Game ${g.gnum || idx + 1} · ${firstPitch}`
-      : firstPitch;
+      : (games.length > 1 ? `${getLevelCode(g.sp)} · ${firstPitch}` : firstPitch);
 
     const awayLoser = final && g.home.win && !g.away.win;
     const homeLoser = final && g.away.win && !g.home.win;

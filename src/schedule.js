@@ -60,8 +60,20 @@ export function isPostponedOrCancelled(game) {
   );
 }
 
+export function isSuspendedGame(game) {
+  const code = game.sc;
+  const dst = (game.dst || '').toLowerCase();
+  return code === 'UR' || code === 'UI' || code === 'TR' || code === 'SR' || dst.includes('suspended');
+}
+
+export function isDelayedGame(game) {
+  const code = game.sc;
+  const dst = (game.dst || '').toLowerCase();
+  return code === 'IR' || code === 'PR' || code === 'IW' || code === 'PW' || dst.includes('delayed') || dst.includes('delay');
+}
+
 export function isLiveGame(game) {
-  return game.abs === 'Live' && !isPostponedOrCancelled(game);
+  return game.abs === 'Live' && !isPostponedOrCancelled(game) && !isSuspendedGame(game);
 }
 
 export function isFinalGame(game) {
@@ -199,7 +211,10 @@ export function pickDefaultDate(activeDates) {
   return activeDates[0];
 }
 
+let currentLoadSeq = 0;
+
 export async function loadEnabledLevels({ forceRefresh = false, allowSeasonFallback = false, preferResetDate = false } = {}) {
+  const seq = ++currentLoadSeq;
   stopTimelapse();
   hideError();
   state.usingStaleData = false;
@@ -219,6 +234,7 @@ export async function loadEnabledLevels({ forceRefresh = false, allowSeasonFallb
     const results = await Promise.all(
       targetLevels.map(sportId => fetchLevelSchedule(state.season, sportId, { forceRefresh }))
     );
+    if (seq !== currentLoadSeq) return;
 
     // If upcoming season has zero games published yet, fall back to previous year
     const totalDates = results.reduce((sum, s) => sum + Object.keys(s.gamesByDate).length, 0);
@@ -240,11 +256,15 @@ export async function loadEnabledLevels({ forceRefresh = false, allowSeasonFallb
     renderCurrentDate();
   } catch (err) {
     targetLevels.forEach(id => state.loadingLevels.delete(id));
+    if (seq !== currentLoadSeq) return;
     syncLevelControlsUI();
     hideLoading();
     showError(`Could not load ${state.season} schedule (${err.message})`);
   } finally {
-    dom.btnRefreshData.classList.remove('is-spinning');
+    targetLevels.forEach(id => state.loadingLevels.delete(id));
+    if (seq === currentLoadSeq) {
+      dom.btnRefreshData.classList.remove('is-spinning');
+    }
   }
 }
 
@@ -259,6 +279,8 @@ export async function toggleLevel(sportId, explicitState) {
     syncLevelControlsUI();
     return;
   }
+
+  const seq = ++currentLoadSeq;
 
   if (shouldEnable) {
     state.enabledLevels.add(id);
@@ -275,16 +297,22 @@ export async function toggleLevel(sportId, explicitState) {
     hideError();
     try {
       await fetchLevelSchedule(state.season, id, { forceRefresh: false });
+      if (seq !== currentLoadSeq) return;
     } catch (err) {
+      state.loadingLevels.delete(id);
+      if (seq !== currentLoadSeq) return;
       state.enabledLevels.delete(id);
       showError(`Could not load ${getLevelLabel(id)} schedule (${err.message})`);
     } finally {
       state.loadingLevels.delete(id);
-      syncLevelControlsUI();
-      hideLoading();
+      if (seq === currentLoadSeq) {
+        syncLevelControlsUI();
+        hideLoading();
+      }
     }
   }
 
+  if (seq !== currentLoadSeq) return;
   updateStaleBanner();
   rebuildMilbSidebarList();
   populateFullSeasonRouteSelect();

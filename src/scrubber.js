@@ -1,7 +1,7 @@
 import { SPEED_INTERVALS_MS, state, dom, REGULAR_GAME_TYPES, POSTSEASON_TYPES } from './state.js';
-import { getVisibleGamesForDate, isGameMatchingFilter, isPostponedOrCancelled } from './schedule.js';
+import { getVisibleGamesForDate, isGameMatchingFilter, isPostponedOrCancelled, isFinalGame } from './schedule.js';
 import { TEAM_BY_ID } from './teams.js';
-import { parseYMD, formatShortDate, getTeamHomeAwayColors, html, setHtml, clearHtml } from './utils.js';
+import { parseYMD, formatShortDate, getTodayYMD, getTeamHomeAwayColors, html, setHtml, clearHtml } from './utils.js';
 import { cacheKey } from './api.js';
 import { renderCurrentDate } from './markers.js';
 
@@ -144,7 +144,12 @@ export function getSingleFocusedTeam() {
     const [spStr, idStr] = state.fullSeasonRouteTeamKey.split('_');
     return { sportId: Number(spStr), teamId: Number(idStr) };
   }
-  if (state.selectedOrgs.size === 1 && state.milbOverrides.size === 0 && state.enabledLevels.has(1)) {
+  if (
+    state.selectedOrgs.size === 1 &&
+    state.milbOverrides.size === 0 &&
+    state.enabledLevels.size === 1 &&
+    state.enabledLevels.has(1)
+  ) {
     const onlyId = Array.from(state.selectedOrgs)[0];
     return { sportId: 1, teamId: onlyId };
   }
@@ -301,9 +306,16 @@ export function updateFocusedTeamLegend(focusedOverride) {
 
   let homeSoFar = 0;
   let awaySoFar = 0;
+  let springHome = 0;
+  let springAway = 0;
+  let postHome = 0;
+  let postAway = 0;
   let totalRegGames = 0;
-  let playedToday = false;
+  let playedRegToday = false;
+  let playedSpringToday = false;
+  let playedPostToday = false;
   let latestRecord = '';
+  const todayYMD = getTodayYMD();
 
   for (const d of state.activeDates) {
     const games = (sched.gamesByDate?.[d] || []).filter(g =>
@@ -312,32 +324,62 @@ export function updateFocusedTeamLegend(focusedOverride) {
     );
     for (const g of games) {
       if (g.gt === 'R') totalRegGames += 1;
-      if (d <= state.selectedDate && (state.includeFullCalendar || REGULAR_GAME_TYPES.has(g.gt))) {
-        const isHome = g.home.id === focused.teamId;
+      if (d > state.selectedDate) continue;
+
+      const isHome = g.home.id === focused.teamId;
+      if (g.gt === 'R') {
         if (isHome) homeSoFar += 1;
         else awaySoFar += 1;
-        if (d === state.selectedDate) playedToday = true;
-        const rec = isHome ? g.home.rec : g.away.rec;
-        if (rec) latestRecord = rec;
+        if (d === state.selectedDate) playedRegToday = true;
+        if (isFinalGame(g)) {
+          const rec = isHome ? g.home.rec : g.away.rec;
+          if (rec && rec !== '0-0') latestRecord = rec;
+        }
+      } else if (state.includeFullCalendar) {
+        if (POSTSEASON_TYPES.has(g.gt)) {
+          if (isHome) postHome += 1;
+          else postAway += 1;
+          if (d === state.selectedDate) playedPostToday = true;
+        } else if (g.gt === 'S' || g.gt === 'E') {
+          if (isHome) springHome += 1;
+          else springAway += 1;
+          if (d === state.selectedDate) playedSpringToday = true;
+        }
       }
     }
   }
 
-  const totalSoFar = homeSoFar + awaySoFar;
+  const totalRegSoFar = homeSoFar + awaySoFar;
+  const totalSpring = springHome + springAway;
+  const totalPost = postHome + postAway;
   const denom = totalRegGames > 0 ? totalRegGames : 162;
 
-  if (dom.legendHomeCount) dom.legendHomeCount.textContent = `Home (${homeSoFar})`;
-  if (dom.legendAwayCount) dom.legendAwayCount.textContent = `Away (${awaySoFar})`;
+  const inPostseason = totalPost > 0 && (playedPostToday || totalRegSoFar >= totalRegGames);
+  const inSpring = !inPostseason && totalRegSoFar === 0 && totalSpring > 0;
+
+  if (dom.legendHomeCount) {
+    const hCount = inPostseason ? postHome : (inSpring ? springHome : homeSoFar);
+    dom.legendHomeCount.textContent = `Home (${hCount})`;
+  }
+  if (dom.legendAwayCount) {
+    const aCount = inPostseason ? postAway : (inSpring ? springAway : awaySoFar);
+    dom.legendAwayCount.textContent = `Away (${aCount})`;
+  }
   if (dom.legendGameProgress) {
     let progressText = '';
-    if (totalSoFar === 0) {
+    if (inPostseason) {
+      progressText = playedPostToday ? `Postseason Game ${totalPost}` : `${totalPost} postseason games`;
+    } else if (inSpring) {
+      progressText = playedSpringToday ? `Spring Game ${totalSpring}` : `${totalSpring} spring games`;
+    } else if (totalRegSoFar === 0) {
       progressText = `0 of ${denom}`;
-    } else if (playedToday) {
-      progressText = `Game ${totalSoFar} of ${denom}`;
+    } else if (playedRegToday) {
+      progressText = `Game ${totalRegSoFar} of ${denom}`;
     } else {
-      progressText = `${totalSoFar} of ${denom} played`;
+      const verb = state.selectedDate > todayYMD ? 'scheduled' : 'played';
+      progressText = `${totalRegSoFar} of ${denom} ${verb}`;
     }
-    if (latestRecord) {
+    if (latestRecord && !inSpring) {
       const parts = latestRecord.split('-');
       const formattedRec = parts.length === 2 ? `${parts[0]}W-${parts[1]}L` : latestRecord;
       progressText += ` · Record: ${formattedRec}`;

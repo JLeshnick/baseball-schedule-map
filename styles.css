@@ -1929,6 +1929,12 @@ footer.control-bar {
   border: 1.5px solid var(--bg-body);
 }
 
+.marker-badge-level ~ .marker-live-dot {
+  top: auto;
+  bottom: -4px;
+  left: -4px;
+}
+
 /* Off-Day Home Park Marker */
 .mlb-offday-marker {
   position: relative;

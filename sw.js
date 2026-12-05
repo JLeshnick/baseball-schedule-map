@@ -1,11 +1,11 @@
 // Service worker: makes the app shell installable and usable offline.
-// - App shell: precached, served stale-while-revalidate (updates land on the next load).
-// - Leaflet CDN files + team logos: runtime-cached.
+// - App shell + vendored Leaflet: precached, served stale-while-revalidate (updates land on the next load).
+// - Team logos: runtime-cached.
 // - MLB Stats API & map tiles: never touched (the app has its own localStorage schedule cache).
 //
-// Bump CACHE_VERSION when changing the shell list. test/sw.test.js verifies the list matches js/.
+// Bump CACHE_VERSION when changing the shell list. test/sw.test.js verifies the list matches.
 
-const CACHE_VERSION = 'v2';
+const CACHE_VERSION = 'v3';
 const SHELL_CACHE = `shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `runtime-${CACHE_VERSION}`;
 
@@ -15,6 +15,8 @@ const SHELL_FILES = [
   './styles.css',
   './app.js',
   './manifest.webmanifest',
+  './assets/vendor/leaflet/leaflet.css',
+  './assets/vendor/leaflet/leaflet.js',
   './assets/icons/icon.svg',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
@@ -22,7 +24,7 @@ const SHELL_FILES = [
   './assets/fonts/jetbrains-mono-latin.woff2'
 ];
 
-const RUNTIME_HOSTS = new Set(['unpkg.com', 'www.mlbstatic.com']);
+const RUNTIME_HOSTS = new Set(['www.mlbstatic.com']);
 
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -58,9 +60,17 @@ self.addEventListener('fetch', event => {
 
   if (url.origin === self.location.origin) {
     if (request.mode === 'navigate') {
-      // Deep links (?date=…) all resolve to the cached shell when offline
+      // Deep links (?date=…) all resolve to the cached shell when offline; keep ./index.html fresh on success
       event.respondWith(
-        fetch(request).catch(() => caches.match('./index.html', { cacheName: SHELL_CACHE }))
+        fetch(request)
+          .then(async response => {
+            if (response && response.ok) {
+              const cache = await caches.open(SHELL_CACHE);
+              cache.put('./index.html', response.clone());
+            }
+            return response;
+          })
+          .catch(() => caches.match('./index.html', { cacheName: SHELL_CACHE }))
       );
       return;
     }

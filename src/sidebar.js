@@ -265,10 +265,13 @@ export function updateSidebarDailyStatuses(dayGames) {
     setStatus(g.away.id, ppd ? { text: 'PPD', cls: 'status-ppd' } : { text: 'Away', cls: 'status-away' });
   }
 
+  const mlbEnabled = state.enabledLevels.has(1);
   for (const team of MLB_TEAMS) {
     const el = dom.sidebarDivisions.querySelector(`[data-org-status="${team.id}"]`);
     if (!el) continue;
-    const st = statusMap.get(team.id) || { text: 'Off', cls: '' };
+    const st = mlbEnabled
+      ? (statusMap.get(team.id) || { text: 'Off', cls: '' })
+      : { text: '—', cls: '' };
     el.textContent = st.text;
     el.className = `team-status-tag ${st.cls}`.trim();
   }

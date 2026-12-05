@@ -12,13 +12,8 @@
 
   <!-- Fonts are self-hosted (see @font-face in styles.css) -->
 
-  <!-- Leaflet CSS (zero API keys, CartoDB / OSM tiles) -->
-  <link
-    rel="stylesheet"
-    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
-    crossorigin=""
-  />
+  <!-- Leaflet CSS (self-hosted for offline PWA support) -->
+  <link rel="stylesheet" href="./assets/vendor/leaflet/leaflet.css" />
 
   <!-- App Styles (relative path for GitHub Pages subpath compatibility) -->
   <link rel="stylesheet" href="./styles.css" />
@@ -447,12 +442,8 @@
     <div class="noscript-note">Baseball Schedule Map needs JavaScript to draw the map and load the schedule.</div>
   </noscript>
 
-  <!-- Leaflet JS (zero API key required) -->
-  <script
-    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
-    crossorigin=""
-  ></script>
+  <!-- Leaflet JS (self-hosted for offline PWA support) -->
+  <script src="./assets/vendor/leaflet/leaflet.js"></script>
 
   <!-- App Logic (bundled from js/ via `npm run build` so file:// and GitHub Pages both work) -->
   <script src="./app.js"></script>

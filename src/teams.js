@@ -193,5 +193,7 @@ export const SPECIAL_VENUE_COORDS = {
   'bristol motor speedway': { lat: 36.5157, lng: -82.2569, city: 'Bristol', state: 'TN', country: 'USA' },
   'journey bank ballpark': { lat: 41.2419, lng: -77.0468, city: 'Williamsport', state: 'PA', country: 'USA' },
   'muncy bank ballpark': { lat: 41.2419, lng: -77.0468, city: 'Williamsport', state: 'PA', country: 'USA' },
-  'george m. steinbrenner field': { lat: 27.9803, lng: -82.5067, city: 'Tampa', state: 'FL', country: 'USA' }
+  'george m. steinbrenner field': { lat: 27.9803, lng: -82.5067, city: 'Tampa', state: 'FL', country: 'USA' },
+  'estadio quisqueya': { lat: 18.4819, lng: -69.9219, city: 'Santo Domingo', state: '', country: 'Dominican Republic' },
+  'estadio mobil super': { lat: 25.7167, lng: -100.3156, city: 'Monterrey', state: 'NL', country: 'Mexico' }
 };

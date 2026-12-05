@@ -157,6 +157,21 @@ export function haversineMiles(lat1, lng1, lat2, lng2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+export function buildRouteLatLngs(a, b) {
+  const dLng = b.lng - a.lng;
+  if (Math.abs(dLng) <= 180) {
+    return [[[a.lat, a.lng], [b.lat, b.lng]]];
+  }
+  const wrappedBLng = dLng > 0 ? b.lng - 360 : b.lng + 360;
+  const crossLng = dLng > 0 ? -180 : 180;
+  const t = (crossLng - a.lng) / (wrappedBLng - a.lng);
+  const crossLat = a.lat + t * (b.lat - a.lat);
+  return [
+    [[a.lat, a.lng], [crossLat, crossLng]],
+    [[crossLat, -crossLng], [b.lat, b.lng]]
+  ];
+}
+
 export function renderFullSeasonSingleTeamRoute(teamKey) {
   const [spStr, idStr] = teamKey.split('_');
   const sportId = Number(spStr);
@@ -204,18 +219,24 @@ export function renderFullSeasonSingleTeamRoute(teamKey) {
     totalMiles += haversineMiles(a.lat, a.lng, b.lat, b.lng);
     const isCompleted = b.date <= state.selectedDate;
 
-    L.polyline(
-      [[a.lat, a.lng], [b.lat, b.lng]],
-      {
-        color,
-        weight: isCompleted ? 2.2 : 1.3,
-        opacity: isCompleted ? 0.65 : 0.22,
-        dashArray: isCompleted ? null : '4 6',
-        interactive: false
-      }
-    ).addTo(view.travelLayer);
+    for (const seg of buildRouteLatLngs(a, b)) {
+      L.polyline(
+        seg,
+        {
+          color,
+          weight: isCompleted ? 2.2 : 1.3,
+          opacity: isCompleted ? 0.65 : 0.22,
+          dashArray: isCompleted ? null : '4 6',
+          interactive: false
+        }
+      ).addTo(view.travelLayer);
+    }
+  }
 
-    L.circleMarker([a.lat, a.lng], {
+  for (let k = 0; k < stops.length; k++) {
+    const stop = stops[k];
+    const isCompleted = stop.date <= state.selectedDate;
+    L.circleMarker([stop.lat, stop.lng], {
       radius: 2.5,
       color,
       weight: 1,
@@ -303,16 +324,18 @@ export function renderTravelRoutes() {
       const progress = (k + 1) / legCount; // 0..1 (newest leg = 1)
       const opacity = minOpacity + (maxOpacity - minOpacity) * progress;
 
-      L.polyline(
-        [[a.lat, a.lng], [b.lat, b.lng]],
-        {
-          color: trail.color,
-          weight,
-          opacity,
-          dashArray: k === legCount - 1 ? null : '3 5',
-          interactive: false
-        }
-      ).addTo(view.travelLayer);
+      for (const seg of buildRouteLatLngs(a, b)) {
+        L.polyline(
+          seg,
+          {
+            color: trail.color,
+            weight,
+            opacity,
+            dashArray: k === legCount - 1 ? null : '3 5',
+            interactive: false
+          }
+        ).addTo(view.travelLayer);
+      }
 
       // Faint breadcrumb dot at previous ballpark stops
       if (activeTrailCount <= 10) {
@@ -726,7 +749,9 @@ export function renderMapMarkers(markerSpecs, { animate = true } = {}) {
     if (animate) classes.push('is-entering');
 
     const badgeHtml = [];
-    if (isDoubleheader) {
+    if (isDoubleheader && allPostponed) {
+      badgeHtml.push(html`<span class="marker-badge marker-badge-ppd" title="Postponed (${games.length} games)">${games.length}x PPD</span>`);
+    } else if (isDoubleheader) {
       badgeHtml.push(html`<span class="marker-badge marker-badge-dh" title="Doubleheader (${games.length} games)">${games.length}x</span>`);
     } else if (allPostponed) {
       badgeHtml.push(html`<span class="marker-badge marker-badge-ppd" title="Postponed">PPD</span>`);

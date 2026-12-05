@@ -198,7 +198,9 @@
     'bristol motor speedway': { lat: 36.5157, lng: -82.2569, city: 'Bristol', state: 'TN', country: 'USA' },
     'journey bank ballpark': { lat: 41.2419, lng: -77.0468, city: 'Williamsport', state: 'PA', country: 'USA' },
     'muncy bank ballpark': { lat: 41.2419, lng: -77.0468, city: 'Williamsport', state: 'PA', country: 'USA' },
-    'george m. steinbrenner field': { lat: 27.9803, lng: -82.5067, city: 'Tampa', state: 'FL', country: 'USA' }
+    'george m. steinbrenner field': { lat: 27.9803, lng: -82.5067, city: 'Tampa', state: 'FL', country: 'USA' },
+    'estadio quisqueya': { lat: 18.4819, lng: -69.9219, city: 'Santo Domingo', state: '', country: 'Dominican Republic' },
+    'estadio mobil super': { lat: 25.7167, lng: -100.3156, city: 'Monterrey', state: 'NL', country: 'Mexico' }
   };
   // --- src/state.js ---
   // Free, zero-API-key Esri basemap tiles (works locally over file:// and on GitHub Pages)
@@ -751,8 +753,13 @@
     if (primary.league && primary.sp !== 1) {
       badges.push(html`<span class="detail-badge">${primary.league}</span>`);
     }
+    const isTrueDoubleheader = games.length > 1 && (
+      games.some(g => g.dh) ||
+      new Set(games.map(g => `${g.sp}_${g.home.id}_${g.away.id}`)).size === 1
+    );
     if (games.length > 1) {
-      badges.push(html`<span class="detail-badge badge-dh">Doubleheader · ${games.length} games</span>`);
+      const label = isTrueDoubleheader ? `Doubleheader · ${games.length} games` : `${games.length} games at venue`;
+      badges.push(html`<span class="detail-badge badge-dh">${label}</span>`);
     }
     if (games.some(isNeutralSiteGame)) {
       badges.push(html`<span class="detail-badge">Neutral site</span>`);
@@ -765,22 +772,24 @@
 
     setHtml(dom.detailBody, html`${games.map((g, idx) => {
       const postponed = isPostponedOrCancelled(g);
+      const suspended = isSuspendedGame(g);
+      const delayed = isDelayedGame(g);
       const live = isLiveGame(g);
       const final = isFinalGame(g);
-      const showScore = (live || final) && g.away.score !== null && g.home.score !== null;
+      const showScore = (live || final || suspended || delayed) && g.away.score !== null && g.home.score !== null;
 
       let statusClass = '';
       let statusLabel = g.dst || 'Scheduled';
-      if (postponed) statusClass = 'st-postponed';
+      if (postponed || suspended || delayed) statusClass = 'st-postponed';
       else if (live) {
         statusClass = 'st-live';
         statusLabel = g.dst === 'In Progress' ? 'Live' : g.dst;
       }
 
       const firstPitch = formatLocalFirstPitch(g.dt, g.tba);
-      const gameHeaderLeft = games.length > 1
+      const gameHeaderLeft = isTrueDoubleheader
         ? `Game ${g.gnum || idx + 1} · ${firstPitch}`
-        : firstPitch;
+        : (games.length > 1 ? `${getLevelCode(g.sp)} · ${firstPitch}` : firstPitch);
 
       const awayLoser = final && g.home.win && !g.away.win;
       const homeLoser = final && g.away.win && !g.home.win;
@@ -1324,10 +1333,13 @@
       setStatus(g.away.id, ppd ? { text: 'PPD', cls: 'status-ppd' } : { text: 'Away', cls: 'status-away' });
     }
 
+    const mlbEnabled = state.enabledLevels.has(1);
     for (const team of MLB_TEAMS) {
       const el = dom.sidebarDivisions.querySelector(`[data-org-status="${team.id}"]`);
       if (!el) continue;
-      const st = statusMap.get(team.id) || { text: 'Off', cls: '' };
+      const st = mlbEnabled
+        ? (statusMap.get(team.id) || { text: 'Off', cls: '' })
+        : { text: '—', cls: '' };
       el.textContent = st.text;
       el.className = `team-status-tag ${st.cls}`.trim();
     }
@@ -1506,6 +1518,21 @@
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
+  function buildRouteLatLngs(a, b) {
+    const dLng = b.lng - a.lng;
+    if (Math.abs(dLng) <= 180) {
+      return [[[a.lat, a.lng], [b.lat, b.lng]]];
+    }
+    const wrappedBLng = dLng > 0 ? b.lng - 360 : b.lng + 360;
+    const crossLng = dLng > 0 ? -180 : 180;
+    const t = (crossLng - a.lng) / (wrappedBLng - a.lng);
+    const crossLat = a.lat + t * (b.lat - a.lat);
+    return [
+      [[a.lat, a.lng], [crossLat, crossLng]],
+      [[crossLat, -crossLng], [b.lat, b.lng]]
+    ];
+  }
+
   function renderFullSeasonSingleTeamRoute(teamKey) {
     const [spStr, idStr] = teamKey.split('_');
     const sportId = Number(spStr);
@@ -1553,18 +1580,24 @@
       totalMiles += haversineMiles(a.lat, a.lng, b.lat, b.lng);
       const isCompleted = b.date <= state.selectedDate;
 
-      L.polyline(
-        [[a.lat, a.lng], [b.lat, b.lng]],
-        {
-          color,
-          weight: isCompleted ? 2.2 : 1.3,
-          opacity: isCompleted ? 0.65 : 0.22,
-          dashArray: isCompleted ? null : '4 6',
-          interactive: false
-        }
-      ).addTo(view.travelLayer);
+      for (const seg of buildRouteLatLngs(a, b)) {
+        L.polyline(
+          seg,
+          {
+            color,
+            weight: isCompleted ? 2.2 : 1.3,
+            opacity: isCompleted ? 0.65 : 0.22,
+            dashArray: isCompleted ? null : '4 6',
+            interactive: false
+          }
+        ).addTo(view.travelLayer);
+      }
+    }
 
-      L.circleMarker([a.lat, a.lng], {
+    for (let k = 0; k < stops.length; k++) {
+      const stop = stops[k];
+      const isCompleted = stop.date <= state.selectedDate;
+      L.circleMarker([stop.lat, stop.lng], {
         radius: 2.5,
         color,
         weight: 1,
@@ -1652,16 +1685,18 @@
         const progress = (k + 1) / legCount; // 0..1 (newest leg = 1)
         const opacity = minOpacity + (maxOpacity - minOpacity) * progress;
 
-        L.polyline(
-          [[a.lat, a.lng], [b.lat, b.lng]],
-          {
-            color: trail.color,
-            weight,
-            opacity,
-            dashArray: k === legCount - 1 ? null : '3 5',
-            interactive: false
-          }
-        ).addTo(view.travelLayer);
+        for (const seg of buildRouteLatLngs(a, b)) {
+          L.polyline(
+            seg,
+            {
+              color: trail.color,
+              weight,
+              opacity,
+              dashArray: k === legCount - 1 ? null : '3 5',
+              interactive: false
+            }
+          ).addTo(view.travelLayer);
+        }
 
         // Faint breadcrumb dot at previous ballpark stops
         if (activeTrailCount <= 10) {
@@ -2075,7 +2110,9 @@
       if (animate) classes.push('is-entering');
 
       const badgeHtml = [];
-      if (isDoubleheader) {
+      if (isDoubleheader && allPostponed) {
+        badgeHtml.push(html`<span class="marker-badge marker-badge-ppd" title="Postponed (${games.length} games)">${games.length}x PPD</span>`);
+      } else if (isDoubleheader) {
         badgeHtml.push(html`<span class="marker-badge marker-badge-dh" title="Doubleheader (${games.length} games)">${games.length}x</span>`);
       } else if (allPostponed) {
         badgeHtml.push(html`<span class="marker-badge marker-badge-ppd" title="Postponed">PPD</span>`);
@@ -2929,8 +2966,20 @@
     );
   }
 
+  function isSuspendedGame(game) {
+    const code = game.sc;
+    const dst = (game.dst || '').toLowerCase();
+    return code === 'UR' || code === 'UI' || code === 'TR' || code === 'SR' || dst.includes('suspended');
+  }
+
+  function isDelayedGame(game) {
+    const code = game.sc;
+    const dst = (game.dst || '').toLowerCase();
+    return code === 'IR' || code === 'PR' || code === 'IW' || code === 'PW' || dst.includes('delayed') || dst.includes('delay');
+  }
+
   function isLiveGame(game) {
-    return game.abs === 'Live' && !isPostponedOrCancelled(game);
+    return game.abs === 'Live' && !isPostponedOrCancelled(game) && !isSuspendedGame(game);
   }
 
   function isFinalGame(game) {
@@ -3068,7 +3117,10 @@
     return activeDates[0];
   }
 
+  let currentLoadSeq = 0;
+
   async function loadEnabledLevels({ forceRefresh = false, allowSeasonFallback = false, preferResetDate = false } = {}) {
+    const seq = ++currentLoadSeq;
     stopTimelapse();
     hideError();
     state.usingStaleData = false;
@@ -3088,6 +3140,7 @@
       const results = await Promise.all(
         targetLevels.map(sportId => fetchLevelSchedule(state.season, sportId, { forceRefresh }))
       );
+      if (seq !== currentLoadSeq) return;
 
       // If upcoming season has zero games published yet, fall back to previous year
       const totalDates = results.reduce((sum, s) => sum + Object.keys(s.gamesByDate).length, 0);
@@ -3109,11 +3162,15 @@
       renderCurrentDate();
     } catch (err) {
       targetLevels.forEach(id => state.loadingLevels.delete(id));
+      if (seq !== currentLoadSeq) return;
       syncLevelControlsUI();
       hideLoading();
       showError(`Could not load ${state.season} schedule (${err.message})`);
     } finally {
-      dom.btnRefreshData.classList.remove('is-spinning');
+      targetLevels.forEach(id => state.loadingLevels.delete(id));
+      if (seq === currentLoadSeq) {
+        dom.btnRefreshData.classList.remove('is-spinning');
+      }
     }
   }
 
@@ -3128,6 +3185,8 @@
       syncLevelControlsUI();
       return;
     }
+
+    const seq = ++currentLoadSeq;
 
     if (shouldEnable) {
       state.enabledLevels.add(id);
@@ -3144,16 +3203,22 @@
       hideError();
       try {
         await fetchLevelSchedule(state.season, id, { forceRefresh: false });
+        if (seq !== currentLoadSeq) return;
       } catch (err) {
+        state.loadingLevels.delete(id);
+        if (seq !== currentLoadSeq) return;
         state.enabledLevels.delete(id);
         showError(`Could not load ${getLevelLabel(id)} schedule (${err.message})`);
       } finally {
         state.loadingLevels.delete(id);
-        syncLevelControlsUI();
-        hideLoading();
+        if (seq === currentLoadSeq) {
+          syncLevelControlsUI();
+          hideLoading();
+        }
       }
     }
 
+    if (seq !== currentLoadSeq) return;
     updateStaleBanner();
     rebuildMilbSidebarList();
     populateFullSeasonRouteSelect();
@@ -3354,7 +3419,12 @@
       const [spStr, idStr] = state.fullSeasonRouteTeamKey.split('_');
       return { sportId: Number(spStr), teamId: Number(idStr) };
     }
-    if (state.selectedOrgs.size === 1 && state.milbOverrides.size === 0 && state.enabledLevels.has(1)) {
+    if (
+      state.selectedOrgs.size === 1 &&
+      state.milbOverrides.size === 0 &&
+      state.enabledLevels.size === 1 &&
+      state.enabledLevels.has(1)
+    ) {
       const onlyId = Array.from(state.selectedOrgs)[0];
       return { sportId: 1, teamId: onlyId };
     }
@@ -3511,9 +3581,16 @@
 
     let homeSoFar = 0;
     let awaySoFar = 0;
+    let springHome = 0;
+    let springAway = 0;
+    let postHome = 0;
+    let postAway = 0;
     let totalRegGames = 0;
-    let playedToday = false;
+    let playedRegToday = false;
+    let playedSpringToday = false;
+    let playedPostToday = false;
     let latestRecord = '';
+    const todayYMD = getTodayYMD();
 
     for (const d of state.activeDates) {
       const games = (sched.gamesByDate?.[d] || []).filter(g =>
@@ -3522,32 +3599,62 @@
       );
       for (const g of games) {
         if (g.gt === 'R') totalRegGames += 1;
-        if (d <= state.selectedDate && (state.includeFullCalendar || REGULAR_GAME_TYPES.has(g.gt))) {
-          const isHome = g.home.id === focused.teamId;
+        if (d > state.selectedDate) continue;
+
+        const isHome = g.home.id === focused.teamId;
+        if (g.gt === 'R') {
           if (isHome) homeSoFar += 1;
           else awaySoFar += 1;
-          if (d === state.selectedDate) playedToday = true;
-          const rec = isHome ? g.home.rec : g.away.rec;
-          if (rec) latestRecord = rec;
+          if (d === state.selectedDate) playedRegToday = true;
+          if (isFinalGame(g)) {
+            const rec = isHome ? g.home.rec : g.away.rec;
+            if (rec && rec !== '0-0') latestRecord = rec;
+          }
+        } else if (state.includeFullCalendar) {
+          if (POSTSEASON_TYPES.has(g.gt)) {
+            if (isHome) postHome += 1;
+            else postAway += 1;
+            if (d === state.selectedDate) playedPostToday = true;
+          } else if (g.gt === 'S' || g.gt === 'E') {
+            if (isHome) springHome += 1;
+            else springAway += 1;
+            if (d === state.selectedDate) playedSpringToday = true;
+          }
         }
       }
     }
 
-    const totalSoFar = homeSoFar + awaySoFar;
+    const totalRegSoFar = homeSoFar + awaySoFar;
+    const totalSpring = springHome + springAway;
+    const totalPost = postHome + postAway;
     const denom = totalRegGames > 0 ? totalRegGames : 162;
 
-    if (dom.legendHomeCount) dom.legendHomeCount.textContent = `Home (${homeSoFar})`;
-    if (dom.legendAwayCount) dom.legendAwayCount.textContent = `Away (${awaySoFar})`;
+    const inPostseason = totalPost > 0 && (playedPostToday || totalRegSoFar >= totalRegGames);
+    const inSpring = !inPostseason && totalRegSoFar === 0 && totalSpring > 0;
+
+    if (dom.legendHomeCount) {
+      const hCount = inPostseason ? postHome : (inSpring ? springHome : homeSoFar);
+      dom.legendHomeCount.textContent = `Home (${hCount})`;
+    }
+    if (dom.legendAwayCount) {
+      const aCount = inPostseason ? postAway : (inSpring ? springAway : awaySoFar);
+      dom.legendAwayCount.textContent = `Away (${aCount})`;
+    }
     if (dom.legendGameProgress) {
       let progressText = '';
-      if (totalSoFar === 0) {
+      if (inPostseason) {
+        progressText = playedPostToday ? `Postseason Game ${totalPost}` : `${totalPost} postseason games`;
+      } else if (inSpring) {
+        progressText = playedSpringToday ? `Spring Game ${totalSpring}` : `${totalSpring} spring games`;
+      } else if (totalRegSoFar === 0) {
         progressText = `0 of ${denom}`;
-      } else if (playedToday) {
-        progressText = `Game ${totalSoFar} of ${denom}`;
+      } else if (playedRegToday) {
+        progressText = `Game ${totalRegSoFar} of ${denom}`;
       } else {
-        progressText = `${totalSoFar} of ${denom} played`;
+        const verb = state.selectedDate > todayYMD ? 'scheduled' : 'played';
+        progressText = `${totalRegSoFar} of ${denom} ${verb}`;
       }
-      if (latestRecord) {
+      if (latestRecord && !inSpring) {
         const parts = latestRecord.split('-');
         const formattedRec = parts.length === 2 ? `${parts[0]}W-${parts[1]}L` : latestRecord;
         progressText += ` · Record: ${formattedRec}`;
