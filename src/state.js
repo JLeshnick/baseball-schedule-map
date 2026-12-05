@@ -103,6 +103,7 @@ export const state = {
 
   // URL deep-link hand-off (consumed once after the first load)
   pendingUrlDate: null,
+  pendingUrlVenueKey: null,
   pendingMapView: null,
   mapMovedByUser: false,
 
@@ -128,6 +129,9 @@ export function loadSavedTheme() {
     if (saved === 'light' || saved === 'dark') return saved;
   } catch {
     // Ignore storage errors
+  }
+  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: light)').matches) {
+    return 'light';
   }
   return 'dark';
 }
@@ -160,5 +164,6 @@ export const view = {
   travelLayer: null,
   leaderLayer: null,
   markerLayer: null,
-  activeMarkerRecords: []
+  activeMarkerRecords: [],
+  suppressNextMoveEnd: false
 };

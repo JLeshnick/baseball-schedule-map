@@ -168,12 +168,28 @@ header.nav-bar {
 }
 
 .nav-left,
-.nav-center,
 .nav-right {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
+}
+
+.nav-levels {
+  margin-left: 4px;
+}
+
+.header-level-btn {
+  font-family: var(--font-mono);
+  padding: 0 8px;
+}
+
+.header-level-btn.active {
+  color: var(--accent);
+}
+
+.header-level-btn.is-loading {
+  color: var(--warning);
 }
 
 .brand-title {
@@ -398,29 +414,7 @@ a:focus-visible {
   font-weight: 600;
 }
 
-.level-btn {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  padding: 0 8px;
-}
-
-.level-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background-color: var(--border-focus);
-  transition: background-color var(--dur-fast) var(--ease);
-}
-
-.level-btn.active .level-dot {
-  background-color: var(--accent);
-}
-
-.level-btn.is-loading .level-dot {
-  background-color: var(--warning);
-}
-
-/* Select & Calendar Checkbox in Top Bar */
+/* Select in Top Bar & Sidebar */
 .select-input {
   height: 32px;
   padding: 0 28px 0 10px;
@@ -441,73 +435,6 @@ a:focus-visible {
 
 .select-input:hover {
   border-color: var(--border-focus);
-}
-
-.calendar-check-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 10px;
-  background-color: var(--bg-input);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-muted);
-  cursor: pointer;
-  user-select: none;
-  white-space: nowrap;
-  transition: border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
-}
-
-.calendar-check-btn:hover {
-  border-color: var(--border-focus);
-  color: var(--text-heading);
-}
-
-.calendar-check-btn input {
-  position: absolute;
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
-.check-box-indicator {
-  width: 14px;
-  height: 14px;
-  border-radius: var(--radius-xs);
-  border: 1px solid var(--border-focus);
-  background-color: transparent;
-  position: relative;
-  flex-shrink: 0;
-  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
-}
-
-.calendar-check-btn input:checked + .check-box-indicator {
-  background-color: var(--accent);
-  border-color: var(--accent);
-}
-
-.calendar-check-btn input:checked + .check-box-indicator::after {
-  content: '';
-  position: absolute;
-  left: 4px;
-  top: 1px;
-  width: 4px;
-  height: 8px;
-  border: solid #ffffff;
-  border-width: 0 1.5px 1.5px 0;
-  transform: rotate(45deg);
-}
-
-.calendar-check-btn input:checked ~ .cal-label-full,
-.calendar-check-btn input:checked ~ .cal-label-short {
-  color: var(--text-heading);
-}
-
-.cal-label-short {
-  display: none;
 }
 
 /* Theme Icon Visibility */
@@ -784,13 +711,35 @@ html[data-theme="light"] .icon-sun {
 .text-input {
   width: 100%;
   height: 32px;
-  padding: 0 10px 0 32px;
+  padding: 0 28px 0 32px;
   background-color: var(--bg-input);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--text-heading);
   font-size: 13px;
   transition: border-color var(--dur-fast) var(--ease);
+}
+
+.search-clear-btn {
+  position: absolute;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.search-clear-btn:hover {
+  color: var(--text-heading);
+  background-color: var(--bg-hover);
 }
 
 .text-input::placeholder {
@@ -999,6 +948,16 @@ html[data-theme="dark"] .map-tiles-terrain {
 
 html[data-theme="light"] .map-tiles-terrain {
   filter: saturate(0.92) contrast(1.02);
+}
+
+.leaflet-right {
+  transition: transform var(--dur-med) var(--ease);
+}
+
+@media (min-width: 681px) {
+  .map-stage.has-detail-open .leaflet-right {
+    transform: translateX(-348px);
+  }
 }
 
 .leaflet-top.leaflet-right {
@@ -2014,25 +1973,13 @@ footer.control-bar {
 /* ==========================================================================
    Responsive Breakpoints
    ========================================================================== */
-@media (max-width: 1080px) {
-  .hide-md {
+@media (max-width: 960px) {
+  .nav-levels {
     display: none;
-  }
-
-  .cal-label-full {
-    display: none;
-  }
-
-  .cal-label-short {
-    display: inline;
   }
 }
 
 @media (max-width: 880px) {
-  .nav-center {
-    display: none;
-  }
-
   .team-sidebar {
     position: fixed;
     top: 0;
@@ -2305,19 +2252,44 @@ footer.control-bar {
   }
 }
 
-/* Larger touch targets on coarse pointers (WCAG 2.5.8) */
+/* Larger touch targets on coarse pointers without distorting compact segmented pills */
 @media (pointer: coarse) {
   .icon-btn,
+  .control-btn,
+  .select-input,
   .btn-sm,
-  .sub-tab-btn,
-  .out-of-view-chip,
+  .date-picker {
+    min-height: 38px;
+  }
+
+  .icon-btn {
+    min-width: 38px;
+  }
+
+  .sub-tab-btn {
+    height: 32px;
+    min-width: 34px;
+  }
+
   .trace-team-btn {
-    min-height: 44px;
-    min-width: 44px;
+    position: relative;
+    height: 28px;
+    padding: 0 8px;
+  }
+
+  .trace-team-btn::after,
+  .scrubber-tick::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+  }
+
+  .out-of-view-chip {
+    min-height: 36px;
   }
 
   .date-slider {
-    min-height: 44px;
+    min-height: 38px;
   }
 }
 

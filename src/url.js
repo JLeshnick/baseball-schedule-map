@@ -41,6 +41,22 @@ export function decodeUrlState(search) {
   const team = p.get('team');
   if (team && /^\d+_\d+$/.test(team)) out.team = team;
 
+  const milbRaw = p.get('milb');
+  if (milbRaw) {
+    const milb = [];
+    for (const part of milbRaw.split(',')) {
+      const [idStr, valStr] = part.split(':');
+      const id = Number.parseInt(idStr, 10);
+      if (Number.isFinite(id) && id > 0 && (valStr === '0' || valStr === '1')) {
+        milb.push([id, valStr === '1']);
+      }
+    }
+    if (milb.length > 0) out.milb = milb;
+  }
+
+  const venue = p.get('venue');
+  if (venue && /^(v|off)-[\w.-]+$/.test(venue)) out.venue = venue;
+
   for (const [param, key] of [['full', 'full'], ['travel', 'travel'], ['offday', 'offday'], ['dim', 'dim']]) {
     if (p.get(param) === '1') out[key] = true;
   }
@@ -69,6 +85,13 @@ export function encodeUrlState(snap) {
   if (orgs.length !== ALL_ORG_IDS.length) p.set('orgs', orgs.sort((a, b) => a - b).join(','));
 
   if (snap.team) p.set('team', snap.team);
+  if (snap.milb && snap.milb.size > 0) {
+    const entries = Array.from(snap.milb.entries())
+      .sort(([a], [b]) => a - b)
+      .map(([id, on]) => `${id}:${on ? '1' : '0'}`);
+    p.set('milb', entries.join(','));
+  }
+  if (snap.venue) p.set('venue', snap.venue);
   if (snap.full) p.set('full', '1');
   if (snap.travel) p.set('travel', '1');
   if (snap.offday) p.set('offday', '1');
@@ -94,6 +117,8 @@ function snapshotFromState() {
     levels: state.enabledLevels,
     orgs: state.selectedOrgs,
     team: state.fullSeasonRouteTeamKey,
+    milb: state.milbOverrides,
+    venue: state.activeVenueKey,
     full: state.includeFullCalendar,
     travel: state.showTravelRoutes,
     offday: state.showOffDayTeams,
@@ -114,6 +139,8 @@ export function applyUrlState(search = window.location.search) {
   if (u.levels) state.enabledLevels = new Set(u.levels);
   if (u.orgs) state.selectedOrgs = new Set(u.orgs);
   if (u.team) state.fullSeasonRouteTeamKey = u.team;
+  if (u.milb) state.milbOverrides = new Map(u.milb);
+  if (u.venue) state.pendingUrlVenueKey = u.venue;
   if (u.full) state.includeFullCalendar = true;
   if (u.travel) state.showTravelRoutes = true;
   if (u.offday) state.showOffDayTeams = true;

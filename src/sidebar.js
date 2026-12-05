@@ -18,6 +18,29 @@ export function syncLevelControlsUI() {
     const chip = cb.closest('.level-check-chip');
     if (chip) chip.classList.toggle('is-loading', loading);
   });
+  document.querySelectorAll('.header-level-btn').forEach(btn => {
+    const id = Number(btn.dataset.sportId);
+    const active = state.enabledLevels.has(id);
+    const loading = state.loadingLevels.has(id);
+    btn.classList.toggle('active', active);
+    btn.classList.toggle('is-loading', loading);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+}
+
+function clearMilbOverridesForOrgs(orgIds) {
+  if (state.milbOverrides.size === 0) return;
+  const orgSet = new Set(orgIds);
+  for (const lvl of LEVELS) {
+    if (lvl.id === 1) continue;
+    const sched = state.levelCache.get(cacheKey(state.season, lvl.id));
+    if (!sched?.teams) continue;
+    for (const club of Object.values(sched.teams)) {
+      if (orgSet.has(club.parentOrgId)) {
+        state.milbOverrides.delete(club.id);
+      }
+    }
+  }
 }
 
 export function buildOrgSidebarList() {
@@ -61,7 +84,7 @@ export function buildOrgSidebarList() {
       const id = Number(cb.dataset.teamId);
       if (cb.checked) state.selectedOrgs.add(id);
       else state.selectedOrgs.delete(id);
-      state.milbOverrides.clear();
+      clearMilbOverridesForOrgs([id]);
       syncFilterUI();
       renderCurrentDate();
     });
@@ -71,11 +94,13 @@ export function buildOrgSidebarList() {
     cb.addEventListener('change', () => {
       const divName = cb.dataset.division;
       const checked = cb.checked;
+      const toggledIds = [];
       MLB_TEAMS.filter(t => t.division === divName).forEach(t => {
+        toggledIds.push(t.id);
         if (checked) state.selectedOrgs.add(t.id);
         else state.selectedOrgs.delete(t.id);
       });
-      state.milbOverrides.clear();
+      clearMilbOverridesForOrgs(toggledIds);
       syncFilterUI();
       renderCurrentDate();
     });
@@ -299,6 +324,6 @@ export function setSidebarOpen(open) {
 
   // Resize Leaflet cleanly after desktop docked sidebar transition
   if (view.map && window.innerWidth > 880) {
-    setTimeout(() => view.map.invalidateSize(), 240);
+    setTimeout(() => view.map.invalidateSize({ pan: false }), 240);
   }
 }

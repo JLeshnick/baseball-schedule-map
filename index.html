@@ -49,6 +49,14 @@
           </svg>
           <span>Baseball Schedule Map</span>
         </div>
+
+        <div class="sub-tab-nav nav-levels" role="group" aria-label="League levels">
+          <button type="button" class="sub-tab-btn header-level-btn active" data-sport-id="1" aria-pressed="true">MLB</button>
+          <button type="button" class="sub-tab-btn header-level-btn" data-sport-id="11" aria-pressed="false">AAA</button>
+          <button type="button" class="sub-tab-btn header-level-btn" data-sport-id="12" aria-pressed="false">AA</button>
+          <button type="button" class="sub-tab-btn header-level-btn" data-sport-id="13" aria-pressed="false">A+</button>
+          <button type="button" class="sub-tab-btn header-level-btn" data-sport-id="14" aria-pressed="false">A</button>
+        </div>
       </div>
 
       <div class="nav-right">
@@ -249,7 +257,8 @@
               <circle cx="11" cy="11" r="7" />
               <line x1="20" y1="20" x2="16.65" y2="16.65" />
             </svg>
-            <input type="text" id="team-search-input" class="text-input" placeholder="Search teams or cities" autocomplete="off" />
+            <input type="text" id="team-search-input" class="text-input" placeholder="Search teams or cities" aria-label="Search teams or cities" autocomplete="off" />
+            <button type="button" id="btn-clear-search" class="search-clear-btn hidden" aria-label="Clear search">&times;</button>
           </div>
 
           <div class="quick-actions-grid" id="org-quick-actions">
@@ -300,6 +309,11 @@
           <div class="status-banner hidden" id="status-empty">
             <span id="status-empty-text">No games scheduled on this date</span>
             <button type="button" id="btn-jump-next-game" class="btn btn-secondary btn-xs">Next game day</button>
+          </div>
+
+          <div class="status-banner status-tracing hidden" id="status-tracing">
+            <span id="status-tracing-text">Tracing route</span>
+            <button type="button" id="btn-clear-tracing" class="btn btn-secondary btn-xs">Clear</button>
           </div>
 
           <div class="out-of-view-bar hidden" id="out-of-view-bar"></div>

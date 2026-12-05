@@ -55,7 +55,11 @@ export function initMap() {
   view.map.on('click', () => closeDetailDrawer());
   view.map.on('moveend', () => {
     updateOutOfViewChips();
-    state.mapMovedByUser = true;
+    if (view.suppressNextMoveEnd) {
+      view.suppressNextMoveEnd = false;
+    } else {
+      state.mapMovedByUser = true;
+    }
     scheduleUrlSync();
   });
 
@@ -139,6 +143,7 @@ export function applyBasemapLayers() {
 export function applyTheme(theme) {
   state.theme = theme;
   document.documentElement.setAttribute('data-theme', theme);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#ffffff' : '#09090b');
   try {
     localStorage.setItem(STORAGE_THEME_KEY, theme);
   } catch {
@@ -168,5 +173,12 @@ export function setMapStyle(style) {
 export function resetMapView() {
   if (!view.map) return;
   const isNarrow = window.innerWidth < 768;
-  view.map.flyTo(DEFAULT_MAP_CENTER, isNarrow ? 3 : 4, { duration: 0.6 });
+  const targetZoom = isNarrow ? 3 : 4;
+  state.mapMovedByUser = false;
+  view.suppressNextMoveEnd = true;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    view.map.setView(DEFAULT_MAP_CENTER, targetZoom, { animate: false });
+  } else {
+    view.map.flyTo(DEFAULT_MAP_CENTER, targetZoom, { duration: 0.6 });
+  }
 }

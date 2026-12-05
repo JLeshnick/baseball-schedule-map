@@ -1,4 +1,5 @@
-import { state, dom } from './state.js';
+import { state, dom, view } from './state.js';
+import { scheduleUrlSync } from './url.js';
 import { formatDisplayDate, formatLocalFirstPitch, getLevelCode, getLevelLabel, html, setHtml } from './utils.js';
 import { renderTimelineDecorations } from './scrubber.js';
 import { isPostponedOrCancelled, isSuspendedGame, isDelayedGame, isLiveGame, isFinalGame, isNeutralSiteGame, gameTypeLabel } from './schedule.js';
@@ -15,13 +16,25 @@ export function openDetailDrawer(group) {
   state.activeVenueKey = group.key;
   renderDetailDrawerContent(group);
   dom.detailDrawer.classList.remove('hidden');
+  dom.detailDrawer.parentElement?.classList.add('has-detail-open');
   // Move focus into the drawer so keyboard / screen-reader users land on the new content
   dom.detailDrawer.focus({ preventScroll: true });
+
+  // Gently pan if the selected ballpark is occluded by the desktop detail drawer
+  if (view.map && window.innerWidth > 680 && group.venue?.lat != null && group.venue?.lng != null) {
+    const pt = view.map.latLngToContainerPoint([group.venue.lat, group.venue.lng]);
+    const mapW = view.map.getSize().x;
+    if (pt.x > mapW - 368) {
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      view.map.panBy([pt.x - (mapW - 384), 0], { animate: !reduced, duration: 0.25 });
+    }
+  }
 
   document.querySelectorAll('.mlb-marker.is-selected, .mlb-offday-marker.is-selected')
     .forEach(el => el.classList.remove('is-selected'));
   const activeEl = document.querySelector(`[data-venue-key="${CSS.escape(group.key)}"]`);
   if (activeEl) activeEl.classList.add('is-selected');
+  scheduleUrlSync();
 }
 
 export function closeDetailDrawer() {
@@ -29,12 +42,14 @@ export function closeDetailDrawer() {
   state.activeVenueKey = null;
   const hadFocusInside = dom.detailDrawer.contains(document.activeElement) || document.activeElement === dom.detailDrawer;
   dom.detailDrawer.classList.add('hidden');
+  dom.detailDrawer.parentElement?.classList.remove('has-detail-open');
   if (hadFocusInside && returnFocusEl && document.contains(returnFocusEl)) {
     returnFocusEl.focus({ preventScroll: true });
   }
   returnFocusEl = null;
   document.querySelectorAll('.mlb-marker.is-selected, .mlb-offday-marker.is-selected')
     .forEach(el => el.classList.remove('is-selected'));
+  scheduleUrlSync();
 }
 
 export function renderDetailDrawerContent(group) {

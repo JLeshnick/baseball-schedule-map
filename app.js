@@ -306,6 +306,7 @@
 
     // URL deep-link hand-off (consumed once after the first load)
     pendingUrlDate: null,
+    pendingUrlVenueKey: null,
     pendingMapView: null,
     mapMovedByUser: false,
 
@@ -331,6 +332,9 @@
       if (saved === 'light' || saved === 'dark') return saved;
     } catch {
       // Ignore storage errors
+    }
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: light)').matches) {
+      return 'light';
     }
     return 'dark';
   }
@@ -363,7 +367,8 @@
     travelLayer: null,
     leaderLayer: null,
     markerLayer: null,
-    activeMarkerRecords: []
+    activeMarkerRecords: [],
+    suppressNextMoveEnd: false
   };
   // --- src/utils.js ---
   // --------------------------------------------------------------------------
@@ -572,6 +577,22 @@
     const team = p.get('team');
     if (team && /^\d+_\d+$/.test(team)) out.team = team;
 
+    const milbRaw = p.get('milb');
+    if (milbRaw) {
+      const milb = [];
+      for (const part of milbRaw.split(',')) {
+        const [idStr, valStr] = part.split(':');
+        const id = Number.parseInt(idStr, 10);
+        if (Number.isFinite(id) && id > 0 && (valStr === '0' || valStr === '1')) {
+          milb.push([id, valStr === '1']);
+        }
+      }
+      if (milb.length > 0) out.milb = milb;
+    }
+
+    const venue = p.get('venue');
+    if (venue && /^(v|off)-[\w.-]+$/.test(venue)) out.venue = venue;
+
     for (const [param, key] of [['full', 'full'], ['travel', 'travel'], ['offday', 'offday'], ['dim', 'dim']]) {
       if (p.get(param) === '1') out[key] = true;
     }
@@ -600,6 +621,13 @@
     if (orgs.length !== ALL_ORG_IDS.length) p.set('orgs', orgs.sort((a, b) => a - b).join(','));
 
     if (snap.team) p.set('team', snap.team);
+    if (snap.milb && snap.milb.size > 0) {
+      const entries = Array.from(snap.milb.entries())
+        .sort(([a], [b]) => a - b)
+        .map(([id, on]) => `${id}:${on ? '1' : '0'}`);
+      p.set('milb', entries.join(','));
+    }
+    if (snap.venue) p.set('venue', snap.venue);
     if (snap.full) p.set('full', '1');
     if (snap.travel) p.set('travel', '1');
     if (snap.offday) p.set('offday', '1');
@@ -625,6 +653,8 @@
       levels: state.enabledLevels,
       orgs: state.selectedOrgs,
       team: state.fullSeasonRouteTeamKey,
+      milb: state.milbOverrides,
+      venue: state.activeVenueKey,
       full: state.includeFullCalendar,
       travel: state.showTravelRoutes,
       offday: state.showOffDayTeams,
@@ -645,6 +675,8 @@
     if (u.levels) state.enabledLevels = new Set(u.levels);
     if (u.orgs) state.selectedOrgs = new Set(u.orgs);
     if (u.team) state.fullSeasonRouteTeamKey = u.team;
+    if (u.milb) state.milbOverrides = new Map(u.milb);
+    if (u.venue) state.pendingUrlVenueKey = u.venue;
     if (u.full) state.includeFullCalendar = true;
     if (u.travel) state.showTravelRoutes = true;
     if (u.offday) state.showOffDayTeams = true;
@@ -693,13 +725,25 @@
     state.activeVenueKey = group.key;
     renderDetailDrawerContent(group);
     dom.detailDrawer.classList.remove('hidden');
+    dom.detailDrawer.parentElement?.classList.add('has-detail-open');
     // Move focus into the drawer so keyboard / screen-reader users land on the new content
     dom.detailDrawer.focus({ preventScroll: true });
+
+    // Gently pan if the selected ballpark is occluded by the desktop detail drawer
+    if (view.map && window.innerWidth > 680 && group.venue?.lat != null && group.venue?.lng != null) {
+      const pt = view.map.latLngToContainerPoint([group.venue.lat, group.venue.lng]);
+      const mapW = view.map.getSize().x;
+      if (pt.x > mapW - 368) {
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        view.map.panBy([pt.x - (mapW - 384), 0], { animate: !reduced, duration: 0.25 });
+      }
+    }
 
     document.querySelectorAll('.mlb-marker.is-selected, .mlb-offday-marker.is-selected')
       .forEach(el => el.classList.remove('is-selected'));
     const activeEl = document.querySelector(`[data-venue-key="${CSS.escape(group.key)}"]`);
     if (activeEl) activeEl.classList.add('is-selected');
+    scheduleUrlSync();
   }
 
   function closeDetailDrawer() {
@@ -707,12 +751,14 @@
     state.activeVenueKey = null;
     const hadFocusInside = dom.detailDrawer.contains(document.activeElement) || document.activeElement === dom.detailDrawer;
     dom.detailDrawer.classList.add('hidden');
+    dom.detailDrawer.parentElement?.classList.remove('has-detail-open');
     if (hadFocusInside && returnFocusEl && document.contains(returnFocusEl)) {
       returnFocusEl.focus({ preventScroll: true });
     }
     returnFocusEl = null;
     document.querySelectorAll('.mlb-marker.is-selected, .mlb-offday-marker.is-selected')
       .forEach(el => el.classList.remove('is-selected'));
+    scheduleUrlSync();
   }
 
   function renderDetailDrawerContent(group) {
@@ -958,7 +1004,11 @@
     view.map.on('click', () => closeDetailDrawer());
     view.map.on('moveend', () => {
       updateOutOfViewChips();
-      state.mapMovedByUser = true;
+      if (view.suppressNextMoveEnd) {
+        view.suppressNextMoveEnd = false;
+      } else {
+        state.mapMovedByUser = true;
+      }
       scheduleUrlSync();
     });
 
@@ -1042,6 +1092,7 @@
   function applyTheme(theme) {
     state.theme = theme;
     document.documentElement.setAttribute('data-theme', theme);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#ffffff' : '#09090b');
     try {
       localStorage.setItem(STORAGE_THEME_KEY, theme);
     } catch {
@@ -1071,7 +1122,14 @@
   function resetMapView() {
     if (!view.map) return;
     const isNarrow = window.innerWidth < 768;
-    view.map.flyTo(DEFAULT_MAP_CENTER, isNarrow ? 3 : 4, { duration: 0.6 });
+    const targetZoom = isNarrow ? 3 : 4;
+    state.mapMovedByUser = false;
+    view.suppressNextMoveEnd = true;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      view.map.setView(DEFAULT_MAP_CENTER, targetZoom, { animate: false });
+    } else {
+      view.map.flyTo(DEFAULT_MAP_CENTER, targetZoom, { duration: 0.6 });
+    }
   }
   // --- src/sidebar.js ---
   // --------------------------------------------------------------------------
@@ -1086,6 +1144,29 @@
       const chip = cb.closest('.level-check-chip');
       if (chip) chip.classList.toggle('is-loading', loading);
     });
+    document.querySelectorAll('.header-level-btn').forEach(btn => {
+      const id = Number(btn.dataset.sportId);
+      const active = state.enabledLevels.has(id);
+      const loading = state.loadingLevels.has(id);
+      btn.classList.toggle('active', active);
+      btn.classList.toggle('is-loading', loading);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  }
+
+  function clearMilbOverridesForOrgs(orgIds) {
+    if (state.milbOverrides.size === 0) return;
+    const orgSet = new Set(orgIds);
+    for (const lvl of LEVELS) {
+      if (lvl.id === 1) continue;
+      const sched = state.levelCache.get(cacheKey(state.season, lvl.id));
+      if (!sched?.teams) continue;
+      for (const club of Object.values(sched.teams)) {
+        if (orgSet.has(club.parentOrgId)) {
+          state.milbOverrides.delete(club.id);
+        }
+      }
+    }
   }
 
   function buildOrgSidebarList() {
@@ -1129,7 +1210,7 @@
         const id = Number(cb.dataset.teamId);
         if (cb.checked) state.selectedOrgs.add(id);
         else state.selectedOrgs.delete(id);
-        state.milbOverrides.clear();
+        clearMilbOverridesForOrgs([id]);
         syncFilterUI();
         renderCurrentDate();
       });
@@ -1139,11 +1220,13 @@
       cb.addEventListener('change', () => {
         const divName = cb.dataset.division;
         const checked = cb.checked;
+        const toggledIds = [];
         MLB_TEAMS.filter(t => t.division === divName).forEach(t => {
+          toggledIds.push(t.id);
           if (checked) state.selectedOrgs.add(t.id);
           else state.selectedOrgs.delete(t.id);
         });
-        state.milbOverrides.clear();
+        clearMilbOverridesForOrgs(toggledIds);
         syncFilterUI();
         renderCurrentDate();
       });
@@ -1367,7 +1450,7 @@
 
     // Resize Leaflet cleanly after desktop docked sidebar transition
     if (view.map && window.innerWidth > 880) {
-      setTimeout(() => view.map.invalidateSize(), 240);
+      setTimeout(() => view.map.invalidateSize({ pan: false }), 240);
     }
   }
   // --- src/markers.js ---
@@ -1800,6 +1883,20 @@
     dom.dateSlider.setAttribute('aria-valuetext', formatDisplayDate(ymd));
     if (!state.isPlaying) announce(`${formatDisplayDate(ymd)}: ${countText}`);
 
+    if (dom.statusTracing) {
+      if (state.fullSeasonRouteTeamKey) {
+        const [spStr, idStr] = state.fullSeasonRouteTeamKey.split('_');
+        const sp = Number(spStr);
+        const tid = Number(idStr);
+        const sched = state.levelCache.get(cacheKey(state.season, sp));
+        const teamName = sched?.teams?.[tid]?.name || TEAM_BY_ID.get(tid)?.name || `Team ${tid}`;
+        if (dom.statusTracingText) dom.statusTracingText.textContent = `Tracing: ${teamName}`;
+        dom.statusTracing.classList.remove('hidden');
+      } else {
+        dom.statusTracing.classList.add('hidden');
+      }
+    }
+
     // Update sidebar status tags & cumulative single-team progress
     updateSidebarDailyStatuses(allDayGames);
     updateFocusedTeamLegend();
@@ -1924,7 +2021,14 @@
     renderTravelRoutes();
     renderMapMarkers(markerSpecs, { animate: true });
 
-    if (state.activeVenueKey) {
+    if (state.pendingUrlVenueKey) {
+      const targetKey = state.pendingUrlVenueKey;
+      state.pendingUrlVenueKey = null;
+      const match = view.activeMarkerRecords.find(r => r.group?.key === targetKey || r.spec?.group?.key === targetKey);
+      if (match) {
+        openDetailDrawer(match.spec.group);
+      }
+    } else if (state.activeVenueKey) {
       if (activeDrawerGroup) renderDetailDrawerContent(activeDrawerGroup);
       else closeDetailDrawer();
     }
@@ -2236,7 +2340,11 @@
         const lat = Number(btn.dataset.lat);
         const lng = Number(btn.dataset.lng);
         const key = btn.dataset.key;
-        view.map.flyTo([lat, lng], 6, { duration: 0.8 });
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          view.map.setView([lat, lng], 6, { animate: false });
+        } else {
+          view.map.flyTo([lat, lng], 6, { duration: 0.8 });
+        }
         const found = state.currentRenderedVenues.find(v => v.key === key);
         if (found) openDetailDrawer(found);
       });
@@ -2734,9 +2842,12 @@
     dom.btnSidebarClose.addEventListener('click', () => setSidebarOpen(false));
     dom.sidebarBackdrop.addEventListener('click', () => setSidebarOpen(false));
 
-    // Sidebar level checkboxes
+    // Sidebar & header level controls
     document.querySelectorAll('.sidebar-level-cb').forEach(cb => {
       cb.addEventListener('change', () => toggleLevel(Number(cb.dataset.sportId), cb.checked));
+    });
+    document.querySelectorAll('.header-level-btn').forEach(btn => {
+      btn.addEventListener('click', () => toggleLevel(Number(btn.dataset.sportId)));
     });
 
     dom.btnLevelsMlb.addEventListener('click', () => setLevelsPreset([1]));
@@ -2757,7 +2868,16 @@
 
     dom.teamSearchInput.addEventListener('input', () => {
       state.searchQuery = dom.teamSearchInput.value;
+      dom.btnClearSearch?.classList.toggle('hidden', !state.searchQuery);
       applySidebarSearch();
+    });
+
+    dom.btnClearSearch?.addEventListener('click', () => {
+      dom.teamSearchInput.value = '';
+      state.searchQuery = '';
+      dom.btnClearSearch.classList.add('hidden');
+      applySidebarSearch();
+      dom.teamSearchInput.focus();
     });
 
     dom.seasonSelect.addEventListener('change', () => {
@@ -2801,6 +2921,12 @@
     });
 
     dom.btnJumpNextGame.addEventListener('click', jumpToNextGameDay);
+    dom.btnClearTracing?.addEventListener('click', () => {
+      state.fullSeasonRouteTeamKey = '';
+      if (dom.selectFullSeasonRoute) dom.selectFullSeasonRoute.value = '';
+      renderTimelineDecorations();
+      renderCurrentDate();
+    });
     dom.btnDetailClose.addEventListener('click', closeDetailDrawer);
 
     // Org quick actions
@@ -2905,11 +3031,23 @@
       if (target) setDateByYMD(target);
     });
 
+    window.addEventListener('popstate', () => {
+      const u = applyUrlState(window.location.search);
+      if (dom.seasonSelect) dom.seasonSelect.value = String(state.season);
+      syncLevelControlsUI();
+      syncFilterUI();
+      if (u.map && view.map) {
+        view.suppressNextMoveEnd = true;
+        view.map.setView([u.map.lat, u.map.lng], u.map.zoom, { animate: false });
+      }
+      loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: false, preferResetDate: !u.date });
+    });
+
     window.addEventListener('resize', () => {
       if (state.sidebarOpen) {
         dom.sidebarBackdrop.classList.toggle('hidden', window.innerWidth > 880);
       }
-      if (view.map) view.map.invalidateSize();
+      if (view.map) view.map.invalidateSize({ pan: false });
       if (state.activeDates.length > 0) renderTimelineDecorations();
     });
   }
@@ -3859,6 +3997,7 @@
     dom.tabOrgsBtn = document.getElementById('tab-orgs-btn');
     dom.tabMilbBtn = document.getElementById('tab-milb-btn');
     dom.teamSearchInput = document.getElementById('team-search-input');
+    dom.btnClearSearch = document.getElementById('btn-clear-search');
     dom.orgQuickActions = document.getElementById('org-quick-actions');
     dom.milbQuickActions = document.getElementById('milb-quick-actions');
     dom.btnMilbSelectAll = document.getElementById('btn-milb-select-all');
@@ -3872,6 +4011,9 @@
     dom.statusEmpty = document.getElementById('status-empty');
     dom.statusEmptyText = document.getElementById('status-empty-text');
     dom.btnJumpNextGame = document.getElementById('btn-jump-next-game');
+    dom.statusTracing = document.getElementById('status-tracing');
+    dom.statusTracingText = document.getElementById('status-tracing-text');
+    dom.btnClearTracing = document.getElementById('btn-clear-tracing');
     dom.outOfViewBar = document.getElementById('out-of-view-bar');
 
     dom.sidebarBackdrop = document.getElementById('sidebar-backdrop');

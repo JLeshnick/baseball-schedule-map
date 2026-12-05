@@ -439,6 +439,20 @@ export function renderCurrentDate() {
   dom.dateSlider.setAttribute('aria-valuetext', formatDisplayDate(ymd));
   if (!state.isPlaying) announce(`${formatDisplayDate(ymd)}: ${countText}`);
 
+  if (dom.statusTracing) {
+    if (state.fullSeasonRouteTeamKey) {
+      const [spStr, idStr] = state.fullSeasonRouteTeamKey.split('_');
+      const sp = Number(spStr);
+      const tid = Number(idStr);
+      const sched = state.levelCache.get(cacheKey(state.season, sp));
+      const teamName = sched?.teams?.[tid]?.name || TEAM_BY_ID.get(tid)?.name || `Team ${tid}`;
+      if (dom.statusTracingText) dom.statusTracingText.textContent = `Tracing: ${teamName}`;
+      dom.statusTracing.classList.remove('hidden');
+    } else {
+      dom.statusTracing.classList.add('hidden');
+    }
+  }
+
   // Update sidebar status tags & cumulative single-team progress
   updateSidebarDailyStatuses(allDayGames);
   updateFocusedTeamLegend();
@@ -563,7 +577,14 @@ export function renderCurrentDate() {
   renderTravelRoutes();
   renderMapMarkers(markerSpecs, { animate: true });
 
-  if (state.activeVenueKey) {
+  if (state.pendingUrlVenueKey) {
+    const targetKey = state.pendingUrlVenueKey;
+    state.pendingUrlVenueKey = null;
+    const match = view.activeMarkerRecords.find(r => r.group?.key === targetKey || r.spec?.group?.key === targetKey);
+    if (match) {
+      openDetailDrawer(match.spec.group);
+    }
+  } else if (state.activeVenueKey) {
     if (activeDrawerGroup) renderDetailDrawerContent(activeDrawerGroup);
     else closeDetailDrawer();
   }
@@ -875,7 +896,11 @@ export function updateOutOfViewChips() {
       const lat = Number(btn.dataset.lat);
       const lng = Number(btn.dataset.lng);
       const key = btn.dataset.key;
-      view.map.flyTo([lat, lng], 6, { duration: 0.8 });
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        view.map.setView([lat, lng], 6, { animate: false });
+      } else {
+        view.map.flyTo([lat, lng], 6, { duration: 0.8 });
+      }
       const found = state.currentRenderedVenues.find(v => v.key === key);
       if (found) openDetailDrawer(found);
     });

@@ -29,6 +29,7 @@ export function cacheDomReferences() {
   dom.tabOrgsBtn = document.getElementById('tab-orgs-btn');
   dom.tabMilbBtn = document.getElementById('tab-milb-btn');
   dom.teamSearchInput = document.getElementById('team-search-input');
+  dom.btnClearSearch = document.getElementById('btn-clear-search');
   dom.orgQuickActions = document.getElementById('org-quick-actions');
   dom.milbQuickActions = document.getElementById('milb-quick-actions');
   dom.btnMilbSelectAll = document.getElementById('btn-milb-select-all');
@@ -42,6 +43,9 @@ export function cacheDomReferences() {
   dom.statusEmpty = document.getElementById('status-empty');
   dom.statusEmptyText = document.getElementById('status-empty-text');
   dom.btnJumpNextGame = document.getElementById('btn-jump-next-game');
+  dom.statusTracing = document.getElementById('status-tracing');
+  dom.statusTracingText = document.getElementById('status-tracing-text');
+  dom.btnClearTracing = document.getElementById('btn-clear-tracing');
   dom.outOfViewBar = document.getElementById('out-of-view-bar');
 
   dom.sidebarBackdrop = document.getElementById('sidebar-backdrop');

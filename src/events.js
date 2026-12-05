@@ -1,5 +1,6 @@
 import { LEVELS, MLB_TEAMS } from './teams.js';
 import { state, dom, view } from './state.js';
+import { applyUrlState } from './url.js';
 import { html, setHtml } from './utils.js';
 import { cacheKey } from './api.js';
 import { pickDefaultDate, loadEnabledLevels, toggleLevel, setLevelsPreset, rebuildActiveDateRange } from './schedule.js';
@@ -7,7 +8,7 @@ import { renderTimelineDecorations, setDateByIndex, setDateByYMD, stopTimelapse,
 import { setMarkerSize, applyTheme, setMapStyle, resetMapView } from './map.js';
 import { renderTravelRoutes, renderCurrentDate } from './markers.js';
 import { closeDetailDrawer } from './detail.js';
-import { applySidebarSearch, setSidebarTab, syncFilterUI, setSidebarOpen } from './sidebar.js';
+import { applySidebarSearch, setSidebarTab, syncFilterUI, setSidebarOpen, syncLevelControlsUI } from './sidebar.js';
 import { openShortcutsHelp } from './ui.js';
 
 // --------------------------------------------------------------------------
@@ -58,9 +59,12 @@ export function bindEvents() {
   dom.btnSidebarClose.addEventListener('click', () => setSidebarOpen(false));
   dom.sidebarBackdrop.addEventListener('click', () => setSidebarOpen(false));
 
-  // Sidebar level checkboxes
+  // Sidebar & header level controls
   document.querySelectorAll('.sidebar-level-cb').forEach(cb => {
     cb.addEventListener('change', () => toggleLevel(Number(cb.dataset.sportId), cb.checked));
+  });
+  document.querySelectorAll('.header-level-btn').forEach(btn => {
+    btn.addEventListener('click', () => toggleLevel(Number(btn.dataset.sportId)));
   });
 
   dom.btnLevelsMlb.addEventListener('click', () => setLevelsPreset([1]));
@@ -81,7 +85,16 @@ export function bindEvents() {
 
   dom.teamSearchInput.addEventListener('input', () => {
     state.searchQuery = dom.teamSearchInput.value;
+    dom.btnClearSearch?.classList.toggle('hidden', !state.searchQuery);
     applySidebarSearch();
+  });
+
+  dom.btnClearSearch?.addEventListener('click', () => {
+    dom.teamSearchInput.value = '';
+    state.searchQuery = '';
+    dom.btnClearSearch.classList.add('hidden');
+    applySidebarSearch();
+    dom.teamSearchInput.focus();
   });
 
   dom.seasonSelect.addEventListener('change', () => {
@@ -125,6 +138,12 @@ export function bindEvents() {
   });
 
   dom.btnJumpNextGame.addEventListener('click', jumpToNextGameDay);
+  dom.btnClearTracing?.addEventListener('click', () => {
+    state.fullSeasonRouteTeamKey = '';
+    if (dom.selectFullSeasonRoute) dom.selectFullSeasonRoute.value = '';
+    renderTimelineDecorations();
+    renderCurrentDate();
+  });
   dom.btnDetailClose.addEventListener('click', closeDetailDrawer);
 
   // Org quick actions
@@ -229,11 +248,23 @@ export function bindEvents() {
     if (target) setDateByYMD(target);
   });
 
+  window.addEventListener('popstate', () => {
+    const u = applyUrlState(window.location.search);
+    if (dom.seasonSelect) dom.seasonSelect.value = String(state.season);
+    syncLevelControlsUI();
+    syncFilterUI();
+    if (u.map && view.map) {
+      view.suppressNextMoveEnd = true;
+      view.map.setView([u.map.lat, u.map.lng], u.map.zoom, { animate: false });
+    }
+    loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: false, preferResetDate: !u.date });
+  });
+
   window.addEventListener('resize', () => {
     if (state.sidebarOpen) {
       dom.sidebarBackdrop.classList.toggle('hidden', window.innerWidth > 880);
     }
-    if (view.map) view.map.invalidateSize();
+    if (view.map) view.map.invalidateSize({ pan: false });
     if (state.activeDates.length > 0) renderTimelineDecorations();
   });
 }
