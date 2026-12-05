@@ -269,6 +269,7 @@
 
   let map = null;
   let activeTileLayer = null;
+  let leaderLayer = null;
   let markerLayer = null;
   const dom = {};
 
@@ -1076,12 +1077,19 @@
     });
 
     L.control.zoom({ position: 'topright' }).addTo(map);
+    leaderLayer = L.layerGroup().addTo(map);
     markerLayer = L.layerGroup().addTo(map);
 
     applyTheme(state.theme);
 
     map.on('click', () => closeDetailDrawer());
-    map.on('moveend zoomend', () => updateOutOfViewChips());
+    map.on('moveend', () => updateOutOfViewChips());
+    map.on('zoomend', () => {
+      updateOutOfViewChips();
+      if (state.lastRenderPayload) {
+        renderMapMarkers(state.lastRenderPayload, { animate: false });
+      }
+    });
   }
 
   function applyTheme(theme) {
@@ -1105,6 +1113,9 @@
         pane: 'overlayPane'
       });
       activeTileLayer = L.layerGroup([base, labels]).addTo(map);
+      if (state.lastRenderPayload) {
+        renderMapMarkers(state.lastRenderPayload, { animate: false });
+      }
     }
   }
 
@@ -1125,6 +1136,97 @@
         onerror="this.style.display='none';this.nextElementSibling.style.display='inline';"
       /><span class="marker-logo-fallback" style="display:none;">${safeAbbr}</span>
     `;
+  }
+
+  function formatVenueCityLine(venue) {
+    if (!venue) return '';
+    const locParts = [
+      venue.city,
+      venue.state,
+      venue.country && venue.country !== 'USA' ? venue.country : ''
+    ].filter(Boolean);
+    const cityStr = locParts.join(', ');
+    if (venue.name && cityStr) return `${venue.name} · ${cityStr}`;
+    return venue.name || cityStr || '';
+  }
+
+  function computeDeoverlappedPositions(items) {
+    if (!map || items.length === 0) return [];
+
+    // Project true coordinates into current zoom's pixel space
+    const nodes = items.map((item, idx) => {
+      const origin = map.latLngToLayerPoint([item.lat, item.lng]);
+      return {
+        idx,
+        ox: origin.x,
+        oy: origin.y,
+        x: origin.x,
+        y: origin.y,
+        w: item.w,
+        h: item.h
+      };
+    });
+
+    const ITERATIONS = 36;
+    const PAD = 6;
+
+    for (let iter = 0; iter < ITERATIONS; iter++) {
+      // Gentle pull back toward true stadium anchor so clusters stay tight
+      for (const n of nodes) {
+        n.x += (n.ox - n.x) * 0.08;
+        n.y += (n.oy - n.y) * 0.08;
+      }
+
+      // Pairwise bounding-box repulsion
+      for (let i = 0; i < nodes.length; i++) {
+        const a = nodes[i];
+        for (let j = i + 1; j < nodes.length; j++) {
+          const b = nodes[j];
+          const minDx = (a.w + b.w) * 0.5 + PAD;
+          const minDy = (a.h + b.h) * 0.5 + PAD;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const absDx = Math.abs(dx);
+          const absDy = Math.abs(dy);
+
+          if (absDx < minDx && absDy < minDy) {
+            const overlapX = minDx - absDx;
+            const overlapY = minDy - absDy;
+
+            let pushX = 0;
+            let pushY = 0;
+
+            if (absDx < 0.01 && absDy < 0.01) {
+              // Exact same coordinates: deterministic golden-angle spread
+              const angle = (i * 2.39996) + (j * 1.1);
+              pushX = Math.cos(angle) * minDx * 0.5;
+              pushY = Math.sin(angle) * minDy * 0.5;
+            } else if (overlapX < overlapY) {
+              pushX = (dx >= 0 ? 1 : -1) * overlapX * 0.52;
+            } else {
+              pushY = (dy >= 0 ? 1 : -1) * overlapY * 0.52;
+            }
+
+            a.x -= pushX;
+            a.y -= pushY;
+            b.x += pushX;
+            b.y += pushY;
+          }
+        }
+      }
+    }
+
+    return nodes.map(n => {
+      const dist = Math.hypot(n.x - n.ox, n.y - n.oy);
+      const latLng = dist > 4
+        ? map.layerPointToLatLng(L.point(n.x, n.y))
+        : L.latLng(items[n.idx].lat, items[n.idx].lng);
+      return {
+        lat: latLng.lat,
+        lng: latLng.lng,
+        displaced: dist > 4
+      };
+    });
   }
 
   function renderCurrentDate() {
@@ -1233,8 +1335,9 @@
       if (!entry.dimmed) grp.allDimmed = false;
     }
 
-    markerLayer.clearLayers();
+    // Build marker items for de-overlapping layout
     state.currentRenderedVenues = [];
+    const markerSpecs = [];
     let activeDrawerGroup = null;
 
     // 1. Off-day teams at home parks (for all enabled levels)
@@ -1276,40 +1379,16 @@
             venue: team.venue
           };
 
-          const isSelected = state.activeVenueKey === offKey;
-          if (isSelected) activeDrawerGroup = offGroup;
+          if (state.activeVenueKey === offKey) activeDrawerGroup = offGroup;
 
-          const iconHtml = `
-            <div class="mlb-offday-marker ${isSelected ? 'is-selected' : ''}" data-venue-key="${offKey}">
-              <div class="offday-logo-disc">
-                ${buildLogoImgHtml(team.id, team.abbr)}
-              </div>
-              <span class="offday-tag">${team.sportId === 1 ? 'OFF' : `${getLevelCode(team.sportId)} OFF`}</span>
-            </div>
-          `;
-
-          const marker = L.marker([team.venue.lat, team.venue.lng], {
-            icon: L.divIcon({
-              className: 'mlb-div-icon',
-              html: iconHtml,
-              iconSize: [0, 0],
-              iconAnchor: [0, 0]
-            }),
-            zIndexOffset: isSelected ? 500 : -200
+          markerSpecs.push({
+            kind: 'offday',
+            group: offGroup,
+            lat: team.venue.lat,
+            lng: team.venue.lng,
+            w: 38,
+            h: 38
           });
-
-          marker.bindTooltip(
-            `<div class="mlb-tooltip-title">${escapeHtml(team.name)} · Off day</div>
-             <div class="mlb-tooltip-sub">${escapeHtml(team.venue.name)}</div>`,
-            { direction: 'top', offset: [0, -14], className: 'mlb-tooltip' }
-          );
-
-          marker.on('click', e => {
-            L.DomEvent.stopPropagation(e);
-            openDetailDrawer(offGroup);
-          });
-
-          marker.addTo(markerLayer);
         }
       }
     }
@@ -1320,15 +1399,131 @@
     for (const grp of venueGroups.values()) {
       const games = grp.entries.map(e => e.game);
       games.sort((a, b) => (a.sp - b.sp) || (a.gnum - b.gnum) || a.dt.localeCompare(b.dt));
+      const isMilb = games[0].sp !== 1;
 
+      if (state.activeVenueKey === grp.key) activeDrawerGroup = grp;
+      if (!grp.allDimmed) state.currentRenderedVenues.push(grp);
+
+      markerSpecs.push({
+        kind: 'game',
+        group: grp,
+        games,
+        isMilb,
+        showLevelTagOnMarkers,
+        lat: grp.venue.lat,
+        lng: grp.venue.lng,
+        w: isMilb ? 56 : 68,
+        h: isMilb ? 34 : 38
+      });
+    }
+
+    state.lastRenderPayload = markerSpecs;
+    renderMapMarkers(markerSpecs, { animate: true });
+
+    if (state.activeVenueKey) {
+      if (activeDrawerGroup) renderDetailDrawerContent(activeDrawerGroup);
+      else closeDetailDrawer();
+    }
+
+    updateOutOfViewChips();
+  }
+
+  function renderMapMarkers(markerSpecs, { animate = true } = {}) {
+    if (!map || !markerLayer || !leaderLayer) return;
+
+    leaderLayer.clearLayers();
+    markerLayer.clearLayers();
+
+    if (!markerSpecs || markerSpecs.length === 0) return;
+
+    const positions = computeDeoverlappedPositions(markerSpecs);
+    const lineColor = state.theme === 'dark' ? '#71717a' : '#a1a1aa';
+
+    // Compute longitude bounds for a subtle west-to-east bounce stagger
+    let minLng = Infinity;
+    let maxLng = -Infinity;
+    for (const s of markerSpecs) {
+      if (s.lng < minLng) minLng = s.lng;
+      if (s.lng > maxLng) maxLng = s.lng;
+    }
+    const lngSpan = Math.max(1, maxLng - minLng);
+
+    markerSpecs.forEach((spec, idx) => {
+      const pos = positions[idx] || { lat: spec.lat, lng: spec.lng, displaced: false };
+      const enterDelayMs = animate
+        ? Math.round(((spec.lng - minLng) / lngSpan) * 110)
+        : 0;
+
+      // Draw subtle anchor dot + leader line if pin was separated from a crowded cluster
+      if (pos.displaced) {
+        L.polyline(
+          [[spec.lat, spec.lng], [pos.lat, pos.lng]],
+          {
+            color: lineColor,
+            weight: 1.25,
+            opacity: 0.65,
+            dashArray: '2 3',
+            interactive: false
+          }
+        ).addTo(leaderLayer);
+
+        L.circleMarker([spec.lat, spec.lng], {
+          radius: 3,
+          color: lineColor,
+          weight: 1,
+          fillColor: state.theme === 'dark' ? '#fafafa' : '#09090b',
+          fillOpacity: 0.85,
+          interactive: false
+        }).addTo(leaderLayer);
+      }
+
+      if (spec.kind === 'offday') {
+        const offGroup = spec.group;
+        const team = offGroup.team;
+        const isSelected = state.activeVenueKey === offGroup.key;
+        const enterCls = animate ? 'is-entering' : '';
+
+        const iconHtml = `
+          <div class="mlb-offday-marker ${isSelected ? 'is-selected' : ''} ${enterCls}" style="--enter-delay: ${enterDelayMs}ms" data-venue-key="${offGroup.key}">
+            <div class="offday-logo-disc">
+              ${buildLogoImgHtml(team.id, team.abbr)}
+            </div>
+            <span class="offday-tag">${team.sportId === 1 ? 'OFF' : `${getLevelCode(team.sportId)} OFF`}</span>
+          </div>
+        `;
+
+        const marker = L.marker([pos.lat, pos.lng], {
+          icon: L.divIcon({
+            className: 'mlb-div-icon',
+            html: iconHtml,
+            iconSize: [0, 0],
+            iconAnchor: [0, 0]
+          }),
+          zIndexOffset: isSelected ? 500 : -200
+        });
+
+        marker.bindTooltip(
+          `<div class="mlb-tooltip-title">${escapeHtml(team.name)} · Off day</div>
+           <div class="mlb-tooltip-sub">${escapeHtml(formatVenueCityLine(team.venue))}</div>`,
+          { direction: 'top', offset: [0, -38], className: 'mlb-tooltip' }
+        );
+
+        marker.on('click', e => {
+          L.DomEvent.stopPropagation(e);
+          openDetailDrawer(offGroup);
+        });
+
+        marker.addTo(markerLayer);
+        return;
+      }
+
+      // Game marker
+      const { group: grp, games, isMilb, showLevelTagOnMarkers } = spec;
       const primary = games[0];
-      const isMilb = primary.sp !== 1;
       const isDoubleheader = games.length > 1;
       const allPostponed = games.every(isPostponedOrCancelled);
       const anyLive = games.some(isLiveGame);
       const isSelected = state.activeVenueKey === grp.key;
-
-      if (isSelected) activeDrawerGroup = grp;
 
       const homeColor = getTeamAccentColor(primary.home.id, primary.home.parentOrgId);
       const classes = ['mlb-marker'];
@@ -1336,6 +1531,7 @@
       if (grp.allDimmed) classes.push('is-dimmed');
       if (allPostponed) classes.push('is-postponed');
       if (isSelected) classes.push('is-selected');
+      if (animate) classes.push('is-entering');
 
       let badgeHtml = '';
       if (isDoubleheader) {
@@ -1351,7 +1547,7 @@
       }
 
       const iconHtml = `
-        <div class="${classes.join(' ')}" style="--home-color: ${escapeHtml(homeColor)}" data-venue-key="${grp.key}">
+        <div class="${classes.join(' ')}" style="--home-color: ${escapeHtml(homeColor)}; --enter-delay: ${enterDelayMs}ms" data-venue-key="${grp.key}">
           <span class="marker-logo-disc">
             ${buildLogoImgHtml(primary.away.id, primary.away.abbr)}
           </span>
@@ -1363,11 +1559,10 @@
         </div>
       `;
 
-      // Keep MLB slightly above MiLB when zoomed out, selected always on top
       const baseZ = isMilb ? 100 : 250;
       const zOffset = isSelected ? 1000 : (grp.allDimmed ? 10 : (anyLive ? baseZ + 200 : baseZ));
 
-      const marker = L.marker([grp.venue.lat, grp.venue.lng], {
+      const marker = L.marker([pos.lat, pos.lng], {
         icon: L.divIcon({
           className: 'mlb-div-icon',
           html: iconHtml,
@@ -1393,8 +1588,8 @@
       }).join('');
 
       marker.bindTooltip(
-        `${tooltipLines}<div class="mlb-tooltip-sub">${escapeHtml(grp.venue.name)}</div>`,
-        { direction: 'top', offset: [0, -16], className: 'mlb-tooltip' }
+        `${tooltipLines}<div class="mlb-tooltip-sub">${escapeHtml(formatVenueCityLine(grp.venue))}</div>`,
+        { direction: 'top', offset: [0, -38], className: 'mlb-tooltip' }
       );
 
       marker.on('click', e => {
@@ -1403,18 +1598,7 @@
       });
 
       marker.addTo(markerLayer);
-
-      if (!grp.allDimmed) {
-        state.currentRenderedVenues.push(grp);
-      }
-    }
-
-    if (state.activeVenueKey) {
-      if (activeDrawerGroup) renderDetailDrawerContent(activeDrawerGroup);
-      else closeDetailDrawer();
-    }
-
-    updateOutOfViewChips();
+    });
   }
 
   function updateOutOfViewChips() {

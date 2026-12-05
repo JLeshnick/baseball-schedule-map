@@ -1566,23 +1566,63 @@ kbd {
   gap: 3px;
   padding: 3px 5px;
   border-radius: var(--radius);
+  --pin-border: var(--home-color, var(--marker-border));
   background-color: var(--marker-bg);
-  border: 1.5px solid var(--home-color, var(--marker-border));
+  border: 1.5px solid var(--pin-border);
   box-shadow: var(--shadow-map);
   cursor: pointer;
-  transform: translate(-50%, -50%);
-  transition: border-color var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease), filter var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+  transform-origin: 50% calc(100% + 6px);
+  transform: translate(-50%, calc(-100% - 6px));
+  transition: border-color var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease), filter var(--dur-fast) var(--ease), transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
   user-select: none;
 }
 
+.mlb-marker::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 8px;
+  height: 8px;
+  background-color: var(--marker-bg);
+  border-right: 1.5px solid var(--pin-border);
+  border-bottom: 1.5px solid var(--pin-border);
+  transform: translateX(-50%) rotate(45deg);
+  border-bottom-right-radius: 2px;
+  pointer-events: none;
+  transition: border-color var(--dur-fast) var(--ease);
+}
+
+.mlb-marker.is-entering {
+  animation: pinBounceIn 320ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  animation-delay: var(--enter-delay, 0ms);
+}
+
+@keyframes pinBounceIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, calc(-100% - 14px)) scale(0.76);
+  }
+  65% {
+    opacity: 1;
+    transform: translate(-50%, calc(-100% - 5px)) scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, calc(-100% - 6px)) scale(1);
+  }
+}
+
 .mlb-marker:hover {
-  border-color: var(--text-heading);
+  --pin-border: var(--text-heading);
+  transform: translate(-50%, calc(-100% - 8px)) scale(1.06);
   z-index: 900;
 }
 
 .mlb-marker.is-selected {
-  border-color: var(--accent);
+  --pin-border: var(--accent);
   box-shadow: 0 0 0 2px var(--accent), var(--shadow-map);
+  transform: translate(-50%, calc(-100% - 8px)) scale(1.06);
 }
 
 .mlb-marker.is-dimmed {
@@ -1606,6 +1646,14 @@ kbd {
   gap: 2px;
   border-radius: var(--radius-sm);
   border-width: 1px;
+}
+
+.mlb-marker.is-milb::after {
+  width: 7px;
+  height: 7px;
+  bottom: -4px;
+  border-right-width: 1px;
+  border-bottom-width: 1px;
 }
 
 .marker-logo-disc {
@@ -1704,17 +1752,49 @@ kbd {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  transform: translate(-50%, -50%);
+  transform-origin: 50% calc(100% + 5px);
+  transform: translate(-50%, calc(-100% - 5px));
   cursor: pointer;
   opacity: 0.52;
   filter: grayscale(92%);
-  transition: opacity var(--dur-fast) var(--ease), filter var(--dur-fast) var(--ease);
+  transition: opacity var(--dur-fast) var(--ease), filter var(--dur-fast) var(--ease), transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.mlb-offday-marker::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  width: 6px;
+  height: 6px;
+  background-color: var(--bg-card);
+  border-right: 1px solid var(--border-focus);
+  border-bottom: 1px solid var(--border-focus);
+  transform: translateX(-50%) rotate(45deg);
+  pointer-events: none;
+}
+
+.mlb-offday-marker.is-entering {
+  animation: offdayBounceIn 280ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  animation-delay: var(--enter-delay, 0ms);
+}
+
+@keyframes offdayBounceIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, calc(-100% - 10px)) scale(0.8);
+  }
+  100% {
+    opacity: 0.52;
+    transform: translate(-50%, calc(-100% - 5px)) scale(1);
+  }
 }
 
 .mlb-offday-marker:hover,
 .mlb-offday-marker.is-selected {
   opacity: 0.92;
   filter: grayscale(10%);
+  transform: translate(-50%, calc(-100% - 7px)) scale(1.06);
 }
 
 .offday-logo-disc {
