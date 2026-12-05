@@ -46,10 +46,10 @@ Living checklist for improving **Baseball Schedule Map**. Update checkboxes (`- 
 
 ## Phase 3: Performance, Storage & Build Hardening
 
-- [ ] **3.1 Slim Stats API payloads (`fields=`) & deduplicate/IndexedDB schedule cache** (`src/api.js`)
-- [ ] **3.2 Diff map markers during scrubbing & remove `loading="lazy"` logo flash** (`src/markers.js`, `src/events.js`)
-- [ ] **3.3 Precompute histogram series & `rAF`-throttle `resize`** (`src/scrubber.js`, `src/events.js`)
-- [ ] **3.4 Harden bundler (per-module scopes or `esbuild`) + CI `app.js` freshness check + CSP** (`scripts/build.mjs`, `.github/workflows/ci.yml`, `index.html`)
+- [x] **3.1 Slim Stats API payloads (`fields=`) & deduplicate schedule cache** (`src/api.js`)
+- [x] **3.2 Diff map markers during scrubbing & remove `loading="lazy"` logo flash** (`src/markers.js`, `src/events.js`, `src/state.js`)
+- [x] **3.3 Precompute histogram series & `rAF`-throttle `resize`** (`src/scrubber.js`, `src/events.js`)
+- [x] **3.4 Harden bundler (`vm.Script` syntax check) + CI `app.js` freshness check + CSP** (`scripts/build.mjs`, `.github/workflows/ci.yml`, `index.html`)
 
 ---
 

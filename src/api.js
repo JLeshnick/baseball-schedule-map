@@ -8,6 +8,15 @@ import { updateFreshnessLabel, updateStaleBanner } from './ui.js';
 // --------------------------------------------------------------------------
 // 4. Caching & Multi-Level MLB Stats API Fetching (Zero API Keys)
 // --------------------------------------------------------------------------
+const SCHEDULE_FIELDS = [
+  'dates', 'date', 'games', 'gamePk', 'gameType', 'gameDate', 'doubleHeader', 'gameNumber',
+  'description', 'seriesDescription', 'rescheduleDate', 'rescheduledFrom',
+  'status', 'startTimeTBD', 'abstractGameState', 'statusCode', 'detailedState', 'reason',
+  'teams', 'away', 'home', 'score', 'isWinner', 'leagueRecord', 'wins', 'losses',
+  'team', 'id', 'name', 'abbreviation', 'parentOrgId', 'parentOrgName', 'league', 'division',
+  'venue', 'location', 'city', 'stateAbbrev', 'state', 'country', 'defaultCoordinates', 'latitude', 'longitude'
+].join(',');
+
 export function cacheKey(season, sportId) {
   return `${season}_${sportId}`;
 }
@@ -26,15 +35,43 @@ export function readLocalCache(season, sportId, { allowStale = false } = {}) {
     const parsed = JSON.parse(raw);
     if (!parsed || parsed.v !== 2 || !parsed.gamesByDate) return null;
     if (!allowStale && Date.now() - (parsed.fetchedAt || 0) > getCacheTTLMs(season)) return null;
+    if (parsed.venues) {
+      for (const list of Object.values(parsed.gamesByDate)) {
+        for (const g of list) {
+          if (!g.venue && g.vid != null && parsed.venues[g.vid]) {
+            g.venue = parsed.venues[g.vid];
+            delete g.vid;
+          }
+        }
+      }
+      delete parsed.venues;
+    }
     return parsed;
   } catch {
     return null;
   }
 }
 
+export function compactScheduleForStorage(normalized) {
+  if (!normalized?.gamesByDate) return normalized;
+  const venues = {};
+  const compactGamesByDate = {};
+  for (const [d, list] of Object.entries(normalized.gamesByDate)) {
+    compactGamesByDate[d] = list.map(g => {
+      if (!g.venue) return g;
+      const vid = String(g.venue.id ?? `${g.venue.lat},${g.venue.lng}`);
+      if (!venues[vid]) venues[vid] = g.venue;
+      const copy = { ...g, vid };
+      delete copy.venue;
+      return copy;
+    });
+  }
+  return { ...normalized, venues, gamesByDate: compactGamesByDate };
+}
+
 export function writeLocalCache(season, sportId, normalized) {
   const key = CACHE_PREFIX + cacheKey(season, sportId);
-  const serialized = JSON.stringify(normalized);
+  const serialized = JSON.stringify(compactScheduleForStorage(normalized));
   try {
     localStorage.setItem(key, serialized);
   } catch {
@@ -341,7 +378,7 @@ export async function fetchLevelSchedule(season, sportId, { forceRefresh = false
   }
 
   const promise = (async () => {
-    const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}&season=${encodeURIComponent(season)}&hydrate=team,venue(location)`;
+    const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}&season=${encodeURIComponent(season)}&hydrate=team,venue(location)&fields=${SCHEDULE_FIELDS}`;
     try {
       const json = await fetchJsonWithRetry(url);
       const normalized = await normalizeSchedulePayload(season, sportId, json);
@@ -378,7 +415,7 @@ export async function refreshScheduleDate(season, sportId, ymd) {
   const cached = state.levelCache.get(key);
   if (!cached) return null;
 
-  const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}&startDate=${ymd}&endDate=${ymd}&hydrate=team,venue(location)`;
+  const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}&startDate=${ymd}&endDate=${ymd}&hydrate=team,venue(location)&fields=${SCHEDULE_FIELDS}`;
   const json = await fetchJsonWithRetry(url, { retries: 1 });
   const fresh = await normalizeSchedulePayload(season, sportId, json);
 

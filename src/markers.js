@@ -19,7 +19,6 @@ export function buildLogoImgHtml(teamId, abbr, sizeClass = 'marker-logo-img') {
       data-team-logo
       src="${teamLogoUrl(teamId)}"
       alt="${label}"
-      loading="lazy"
     /><span class="marker-logo-fallback" style="display:none;">${label}</span>
   `;
 }
@@ -575,7 +574,8 @@ export function renderCurrentDate() {
 
   state.lastRenderPayload = markerSpecs;
   renderTravelRoutes();
-  renderMapMarkers(markerSpecs, { animate: true });
+  const shouldAnimate = !state.isScrubbing && !(state.isPlaying && state.playSpeed > 1);
+  renderMapMarkers(markerSpecs, { animate: shouldAnimate });
 
   if (state.pendingUrlVenueKey) {
     const targetKey = state.pendingUrlVenueKey;
@@ -678,15 +678,43 @@ function wireMarkerInteractions(marker, group, ariaLabel) {
   });
 }
 
+function computeSpecSignature(spec) {
+  if (spec.kind === 'offday') {
+    const isSelected = state.activeVenueKey === spec.group.key;
+    return `off|${spec.group.team.id}|${isSelected}`;
+  }
+  const { group: grp, games, isMilb, showLevelTagOnMarkers } = spec;
+  const isSelected = state.activeVenueKey === grp.key;
+  const gameSig = games
+    .map(g => `${g.pk}:${g.sc}:${g.abs}:${g.away.score ?? ''}-${g.home.score ?? ''}`)
+    .join(',');
+  return `game|${isMilb}|${grp.allDimmed}|${isSelected}|${showLevelTagOnMarkers}|${gameSig}`;
+}
+
 export function renderMapMarkers(markerSpecs, { animate = true } = {}) {
   if (!view.map || !view.markerLayer || !view.leaderLayer) return;
 
   if (view.haloLayer) view.haloLayer.clearLayers();
   view.leaderLayer.clearLayers();
-  view.markerLayer.clearLayers();
-  view.activeMarkerRecords = [];
 
-  if (!markerSpecs || markerSpecs.length === 0) return;
+  if (!markerSpecs || markerSpecs.length === 0) {
+    view.markerLayer.clearLayers();
+    view.activeMarkerRecords = [];
+    return;
+  }
+
+  const prevByKey = new Map(view.activeMarkerRecords.map(r => [r.spec.group.key, r]));
+  const nextKeys = new Set(markerSpecs.map(s => s.group.key));
+
+  // Remove markers that are no longer present
+  for (const [k, rec] of prevByKey.entries()) {
+    if (!nextKeys.has(k)) {
+      view.markerLayer.removeLayer(rec.marker);
+      prevByKey.delete(k);
+    }
+  }
+
+  view.activeMarkerRecords = [];
 
   const positions = computeDeoverlappedPositions(markerSpecs);
   const lineColor = state.theme === 'dark' ? '#71717a' : '#a1a1aa';
@@ -707,11 +735,29 @@ export function renderMapMarkers(markerSpecs, { animate = true } = {}) {
       : 0;
 
     const leaderRefs = createLeaderForRecord(spec, pos, lineColor);
+    const sig = computeSpecSignature(spec);
+    const existing = prevByKey.get(spec.group.key);
 
     if (spec.kind === 'offday') {
       const offGroup = spec.group;
       const team = offGroup.team;
       const isSelected = state.activeVenueKey === offGroup.key;
+      const zOffset = isSelected ? 500 : -200;
+
+      if (existing && existing.sig === sig) {
+        existing.marker.setLatLng([pos.lat, pos.lng]);
+        existing.marker.setZIndexOffset(zOffset);
+        view.activeMarkerRecords.push({
+          spec,
+          sig,
+          marker: existing.marker,
+          leaderLine: leaderRefs.leaderLine,
+          anchorDot: leaderRefs.anchorDot
+        });
+        return;
+      }
+      if (existing) view.markerLayer.removeLayer(existing.marker);
+
       const enterCls = animate ? 'is-entering' : '';
 
       const iconHtml = html`
@@ -730,7 +776,7 @@ export function renderMapMarkers(markerSpecs, { animate = true } = {}) {
           iconSize: [0, 0],
           iconAnchor: [0, 0]
         }),
-        zIndexOffset: isSelected ? 500 : -200
+        zIndexOffset: zOffset
       });
 
       marker.bindTooltip(
@@ -746,6 +792,7 @@ export function renderMapMarkers(markerSpecs, { animate = true } = {}) {
       );
       view.activeMarkerRecords.push({
         spec,
+        sig,
         marker,
         leaderLine: leaderRefs.leaderLine,
         anchorDot: leaderRefs.anchorDot
@@ -762,6 +809,36 @@ export function renderMapMarkers(markerSpecs, { animate = true } = {}) {
     const isSelected = state.activeVenueKey === grp.key;
 
     const homeColor = getTeamAccentColor(primary.home.id, primary.home.parentOrgId);
+    const baseZ = isMilb ? 100 : 250;
+    const zOffset = isSelected ? 1000 : (grp.allDimmed ? 10 : (anyLive ? baseZ + 200 : baseZ));
+
+    // Subtle stadium ground halo on the field at the ballpark coordinates
+    if (view.haloLayer && !grp.allDimmed) {
+      L.circleMarker([grp.venue.lat, grp.venue.lng], {
+        radius: isMilb ? 7 : 10,
+        color: anyLive ? '#22c55e' : homeColor,
+        weight: anyLive ? 1.5 : 1,
+        opacity: anyLive ? 0.65 : 0.3,
+        fillColor: anyLive ? '#22c55e' : homeColor,
+        fillOpacity: anyLive ? 0.16 : 0.08,
+        interactive: false
+      }).addTo(view.haloLayer);
+    }
+
+    if (existing && existing.sig === sig) {
+      existing.marker.setLatLng([pos.lat, pos.lng]);
+      existing.marker.setZIndexOffset(zOffset);
+      view.activeMarkerRecords.push({
+        spec,
+        sig,
+        marker: existing.marker,
+        leaderLine: leaderRefs.leaderLine,
+        anchorDot: leaderRefs.anchorDot
+      });
+      return;
+    }
+    if (existing) view.markerLayer.removeLayer(existing.marker);
+
     const classes = ['mlb-marker'];
     if (isMilb) classes.push('is-milb');
     if (grp.allDimmed) classes.push('is-dimmed');
@@ -796,22 +873,6 @@ export function renderMapMarkers(markerSpecs, { animate = true } = {}) {
         ${badgeHtml}
       </div>
     `;
-
-    const baseZ = isMilb ? 100 : 250;
-    const zOffset = isSelected ? 1000 : (grp.allDimmed ? 10 : (anyLive ? baseZ + 200 : baseZ));
-
-    // Subtle stadium ground halo on the field at the ballpark coordinates
-    if (view.haloLayer && !grp.allDimmed) {
-      L.circleMarker([grp.venue.lat, grp.venue.lng], {
-        radius: isMilb ? 7 : 10,
-        color: anyLive ? '#22c55e' : homeColor,
-        weight: anyLive ? 1.5 : 1,
-        opacity: anyLive ? 0.65 : 0.3,
-        fillColor: anyLive ? '#22c55e' : homeColor,
-        fillOpacity: anyLive ? 0.16 : 0.08,
-        interactive: false
-      }).addTo(view.haloLayer);
-    }
 
     const marker = L.marker([pos.lat, pos.lng], {
       icon: L.divIcon({
@@ -850,6 +911,7 @@ export function renderMapMarkers(markerSpecs, { animate = true } = {}) {
     );
     view.activeMarkerRecords.push({
       spec,
+      sig,
       marker,
       leaderLine: leaderRefs.leaderLine,
       anchorDot: leaderRefs.anchorDot

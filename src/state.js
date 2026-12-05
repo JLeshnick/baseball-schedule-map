@@ -90,6 +90,7 @@ export const state = {
 
   // Playback
   isPlaying: false,
+  isScrubbing: false,
   playSpeed: 1,
   playTimerId: null,
 

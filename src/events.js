@@ -235,6 +235,16 @@ export function bindEvents() {
   });
 
   // Scrubber & transport
+  dom.dateSlider.addEventListener('pointerdown', () => {
+    state.isScrubbing = true;
+  });
+  const endScrub = () => {
+    state.isScrubbing = false;
+  };
+  dom.dateSlider.addEventListener('pointerup', endScrub);
+  dom.dateSlider.addEventListener('pointercancel', endScrub);
+  dom.dateSlider.addEventListener('change', endScrub);
+
   dom.dateSlider.addEventListener('input', () => {
     stopTimelapse();
     setDateByIndex(Number(dom.dateSlider.value));
@@ -280,11 +290,16 @@ export function bindEvents() {
     loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: false, preferResetDate: !u.date });
   });
 
+  let resizeRaf = null;
   window.addEventListener('resize', () => {
-    if (state.sidebarOpen) {
-      dom.sidebarBackdrop.classList.toggle('hidden', window.innerWidth > 880);
-    }
-    if (view.map) view.map.invalidateSize({ pan: false });
-    if (state.activeDates.length > 0) renderTimelineDecorations();
+    if (resizeRaf) return;
+    resizeRaf = requestAnimationFrame(() => {
+      resizeRaf = null;
+      if (state.sidebarOpen) {
+        dom.sidebarBackdrop.classList.toggle('hidden', window.innerWidth > 880);
+      }
+      if (view.map) view.map.invalidateSize({ pan: false });
+      if (state.activeDates.length > 0) renderTimelineDecorations();
+    });
   });
 }

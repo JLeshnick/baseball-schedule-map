@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 
 const root = path.resolve(import.meta.dirname, '..');
 const entry = path.join(root, 'src', 'main.js');
@@ -43,5 +44,6 @@ const out = [
   ''
 ].join('\n');
 
+new vm.Script(out, { filename: 'app.js' });
 fs.writeFileSync(path.join(root, 'app.js'), out);
 console.log(`Built app.js from ${order.length} modules (${(out.length / 1024).toFixed(1)} KB)`);

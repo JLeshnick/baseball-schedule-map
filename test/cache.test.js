@@ -34,6 +34,27 @@ test('write then read returns the schedule', () => {
   assert.ok(readLocalCache(2026, 1));
 });
 
+test('compactScheduleForStorage deduplicates venues and readLocalCache restores them', () => {
+  const venue = { id: 2394, name: 'Comerica Park', city: 'Detroit', state: 'MI', country: 'USA', lat: 42.339, lng: -83.0485 };
+  const full = {
+    v: 2,
+    fetchedAt: Date.now(),
+    gamesByDate: {
+      '2026-04-01': [{ pk: 1, venue }, { pk: 2, venue }]
+    }
+  };
+  writeLocalCache(2026, 1, full);
+  const raw = JSON.parse(store.get(CACHE_PREFIX + '2026_1'));
+  assert.equal(Object.keys(raw.venues).length, 1);
+  assert.equal(raw.gamesByDate['2026-04-01'][0].venue, undefined);
+  assert.equal(raw.gamesByDate['2026-04-01'][0].vid, '2394');
+
+  const restored = readLocalCache(2026, 1);
+  assert.equal(restored.venues, undefined);
+  assert.deepEqual(restored.gamesByDate['2026-04-01'][0].venue, venue);
+  assert.deepEqual(restored.gamesByDate['2026-04-01'][1].venue, venue);
+});
+
 test('expired entries are ignored unless stale reads are allowed', () => {
   const year = new Date().getFullYear();
   writeLocalCache(year, 1, sched(Date.now() - getCacheTTLMs(year) - 1000));

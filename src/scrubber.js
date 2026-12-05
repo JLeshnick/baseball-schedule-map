@@ -156,6 +156,15 @@ export function getSingleFocusedTeam() {
   return null;
 }
 
+let timelineSeriesCache = { key: '', counts: null, specialDatesMap: null };
+
+function getTimelineSeriesKey(dates) {
+  const levels = Array.from(state.enabledLevels).sort((a, b) => a - b).join(',');
+  const orgs = Array.from(state.selectedOrgs).sort((a, b) => a - b).join(',');
+  const milb = Array.from(state.milbOverrides.entries()).sort(([a], [b]) => a - b).map(([k, v]) => `${k}:${v}`).join(',');
+  return `${state.season}|${levels}|${state.includeFullCalendar}|${orgs}|${milb}|${state.fullSeasonRouteTeamKey}|${dates[0]}-${dates[dates.length - 1]}|${state.lastUpdatedAt || 0}`;
+}
+
 export function renderTimelineDecorations() {
   if (!dom.scrubberHistogram || !dom.scrubberTicks) return;
 
@@ -173,6 +182,14 @@ export function renderTimelineDecorations() {
 
   const focused = getSingleFocusedTeam();
   const isDark = state.theme === 'dark';
+  const seriesKey = getTimelineSeriesKey(dates);
+  if (timelineSeriesCache.key !== seriesKey) {
+    timelineSeriesCache = {
+      key: seriesKey,
+      counts: focused ? null : dates.map(d => getVisibleGamesForDate(d).filter(isGameMatchingFilter).length),
+      specialDatesMap: computeSpecialDates(dates)
+    };
+  }
 
   // Draw crisp DPR-scaled bar histogram aligned with the 20px baseball thumb track
   const rect = canvas.getBoundingClientRect();
@@ -221,7 +238,7 @@ export function renderTimelineDecorations() {
   } else {
     if (dom.timelineLegend) dom.timelineLegend.classList.add('hidden');
 
-    const counts = dates.map(d => getVisibleGamesForDate(d).filter(isGameMatchingFilter).length);
+    const counts = timelineSeriesCache.counts || dates.map(d => getVisibleGamesForDate(d).filter(isGameMatchingFilter).length);
     const maxCount = Math.max(1, ...counts);
     const nonZero = counts.filter(c => c > 0);
     const minNonZero = nonZero.length > 0 ? Math.min(...nonZero) : 0;
@@ -263,7 +280,7 @@ export function renderTimelineDecorations() {
   }
 
   // Render clickable special-day tick marks aligned with the 20px baseball thumb
-  state.specialDatesMap = computeSpecialDates(dates);
+  state.specialDatesMap = timelineSeriesCache.specialDatesMap;
   const maxIdx = dates.length - 1;
   const ticksHtml = [];
 
