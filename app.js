@@ -1466,6 +1466,17 @@
 
     map.on('click', () => closeDetailDrawer());
     map.on('moveend', () => updateOutOfViewChips());
+
+    let zoomRaf = null;
+    map.on('zoom', () => {
+      if (zoomRaf) return;
+      zoomRaf = requestAnimationFrame(() => {
+        zoomRaf = null;
+        applyMarkerScale();
+        repositionExistingMarkers();
+      });
+    });
+
     map.on('zoomend', () => {
       applyMarkerScale();
       updateOutOfViewChips();
@@ -1603,18 +1614,16 @@
     let boxScale = 1.0;
     let pad = 6;
     let maxDisp = 120;
-    let leaderThreshold = 6;
+    const leaderThreshold = 2;
 
     if (zoom <= 4) {
       boxScale = 0.28;
       pad = 2;
-      maxDisp = 18;
-      leaderThreshold = 999; // Tight stack offset only; no cluttering leader lines at continental view
+      maxDisp = 20;
     } else if (zoom <= 6) {
       boxScale = 0.56;
       pad = 4;
       maxDisp = 44;
-      leaderThreshold = 10;
     }
 
     const nodes = items.map((item, idx) => {
@@ -1691,13 +1700,14 @@
 
     return nodes.map(n => {
       const dist = Math.hypot(n.x - n.ox, n.y - n.oy);
-      const latLng = dist > 3
+      const displaced = dist > leaderThreshold;
+      const latLng = displaced
         ? map.layerPointToLatLng(L.point(n.x, n.y))
         : L.latLng(items[n.idx].lat, items[n.idx].lng);
       return {
         lat: latLng.lat,
         lng: latLng.lng,
-        showLeader: dist > leaderThreshold
+        showLeader: displaced
       };
     });
   }
@@ -2100,40 +2110,69 @@
     updateOutOfViewChips();
   }
 
-  function drawLeaderLine(spec, pos, lineColor) {
-    if (!pos.showLeader) return;
-    L.polyline(
+  function getLeaderColor(spec, defaultColor) {
+    if (spec.kind === 'game' && !spec.group.allDimmed && spec.games?.[0]) {
+      const primary = spec.games[0];
+      return getTeamAccentColor(primary.home.id, primary.home.parentOrgId);
+    }
+    return defaultColor;
+  }
+
+  function createLeaderForRecord(spec, pos, defaultColor) {
+    if (!pos.showLeader) return { leaderLine: null, anchorDot: null };
+    const color = getLeaderColor(spec, defaultColor);
+    const dimmed = spec.kind === 'offday' || spec.group?.allDimmed;
+
+    const leaderLine = L.polyline(
       [[spec.lat, spec.lng], [pos.lat, pos.lng]],
       {
-        color: lineColor,
-        weight: 1.25,
-        opacity: 0.65,
-        dashArray: '2 3',
+        color,
+        weight: dimmed ? 1 : 1.5,
+        opacity: dimmed ? 0.35 : 0.72,
         interactive: false
       }
     ).addTo(leaderLayer);
 
-    L.circleMarker([spec.lat, spec.lng], {
-      radius: 3,
-      color: lineColor,
-      weight: 1,
-      fillColor: state.theme === 'dark' ? '#fafafa' : '#09090b',
-      fillOpacity: 0.85,
+    const anchorDot = L.circleMarker([spec.lat, spec.lng], {
+      radius: dimmed ? 2.5 : 3.2,
+      color,
+      weight: 1.25,
+      fillColor: state.theme === 'dark' ? '#09090b' : '#ffffff',
+      fillOpacity: 0.95,
       interactive: false
     }).addTo(leaderLayer);
+
+    return { leaderLine, anchorDot };
   }
 
   function repositionExistingMarkers() {
     if (!map || !leaderLayer || activeMarkerRecords.length === 0) return;
-    leaderLayer.clearLayers();
     const specs = activeMarkerRecords.map(r => r.spec);
     const positions = computeDeoverlappedPositions(specs);
-    const lineColor = state.theme === 'dark' ? '#71717a' : '#a1a1aa';
+    const defaultColor = state.theme === 'dark' ? '#71717a' : '#a1a1aa';
 
     activeMarkerRecords.forEach((record, idx) => {
       const pos = positions[idx] || { lat: record.spec.lat, lng: record.spec.lng, showLeader: false };
       record.marker.setLatLng([pos.lat, pos.lng]);
-      drawLeaderLine(record.spec, pos, lineColor);
+
+      if (pos.showLeader) {
+        if (record.leaderLine && record.anchorDot) {
+          record.leaderLine.setLatLngs([[record.spec.lat, record.spec.lng], [pos.lat, pos.lng]]);
+        } else {
+          const created = createLeaderForRecord(record.spec, pos, defaultColor);
+          record.leaderLine = created.leaderLine;
+          record.anchorDot = created.anchorDot;
+        }
+      } else {
+        if (record.leaderLine) {
+          leaderLayer.removeLayer(record.leaderLine);
+          record.leaderLine = null;
+        }
+        if (record.anchorDot) {
+          leaderLayer.removeLayer(record.anchorDot);
+          record.anchorDot = null;
+        }
+      }
     });
   }
 
@@ -2165,7 +2204,7 @@
         ? Math.round(((spec.lng - minLng) / lngSpan) * 110)
         : 0;
 
-      drawLeaderLine(spec, pos, lineColor);
+      const leaderRefs = createLeaderForRecord(spec, pos, lineColor);
 
       if (spec.kind === 'offday') {
         const offGroup = spec.group;
@@ -2204,7 +2243,12 @@
         });
 
         marker.addTo(markerLayer);
-        activeMarkerRecords.push({ spec, marker });
+        activeMarkerRecords.push({
+          spec,
+          marker,
+          leaderLine: leaderRefs.leaderLine,
+          anchorDot: leaderRefs.anchorDot
+        });
         return;
       }
 
@@ -2302,7 +2346,12 @@
       });
 
       marker.addTo(markerLayer);
-      activeMarkerRecords.push({ spec, marker });
+      activeMarkerRecords.push({
+        spec,
+        marker,
+        leaderLine: leaderRefs.leaderLine,
+        anchorDot: leaderRefs.anchorDot
+      });
     });
   }
 
