@@ -3,16 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MLB Schedule Map — Interactive Ballpark &amp; Game Tracker</title>
-  <meta name="description" content="Explore where all 30 Major League Baseball teams are playing on any day of the season on an interactive map." />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23f8fafc' stroke='%230f172a' stroke-width='3'/%3E%3Cpath d='M18 10c8 10 8 34 0 44M46 10c-8 10-8 34 0 44' fill='none' stroke='%23dc2626' stroke-width='3.5' stroke-linecap='round' stroke-dasharray='4 4'/%3E%3C/svg%3E" />
+  <title>Baseball Schedule Map — MLB &amp; Minor League Ballpark Tracker</title>
+  <meta name="description" content="Interactive schedule map showing where Major League and Minor League Baseball teams play on any date of the season. Pure client-side, no API keys required." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2309090b'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%23fafafa' stroke-width='3'/%3E%3Cpath d='M22 16c6 8 6 24 0 32M42 16c-6 8-6 24 0 32' fill='none' stroke='%2322c55e' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E" />
 
-  <!-- Fonts (progressive enhancement with crisp system fallback) -->
+  <!-- Fonts: Inter + JetBrains Mono (matching Flight KML design system) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
 
-  <!-- Leaflet CSS -->
+  <!-- Leaflet CSS (zero API keys, CartoDB / OSM tiles) -->
   <link
     rel="stylesheet"
     href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -25,58 +25,77 @@
 </head>
 <body>
   <div class="app-shell" id="app-shell">
-    <!-- Full-Viewport Interactive Map -->
-    <main class="map-stage" aria-label="MLB Ballparks Map">
-      <div id="map" role="application" aria-label="Interactive Major League Baseball schedule map"></div>
-    </main>
 
-    <!-- Top Floating Header -->
-    <header class="top-bar" role="banner">
-      <div class="top-bar-left">
+    <!-- TOP NAVIGATION BAR (solid bordered chrome) -->
+    <header class="nav-bar" role="banner">
+      <div class="nav-left">
         <button
           type="button"
           id="btn-sidebar-toggle"
-          class="icon-btn sidebar-toggle-btn"
+          class="control-btn sidebar-toggle-btn"
           aria-expanded="false"
           aria-controls="team-sidebar"
-          title="Filter teams (F)"
+          title="Toggle team and level filters (F)"
         >
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <line x1="4" y1="6" x2="20" y2="6" />
-            <line x1="7" y1="12" x2="17" y2="12" />
-            <line x1="10" y1="18" x2="14" y2="18" />
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <line x1="9" y1="4" x2="9" y2="20" />
           </svg>
-          <span class="btn-label">Teams</span>
-          <span class="filter-badge" id="filter-count-badge">30</span>
+          <span class="btn-label">Filters</span>
+          <span class="mono-count" id="filter-count-badge">30</span>
         </button>
 
-        <div class="brand">
-          <svg class="brand-icon" viewBox="0 0 64 64" aria-hidden="true">
-            <circle cx="32" cy="32" r="28" fill="currentColor" opacity="0.12" />
-            <circle cx="32" cy="32" r="26" fill="none" stroke="currentColor" stroke-width="3.5" />
-            <path d="M19 11c7.5 9.5 7.5 32.5 0 42M45 11c-7.5 9.5-7.5 32.5 0 42" fill="none" stroke="#ef4444" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="4 4.5" />
+        <div class="brand-title">
+          <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M7.5 5.5c2.5 3.5 2.5 9.5 0 13" />
+            <path d="M16.5 5.5c-2.5 3.5-2.5 9.5 0 13" />
           </svg>
-          <div class="brand-text">
-            <h1>MLB Schedule Map</h1>
-          </div>
+          <span>Baseball Schedule Map</span>
         </div>
       </div>
 
-      <div class="top-bar-right">
-        <label class="season-select-wrap" aria-label="Select MLB season">
+      <!-- Level Toggles (MLB + Minor League Levels) -->
+      <div class="nav-center" role="group" aria-label="Baseball levels">
+        <div class="sub-tab-nav level-seg-nav" id="top-level-bar">
+          <button type="button" class="sub-tab-btn level-btn active" data-sport-id="1" aria-pressed="true" title="Major League Baseball">
+            <span class="level-dot" aria-hidden="true"></span>
+            <span>MLB</span>
+          </button>
+          <button type="button" class="sub-tab-btn level-btn" data-sport-id="11" aria-pressed="false" title="Triple-A Minor League">
+            <span class="level-dot" aria-hidden="true"></span>
+            <span>AAA</span>
+          </button>
+          <button type="button" class="sub-tab-btn level-btn" data-sport-id="12" aria-pressed="false" title="Double-A Minor League">
+            <span class="level-dot" aria-hidden="true"></span>
+            <span>AA</span>
+          </button>
+          <button type="button" class="sub-tab-btn level-btn" data-sport-id="13" aria-pressed="false" title="High-A Minor League">
+            <span class="level-dot" aria-hidden="true"></span>
+            <span>A+</span>
+          </button>
+          <button type="button" class="sub-tab-btn level-btn" data-sport-id="14" aria-pressed="false" title="Single-A Minor League">
+            <span class="level-dot" aria-hidden="true"></span>
+            <span>A</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="nav-right">
+        <label class="season-select-wrap" aria-label="Select season">
           <span class="sr-only">Season</span>
-          <select id="season-select" class="season-select">
-            <option value="2025">2025 Season</option>
-            <option value="2026">2026 Season</option>
-            <option value="2027">2027 Season</option>
+          <select id="season-select" class="select-input">
+            <option value="2025">2025</option>
+            <option value="2026">2026</option>
+            <option value="2027">2027</option>
           </select>
         </label>
 
-        <label class="toggle-pill" title="Include Spring Training and Postseason dates in slider">
+        <label class="calendar-check-btn" title="Include Spring Training and Postseason dates">
           <input type="checkbox" id="toggle-full-calendar" />
-          <span class="toggle-pill-track" aria-hidden="true"></span>
-          <span class="toggle-pill-label toggle-pill-label-full">Spring &amp; Postseason</span>
-          <span class="toggle-pill-label toggle-pill-label-short" aria-hidden="true">Full</span>
+          <span class="check-box-indicator" aria-hidden="true"></span>
+          <span class="cal-label-full">Spring &amp; Postseason</span>
+          <span class="cal-label-short" aria-hidden="true">Full</span>
         </label>
 
         <button
@@ -86,10 +105,9 @@
           title="Reset map view to US & Canada"
           aria-label="Reset map view"
         >
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="3" />
-            <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
-            <circle cx="12" cy="12" r="8" stroke-dasharray="3 3" opacity="0.6" />
+            <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
           </svg>
         </button>
 
@@ -97,23 +115,36 @@
           type="button"
           id="btn-refresh-data"
           class="icon-btn"
-          title="Refresh schedule from MLB API"
+          title="Refresh schedule from MLB Stats API"
           aria-label="Refresh schedule data"
         >
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12a9 9 0 1 1-2.64-6.36" />
             <polyline points="21 3 21 9 15 9" />
           </svg>
         </button>
 
+        <a
+          href="https://github.com/JLeshnick/baseball-schedule-map"
+          target="_blank"
+          rel="noopener"
+          class="icon-btn hide-sm"
+          aria-label="GitHub repository"
+          title="GitHub repository"
+        >
+          <svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z" />
+          </svg>
+        </a>
+
         <button
           type="button"
           id="btn-theme-toggle"
           class="icon-btn"
-          title="Switch light / dark map theme"
-          aria-label="Toggle light and dark theme"
+          title="Switch light and dark theme"
+          aria-label="Toggle theme"
         >
-          <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="5" />
             <line x1="12" y1="1" x2="12" y2="3" />
             <line x1="12" y1="21" x2="12" y2="23" />
@@ -124,183 +155,243 @@
             <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
             <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
           </svg>
-          <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
           </svg>
         </button>
       </div>
     </header>
 
-    <!-- Floating Status & Contextual Banners -->
-    <div class="status-stack" aria-live="polite">
-      <div class="status-pill status-loading hidden" id="status-loading">
-        <span class="spinner" aria-hidden="true"></span>
-        <span id="status-loading-text">Loading MLB schedule...</span>
-      </div>
+    <!-- MAIN WORKSPACE (Docked Sidebar + Map Canvas + Ballpark Detail Drawer) -->
+    <div class="workspace">
 
-      <div class="status-pill status-error hidden" id="status-error" role="alert">
-        <span id="status-error-text">Unable to load schedule data.</span>
-        <button type="button" id="btn-retry-fetch" class="pill-action-btn">Retry</button>
-      </div>
+      <!-- Mobile Backdrop for Sidebar -->
+      <div class="sidebar-backdrop hidden" id="sidebar-backdrop" aria-hidden="true"></div>
 
-      <div class="status-pill status-empty hidden" id="status-empty">
-        <span id="status-empty-text">No MLB games scheduled on this date.</span>
-        <button type="button" id="btn-jump-next-game" class="pill-action-btn">Next Game Day &rarr;</button>
-      </div>
-
-      <div class="out-of-view-bar hidden" id="out-of-view-bar"></div>
-    </div>
-
-    <!-- Mobile Backdrop for Sidebar -->
-    <div class="sidebar-backdrop hidden" id="sidebar-backdrop" aria-hidden="true"></div>
-
-    <!-- Collapsible Team Filter Sidebar -->
-    <aside class="team-sidebar" id="team-sidebar" aria-label="Team Filters" aria-hidden="true">
-      <div class="sidebar-header">
-        <div class="sidebar-title-group">
-          <h2>Team Filter</h2>
-          <span class="sidebar-subtitle" id="sidebar-selection-summary">All 30 teams active</span>
-        </div>
-        <button type="button" id="btn-sidebar-close" class="icon-btn icon-btn-sm" aria-label="Close team filter sidebar">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
-        </button>
-      </div>
-
-      <div class="sidebar-controls">
-        <div class="quick-actions-grid">
-          <button type="button" id="btn-select-all" class="chip-btn">Select All</button>
-          <button type="button" id="btn-clear-all" class="chip-btn">Clear All</button>
-          <button type="button" id="btn-toggle-al" class="chip-btn chip-league" data-league="AL">AL</button>
-          <button type="button" id="btn-toggle-nl" class="chip-btn chip-league" data-league="NL">NL</button>
-        </div>
-
-        <div class="sidebar-toggles">
-          <label class="switch-row">
-            <span class="switch-label">
-              <strong>Show Off-Day Teams at Home Park</strong>
-              <small>Display idle teams faded at their home stadium</small>
-            </span>
-            <input type="checkbox" id="toggle-off-day-teams" />
-            <span class="switch-track" aria-hidden="true"></span>
-          </label>
-
-          <label class="switch-row">
-            <span class="switch-label">
-              <strong>Dim Unselected Matchups</strong>
-              <small>Keep other games faded instead of hiding them</small>
-            </span>
-            <input type="checkbox" id="toggle-dim-unselected" />
-            <span class="switch-track" aria-hidden="true"></span>
-          </label>
-        </div>
-      </div>
-
-      <div class="sidebar-divisions" id="sidebar-divisions">
-        <!-- Populated dynamically by app.js -->
-      </div>
-    </aside>
-
-    <!-- Ballpark / Matchup Detail Card -->
-    <section class="detail-drawer hidden" id="detail-drawer" aria-label="Ballpark game details">
-      <div class="detail-header">
-        <div class="detail-header-info">
-          <div class="detail-badges" id="detail-badges"></div>
-          <h2 id="detail-venue-name">Ballpark</h2>
-          <p id="detail-venue-location" class="detail-location"></p>
-        </div>
-        <button type="button" id="btn-detail-close" class="icon-btn icon-btn-sm" aria-label="Close game details">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
-        </button>
-      </div>
-      <div class="detail-body" id="detail-body">
-        <!-- Populated dynamically by app.js -->
-      </div>
-    </section>
-
-    <!-- Bottom Time Scrubber & Playback Control Bar -->
-    <section class="control-bar" aria-label="Date scrubber and timelapse controls">
-      <div class="control-bar-top">
-        <div class="date-headline">
-          <span class="phase-badge" id="phase-badge">Regular Season</span>
-          <h2 id="selected-date-label">Loading schedule...</h2>
-        </div>
-
-        <div class="game-stats">
-          <span class="games-count-pill" id="games-count-label">0 games</span>
-          <span class="timezone-hint" id="timezone-hint" title="Game times are displayed in your local timezone"></span>
-        </div>
-      </div>
-
-      <div class="scrubber-row">
-        <span class="range-bound-label" id="range-start-label">Mar</span>
-        <div class="slider-wrapper">
-          <input
-            type="range"
-            id="date-slider"
-            class="date-slider"
-            min="0"
-            max="180"
-            value="0"
-            step="1"
-            aria-label="Season date slider"
-          />
-        </div>
-        <span class="range-bound-label" id="range-end-label">Sep</span>
-      </div>
-
-      <div class="transport-row">
-        <div class="transport-group">
-          <button type="button" id="btn-prev-day" class="transport-btn" title="Previous day (Left Arrow)">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="15 18 9 12 15 6" />
+      <!-- Collapsible Left Filter Sidebar -->
+      <aside class="team-sidebar" id="team-sidebar" aria-label="Team and league filters" aria-hidden="true">
+        <div class="sidebar-header">
+          <div>
+            <h2>Filter teams &amp; levels</h2>
+            <p class="sidebar-subtitle" id="sidebar-selection-summary">30 of 30 organizations</p>
+          </div>
+          <button type="button" id="btn-sidebar-close" class="icon-btn icon-btn-sm" aria-label="Close filter sidebar">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
-            <span class="hide-xs">Prev Day</span>
           </button>
+        </div>
 
-          <button type="button" id="btn-play-pause" class="transport-btn transport-btn-primary" title="Play or pause timelapse (Space)">
-            <svg class="icon icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <polygon points="6 4 20 12 6 20 6 4" />
-            </svg>
-            <svg class="icon icon-pause hidden" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <rect x="6" y="4" width="4" height="16" rx="1" />
-              <rect x="14" y="4" width="4" height="16" rx="1" />
-            </svg>
-            <span id="play-pause-label">Play</span>
-          </button>
-
-          <div class="speed-group" role="group" aria-label="Timelapse speed">
-            <button type="button" class="speed-btn active" data-speed="1">1x</button>
-            <button type="button" class="speed-btn" data-speed="2">2x</button>
-            <button type="button" class="speed-btn" data-speed="4">4x</button>
+        <div class="sidebar-controls">
+          <!-- Levels Box (synced with top bar; includes quick presets) -->
+          <div class="option-box">
+            <div class="option-box-header">
+              <span class="option-box-title">Levels</span>
+              <div class="inline-links">
+                <button type="button" class="text-link-btn" id="btn-levels-mlb">MLB only</button>
+                <button type="button" class="text-link-btn" id="btn-levels-milb">All MiLB</button>
+                <button type="button" class="text-link-btn" id="btn-levels-all">All</button>
+              </div>
+            </div>
+            <div class="sidebar-level-grid" id="sidebar-level-grid">
+              <label class="level-check-chip"><input type="checkbox" class="sidebar-level-cb" data-sport-id="1" checked /><span>MLB</span></label>
+              <label class="level-check-chip"><input type="checkbox" class="sidebar-level-cb" data-sport-id="11" /><span>AAA</span></label>
+              <label class="level-check-chip"><input type="checkbox" class="sidebar-level-cb" data-sport-id="12" /><span>AA</span></label>
+              <label class="level-check-chip"><input type="checkbox" class="sidebar-level-cb" data-sport-id="13" /><span>A+</span></label>
+              <label class="level-check-chip"><input type="checkbox" class="sidebar-level-cb" data-sport-id="14" /><span>A</span></label>
+            </div>
           </div>
 
-          <button type="button" id="btn-next-day" class="transport-btn" title="Next day (Right Arrow)">
-            <span class="hide-xs">Next Day</span>
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="9 18 15 12 9 6" />
+          <!-- Display Options -->
+          <div class="option-box">
+            <div class="checkbox-group">
+              <label class="control-label">
+                <input type="checkbox" id="toggle-off-day-teams" />
+                <div>
+                  <span class="control-title">Show off-day teams at home park</span>
+                  <span class="control-sub">Display idle teams muted at their home stadium</span>
+                </div>
+              </label>
+              <label class="control-label">
+                <input type="checkbox" id="toggle-dim-unselected" />
+                <div>
+                  <span class="control-title">Dim unselected matchups</span>
+                  <span class="control-sub">Fade other games instead of hiding them</span>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Sub-Tabs: MLB Organizations vs Individual MiLB Clubs -->
+          <div class="sub-tab-nav sidebar-sub-tabs" role="tablist" aria-label="Team filter view">
+            <button type="button" class="sub-tab-btn active" id="tab-orgs-btn" role="tab" aria-selected="true" data-sidebar-tab="orgs">MLB organizations</button>
+            <button type="button" class="sub-tab-btn" id="tab-milb-btn" role="tab" aria-selected="false" data-sidebar-tab="milb">MiLB clubs</button>
+          </div>
+
+          <!-- Search + Quick Actions -->
+          <div class="search-wrap">
+            <svg class="icon search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <line x1="20" y1="20" x2="16.65" y2="16.65" />
             </svg>
-          </button>
+            <input type="text" id="team-search-input" class="text-input" placeholder="Search teams or cities" autocomplete="off" />
+          </div>
+
+          <div class="quick-actions-grid" id="org-quick-actions">
+            <button type="button" id="btn-select-all" class="btn btn-secondary btn-sm">All</button>
+            <button type="button" id="btn-clear-all" class="btn btn-secondary btn-sm">None</button>
+            <button type="button" id="btn-toggle-al" class="btn btn-secondary btn-sm" data-league="AL">AL</button>
+            <button type="button" id="btn-toggle-nl" class="btn btn-secondary btn-sm" data-league="NL">NL</button>
+          </div>
+
+          <div class="quick-actions-grid quick-actions-milb hidden" id="milb-quick-actions">
+            <button type="button" id="btn-milb-select-all" class="btn btn-secondary btn-sm">All clubs</button>
+            <button type="button" id="btn-milb-clear-all" class="btn btn-secondary btn-sm">Clear clubs</button>
+          </div>
         </div>
 
-        <div class="date-input-group">
-          <button type="button" id="btn-jump-anchor" class="transport-btn transport-btn-subtle" title="Jump to Today or Opening Day">
-            Today
-          </button>
-          <label class="date-picker-wrap" aria-label="Pick a specific date">
-            <input type="date" id="date-picker" class="date-picker" />
-          </label>
+        <!-- Scrollable List Container -->
+        <div class="sidebar-list-wrap">
+          <div class="sidebar-divisions" id="sidebar-divisions">
+            <!-- Populated dynamically: 30 MLB Organizations by Division -->
+          </div>
+          <div class="sidebar-divisions hidden" id="sidebar-milb-list">
+            <!-- Populated dynamically: Loaded Minor League Clubs by Level & League -->
+          </div>
+        </div>
+      </aside>
+
+      <!-- Full Map Stage -->
+      <main class="map-stage" aria-label="Ballpark schedule map">
+        <div id="map" role="application" aria-label="Interactive baseball schedule map"></div>
+
+        <!-- Contextual Status Banners (solid bordered cards) -->
+        <div class="status-stack" aria-live="polite">
+          <div class="status-banner hidden" id="status-loading">
+            <span class="spinner" aria-hidden="true"></span>
+            <span id="status-loading-text">Loading schedule</span>
+          </div>
+
+          <div class="status-banner status-error hidden" id="status-error" role="alert">
+            <span id="status-error-text">Unable to load schedule data</span>
+            <button type="button" id="btn-retry-fetch" class="btn btn-secondary btn-xs">Retry</button>
+          </div>
+
+          <div class="status-banner hidden" id="status-empty">
+            <span id="status-empty-text">No games scheduled on this date</span>
+            <button type="button" id="btn-jump-next-game" class="btn btn-secondary btn-xs">Next game day</button>
+          </div>
+
+          <div class="out-of-view-bar hidden" id="out-of-view-bar"></div>
+        </div>
+
+        <!-- Right-Docked Ballpark Detail Drawer -->
+        <section class="detail-drawer hidden" id="detail-drawer" aria-label="Ballpark game details">
+          <div class="detail-header">
+            <div class="detail-header-info">
+              <div class="detail-badges" id="detail-badges"></div>
+              <h2 id="detail-venue-name">Ballpark</h2>
+              <p id="detail-venue-location" class="detail-location"></p>
+            </div>
+            <button type="button" id="btn-detail-close" class="icon-btn icon-btn-sm" aria-label="Close ballpark details">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+          <div class="detail-body" id="detail-body">
+            <!-- Populated dynamically -->
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- BOTTOM DOCKED TIME SCRUBBER BAR -->
+    <footer class="control-bar" aria-label="Date scrubber and timelapse controls">
+      <div class="control-bar-inner">
+        <div class="control-bar-top">
+          <div class="date-headline">
+            <h2 id="selected-date-label">Loading schedule</h2>
+            <span class="phase-tag" id="phase-badge">Regular season</span>
+          </div>
+
+          <div class="game-stats">
+            <span class="games-count-mono" id="games-count-label">0 games</span>
+            <span class="meta-divider hide-xs" aria-hidden="true">/</span>
+            <span class="timezone-hint hide-xs" id="timezone-hint"></span>
+            <span class="shortcut-hints hide-md" aria-hidden="true">
+              <kbd>&larr;</kbd><kbd>&rarr;</kbd> day <kbd>Space</kbd> play
+            </span>
+          </div>
+        </div>
+
+        <div class="scrubber-row">
+          <span class="range-bound-label" id="range-start-label">Mar</span>
+          <div class="slider-wrapper">
+            <input
+              type="range"
+              id="date-slider"
+              class="date-slider"
+              min="0"
+              max="180"
+              value="0"
+              step="1"
+              aria-label="Season date slider"
+            />
+          </div>
+          <span class="range-bound-label" id="range-end-label">Sep</span>
+        </div>
+
+        <div class="transport-row">
+          <div class="transport-group">
+            <button type="button" id="btn-prev-day" class="btn btn-secondary btn-sm" title="Previous day (Left Arrow)">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="15 18 9 12 15 6" />
+              </svg>
+              <span class="hide-xs">Prev day</span>
+            </button>
+
+            <button type="button" id="btn-play-pause" class="btn btn-primary btn-sm play-btn" title="Play or pause timelapse (Space)">
+              <svg class="icon icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <polygon points="7 4 20 12 7 20 7 4" />
+              </svg>
+              <svg class="icon icon-pause hidden" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <rect x="6" y="4" width="4" height="16" rx="1" />
+                <rect x="14" y="4" width="4" height="16" rx="1" />
+              </svg>
+              <span id="play-pause-label">Play</span>
+            </button>
+
+            <div class="sub-tab-nav speed-seg-nav" role="group" aria-label="Timelapse speed">
+              <button type="button" class="sub-tab-btn speed-btn active" data-speed="1">1x</button>
+              <button type="button" class="sub-tab-btn speed-btn" data-speed="2">2x</button>
+              <button type="button" class="sub-tab-btn speed-btn" data-speed="4">4x</button>
+            </div>
+
+            <button type="button" id="btn-next-day" class="btn btn-secondary btn-sm" title="Next day (Right Arrow)">
+              <span class="hide-xs">Next day</span>
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="9 18 15 12 9 6" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="date-input-group">
+            <button type="button" id="btn-jump-anchor" class="btn btn-secondary btn-sm" title="Jump to Today or Opening Day">
+              Opening Day
+            </button>
+            <label class="date-picker-wrap" aria-label="Pick a specific date">
+              <input type="date" id="date-picker" class="date-picker" />
+            </label>
+          </div>
         </div>
       </div>
-    </section>
+    </footer>
   </div>
 
-  <!-- Leaflet JS -->
+  <!-- Leaflet JS (zero API key required) -->
   <script
     src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="

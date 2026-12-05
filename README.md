@@ -1,26 +1,25 @@
-# MLB Schedule Map
+# Baseball Schedule Map
 
-An interactive, pure client-side single-page web application that plots where all 30 Major League Baseball teams are playing on any day of the season. Designed for zero-config static hosting on **GitHub Pages** with no build step, backend server, or API keys.
+An interactive, client-side single-page web application that maps where Major League Baseball (MLB) and Minor League Baseball (MiLB) teams play on any date of the season. Zero backend, zero build steps, and zero API keys required — ready out of the box for **GitHub Pages**.
 
 ## Features
 
-- **Interactive Ballpark Map:** Powered by [Leaflet.js](https://leafletjs.com/) with clean **CartoDB Dark Matter** and **CartoDB Positron** basemaps plus a light/dark theme toggle.
-- **Live MLB Stats API Data & Instant Scrubbing:** Fetches full-season schedules directly from `https://statsapi.mlb.com/api/v1/schedule` and caches normalized responses in `localStorage` and memory for zero-lag date scrubbing.
+- **MLB & Minor League Levels:** Toggle any combination of **MLB** (`sportId=1`), **Triple-A** (`11`), **Double-A** (`12`), **High-A** (`13`), and **Single-A** (`14`) live from the public MLB Stats API.
+- **Zero-Setup Basemap:** Uses Leaflet.js with free CartoDB Dark Matter and CartoDB Positron map tiles — no Mapbox token or API key required.
+- **Organization & Club Filtering:**
+  - Filter by any of the **30 MLB organizations** (grouped by AL/NL division) to automatically track an entire farm system from MLB down to Single-A.
+  - Switch to the **MiLB clubs** tab to search and filter individual Minor League teams by level and league.
+  - Toggle **Show off-day teams at home park** and **Dim unselected matchups**.
 - **Season Time Scrubber & Timelapse:**
-  - Full-width date slider spanning Opening Day through the Regular Season (with an optional **Spring & Postseason** toggle).
-  - `< Prev Day` / `Next Day >` buttons, synced calendar date picker, and **Play / Pause** timelapse (`1x`, `2x`, `4x`).
-  - Keyboard shortcuts: `←` / `→` to step days, `Space` to play/pause, `F` to toggle team filters, and `Esc` to close panels.
-- **Rich Matchup & Venue Markers:**
-  - Official MLB team SVG logos paired as `Away @ Home` badges at each venue's exact coordinates (with a complete 30-stadium fallback coordinate dictionary).
-  - Doubleheaders flagged with a `2x` badge; postponed games styled with `PPD`; neutral-site and international games (Tokyo, London, Mexico City, Field of Dreams, etc.) plotted accurately with quick jump chips when off-screen.
-  - Clicking any ballpark opens a detail card with venue info, first pitch times in your local timezone, game statuses, and final/live scores.
-- **Collapsible Team Filter Sidebar:**
-  - All 30 teams grouped by League & Division (`AL/NL East, Central, West`) with daily `HOME` / `AWAY` / `OFF` / `PPD` tags.
-  - Quick actions (**Select All**, **Clear All**, **AL**, **NL**, division toggles), **Show Off-Day Teams at Home Park**, and **Dim Unselected Matchups**.
+  - Full-width date slider spanning Opening Day through the Regular Season (plus a **Spring & Postseason** toggle).
+  - `Prev day` / `Next day`, synced calendar picker, and `Play` / `Pause` timelapse (`1x`, `2x`, `4x`).
+  - Keyboard shortcuts: `←` / `→` step day, `Space` play/pause, `F` toggle filter sidebar, `Esc` close panels.
+- **Ballpark Detail Scorecard:** Clicking any marker opens a docked panel showing venue location, level & league badges, `Away @ Home` matchups, affiliate parent orgs for MiLB clubs, local-timezone first pitch times, doubleheaders (`2x`), postponements (`PPD`), and final/live scores.
+- **Instant Scrubbing:** Normalized schedules are cached per season and level in `localStorage` and memory.
 
 ## Local Preview
 
-Because it is a pure static site with relative asset paths, you can open `index.html` directly or serve the directory locally:
+Open `index.html` directly or serve locally:
 
 ```bash
 python3 -m http.server 8000
@@ -30,14 +29,8 @@ Then visit `http://localhost:8000`.
 
 ## Deploying to GitHub Pages
 
-1. Push `index.html`, `styles.css`, `app.js`, and `README.md` to the `main` branch of your GitHub repository.
-2. Open your repository on GitHub and go to **Settings** → **Pages**.
+1. Push `index.html`, `styles.css`, `app.js`, and `README.md` to the `main` branch.
+2. In your GitHub repository, open **Settings** → **Pages**.
 3. Under **Build and deployment → Source**, select **Deploy from a branch**.
-4. Under **Branch**, choose **`main`** and folder **`/ (root)`**, then click **Save**.
-5. Wait ~1–2 minutes for GitHub Actions to publish your site. It will be live at `https://<your-username>.github.io/<repo-name>/`.
-
-## Files
-
-- `index.html` — Semantic page structure, Leaflet CDN imports, and accessible UI shell
-- `styles.css` — Responsive light/dark theme styling and custom map markers
-- `app.js` — MLB Stats API client, caching layer, 30-team/ballpark fallback data, Leaflet rendering, team filtering, and timelapse controls
+4. Select branch **`main`** and folder **`/ (root)`**, then click **Save**.
+5. Your site will be live at `https://jleshnick.github.io/baseball-schedule-map/`.

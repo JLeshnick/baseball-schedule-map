@@ -1,14 +1,25 @@
 /* ==========================================================================
-   MLB Schedule Map — Application Logic
-   Pure vanilla JavaScript (ES2020+), Leaflet.js, MLB Stats API
+   Baseball Schedule Map — Application Logic
+   Pure client-side JS (ES2020+), Leaflet.js (no API keys), MLB Stats API
+   Supports MLB (sportId=1) + Minor League levels: AAA (11), AA (12), A+ (13), A (14)
    ========================================================================== */
 
 (() => {
   'use strict';
 
   // --------------------------------------------------------------------------
-  // 1. Static MLB Team & Ballpark Fallback Metadata (All 30 Franchises)
+  // 1. Levels & Static MLB Team / Ballpark Fallback Metadata (All 30 Franchises)
   // --------------------------------------------------------------------------
+  const LEVELS = [
+    { id: 1,  code: 'MLB', label: 'Major League Baseball' },
+    { id: 11, code: 'AAA', label: 'Triple-A' },
+    { id: 12, code: 'AA',  label: 'Double-A' },
+    { id: 13, code: 'A+',  label: 'High-A' },
+    { id: 14, code: 'A',   label: 'Single-A' }
+  ];
+
+  const LEVEL_BY_ID = new Map(LEVELS.map(l => [l.id, l]));
+
   const MLB_TEAMS = [
     // AL East
     {
@@ -23,24 +34,24 @@
     },
     {
       id: 147, name: 'New York Yankees', shortName: 'Yankees', abbr: 'NYY',
-      league: 'AL', division: 'AL East', color: '#132448',
+      league: 'AL', division: 'AL East', color: '#3b82f6',
       venue: { name: 'Yankee Stadium', city: 'Bronx', state: 'NY', country: 'USA', lat: 40.8296, lng: -73.9262 }
     },
     {
       id: 139, name: 'Tampa Bay Rays', shortName: 'Rays', abbr: 'TB',
-      league: 'AL', division: 'AL East', color: '#092C5C',
+      league: 'AL', division: 'AL East', color: '#38bdf8',
       venue: { name: 'Tropicana Field', city: 'St. Petersburg', state: 'FL', country: 'USA', lat: 27.7682, lng: -82.6534 }
     },
     {
       id: 141, name: 'Toronto Blue Jays', shortName: 'Blue Jays', abbr: 'TOR',
-      league: 'AL', division: 'AL East', color: '#134A8E',
+      league: 'AL', division: 'AL East', color: '#1d4ed8',
       venue: { name: 'Rogers Centre', city: 'Toronto', state: 'ON', country: 'Canada', lat: 43.6414, lng: -79.3894 }
     },
 
     // AL Central
     {
       id: 145, name: 'Chicago White Sox', shortName: 'White Sox', abbr: 'CWS',
-      league: 'AL', division: 'AL Central', color: '#475569',
+      league: 'AL', division: 'AL Central', color: '#71717a',
       venue: { name: 'Rate Field', city: 'Chicago', state: 'IL', country: 'USA', lat: 41.8300, lng: -87.6339 }
     },
     {
@@ -55,7 +66,7 @@
     },
     {
       id: 118, name: 'Kansas City Royals', shortName: 'Royals', abbr: 'KC',
-      league: 'AL', division: 'AL Central', color: '#004687',
+      league: 'AL', division: 'AL Central', color: '#2563eb',
       venue: { name: 'Kauffman Stadium', city: 'Kansas City', state: 'MO', country: 'USA', lat: 39.0517, lng: -94.4803 }
     },
     {
@@ -67,7 +78,7 @@
     // AL West
     {
       id: 133, name: 'Athletics', shortName: 'Athletics', abbr: 'ATH',
-      league: 'AL', division: 'AL West', color: '#006341',
+      league: 'AL', division: 'AL West', color: '#16a34a',
       venue: { name: 'Sutter Health Park', city: 'West Sacramento', state: 'CA', country: 'USA', lat: 38.5804, lng: -121.5138 }
     },
     {
@@ -82,12 +93,12 @@
     },
     {
       id: 136, name: 'Seattle Mariners', shortName: 'Mariners', abbr: 'SEA',
-      league: 'AL', division: 'AL West', color: '#005C5C',
+      league: 'AL', division: 'AL West', color: '#0d9488',
       venue: { name: 'T-Mobile Park', city: 'Seattle', state: 'WA', country: 'USA', lat: 47.5914, lng: -122.3325 }
     },
     {
       id: 140, name: 'Texas Rangers', shortName: 'Rangers', abbr: 'TEX',
-      league: 'AL', division: 'AL West', color: '#003278',
+      league: 'AL', division: 'AL West', color: '#1d4ed8',
       venue: { name: 'Globe Life Field', city: 'Arlington', state: 'TX', country: 'USA', lat: 32.7473, lng: -97.0842 }
     },
 
@@ -121,7 +132,7 @@
     // NL Central
     {
       id: 112, name: 'Chicago Cubs', shortName: 'Cubs', abbr: 'CHC',
-      league: 'NL', division: 'NL Central', color: '#0E3386',
+      league: 'NL', division: 'NL Central', color: '#1d4ed8',
       venue: { name: 'Wrigley Field', city: 'Chicago', state: 'IL', country: 'USA', lat: 41.9484, lng: -87.6553 }
     },
     {
@@ -131,12 +142,12 @@
     },
     {
       id: 158, name: 'Milwaukee Brewers', shortName: 'Brewers', abbr: 'MIL',
-      league: 'NL', division: 'NL Central', color: '#FFC52F',
+      league: 'NL', division: 'NL Central', color: '#eab308',
       venue: { name: 'American Family Field', city: 'Milwaukee', state: 'WI', country: 'USA', lat: 43.0280, lng: -87.9712 }
     },
     {
       id: 134, name: 'Pittsburgh Pirates', shortName: 'Pirates', abbr: 'PIT',
-      league: 'NL', division: 'NL Central', color: '#FDB827',
+      league: 'NL', division: 'NL Central', color: '#f59e0b',
       venue: { name: 'PNC Park', city: 'Pittsburgh', state: 'PA', country: 'USA', lat: 40.4469, lng: -80.0057 }
     },
     {
@@ -153,7 +164,7 @@
     },
     {
       id: 115, name: 'Colorado Rockies', shortName: 'Rockies', abbr: 'COL',
-      league: 'NL', division: 'NL West', color: '#583d82',
+      league: 'NL', division: 'NL West', color: '#7c3aed',
       venue: { name: 'Coors Field', city: 'Denver', state: 'CO', country: 'USA', lat: 39.7559, lng: -104.9942 }
     },
     {
@@ -163,7 +174,7 @@
     },
     {
       id: 135, name: 'San Diego Padres', shortName: 'Padres', abbr: 'SD',
-      league: 'NL', division: 'NL West', color: '#FFC425',
+      league: 'NL', division: 'NL West', color: '#eab308',
       venue: { name: 'Petco Park', city: 'San Diego', state: 'CA', country: 'USA', lat: 32.7076, lng: -117.1570 }
     },
     {
@@ -180,7 +191,6 @@
     { league: 'NL', leagueName: 'National League', divisions: ['NL East', 'NL Central', 'NL West'] }
   ];
 
-  // Fallback coordinates for special / international neutral-site venues
   const SPECIAL_VENUE_COORDS = {
     'tokyo dome': { lat: 35.7056, lng: 139.7519, city: 'Tokyo', state: '', country: 'Japan' },
     'london stadium': { lat: 51.5387, lng: -0.0166, city: 'London', state: '', country: 'United Kingdom' },
@@ -195,6 +205,7 @@
     'george m. steinbrenner field': { lat: 27.9803, lng: -82.5067, city: 'Tampa', state: 'FL', country: 'USA' }
   };
 
+  // Free, zero-API-key CartoDB vector-style raster tiles (works out of the box on GitHub Pages)
   const TILE_LAYERS = {
     dark: {
       url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
@@ -207,8 +218,8 @@
   };
 
   const DEFAULT_MAP_CENTER = [39.4, -96.2];
-  const CACHE_PREFIX = 'mlb_sched_map_v1_';
-  const STORAGE_THEME_KEY = 'mlb_sched_map_theme';
+  const CACHE_PREFIX = 'mlb_sched_map_v2_';
+  const STORAGE_THEME_KEY = 'baseball_sched_theme';
   const SPEED_INTERVALS_MS = { 1: 900, 2: 420, 4: 180 };
 
   const REGULAR_GAME_TYPES = new Set(['R', 'A']);
@@ -221,16 +232,23 @@
   const state = {
     theme: loadSavedTheme(),
     season: getInitialSeason(),
+    enabledLevels: new Set([1]),         // Active sportIds: 1 (MLB), 11 (AAA), 12 (AA), 13 (A+), 14 (A)
+    loadingLevels: new Set(),            // sportIds currently fetching
+
     includeFullCalendar: false,
     showOffDayTeams: false,
     dimUnselected: false,
-    selectedTeams: new Set(MLB_TEAMS.map(t => t.id)),
 
-    // Current season schedule data (normalized)
-    schedule: null,
-    activeDates: [],       // Ordered YYYY-MM-DD array for the slider
+    // Organization & MiLB team filtering
+    selectedOrgs: new Set(MLB_TEAMS.map(t => t.id)),
+    milbOverrides: new Map(),            // teamId -> boolean (explicit overrides from MiLB clubs tab)
+    sidebarTab: 'orgs',                  // 'orgs' | 'milb'
+    searchQuery: '',
+
+    // Active dates & scrubber
+    activeDates: [],
     selectedDateIndex: 0,
-    selectedDate: null,    // YYYY-MM-DD string
+    selectedDate: null,
 
     // Playback
     isPlaying: false,
@@ -240,19 +258,16 @@
     // UI selection
     sidebarOpen: false,
     activeVenueKey: null,
-    currentRenderedVenues: [], // For out-of-view detection
+    currentRenderedVenues: [],
 
-    // In-memory cache: season -> normalized schedule
-    seasonCache: new Map(),
-    fetchAbortController: null
+    // In-memory cache: `${season}_${sportId}` -> normalized schedule object
+    levelCache: new Map(),
+    pendingFetches: new Map()            // `${season}_${sportId}` -> Promise
   };
 
-  // Leaflet references
   let map = null;
   let activeTileLayer = null;
   let markerLayer = null;
-
-  // DOM Element references
   const dom = {};
 
   // --------------------------------------------------------------------------
@@ -279,7 +294,7 @@
     const cur = parseYMD(startYMD);
     const end = parseYMD(endYMD);
     let safety = 0;
-    while (cur <= end && safety < 400) {
+    while (cur <= end && safety < 420) {
       dates.push(formatYMD(cur));
       cur.setDate(cur.getDate() + 1);
       safety++;
@@ -309,7 +324,7 @@
     if (!isoString || timeTBA) return 'Time TBD';
     const d = new Date(isoString);
     if (Number.isNaN(d.getTime())) return 'Time TBD';
-    // MLB API occasionally uses 03:33Z or 07:33Z as a placeholder for TBD start times
+    // MLB API placeholder for unannounced start times
     if (d.getUTCMinutes() === 33) return 'Time TBD';
     return new Intl.DateTimeFormat(undefined, {
       hour: 'numeric',
@@ -331,7 +346,6 @@
   function getInitialSeason() {
     const now = new Date();
     const year = now.getFullYear();
-    // In November & December (after World Series), default to upcoming season
     return now.getMonth() >= 10 ? year + 1 : year;
   }
 
@@ -340,10 +354,7 @@
       const saved = localStorage.getItem(STORAGE_THEME_KEY);
       if (saved === 'light' || saved === 'dark') return saved;
     } catch {
-      // Ignore storage access errors
-    }
-    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
-      return 'light';
+      // Ignore storage errors
     }
     return 'dark';
   }
@@ -361,69 +372,73 @@
     return `https://www.mlbstatic.com/team-logos/${teamId}.svg`;
   }
 
-  function getTeamMeta(teamId, fallbackName, fallbackAbbr) {
-    const known = TEAM_BY_ID.get(teamId);
-    if (known) return known;
-    return {
-      id: teamId,
-      name: fallbackName || `Team ${teamId}`,
-      shortName: fallbackName || fallbackAbbr || 'MLB',
-      abbr: fallbackAbbr || (fallbackName ? fallbackName.slice(0, 3).toUpperCase() : 'MLB'),
-      league: '',
-      division: '',
-      color: '#64748b',
-      venue: null
-    };
+  function getTeamAccentColor(teamId, parentOrgId) {
+    const direct = TEAM_BY_ID.get(teamId);
+    if (direct) return direct.color;
+    const parent = parentOrgId ? TEAM_BY_ID.get(parentOrgId) : null;
+    if (parent) return parent.color;
+    return '#52525b';
+  }
+
+  function getLevelCode(sportId) {
+    return LEVEL_BY_ID.get(sportId)?.code || 'MLB';
+  }
+
+  function getLevelLabel(sportId) {
+    return LEVEL_BY_ID.get(sportId)?.label || 'MLB';
   }
 
   // --------------------------------------------------------------------------
-  // 4. Caching & MLB Stats API Fetching
+  // 4. Caching & Multi-Level MLB Stats API Fetching (Zero API Keys)
   // --------------------------------------------------------------------------
+  function cacheKey(season, sportId) {
+    return `${season}_${sportId}`;
+  }
+
   function getCacheTTLMs(season) {
     const currentYear = new Date().getFullYear();
-    if (season < currentYear) return 7 * 24 * 60 * 60 * 1000; // 7 days for past seasons
-    if (season === currentYear) return 15 * 60 * 1000;        // 15 minutes for active season
-    return 12 * 60 * 60 * 1000;                               // 12 hours for future seasons
+    if (season < currentYear) return 7 * 24 * 60 * 60 * 1000;
+    if (season === currentYear) return 15 * 60 * 1000;
+    return 12 * 60 * 60 * 1000;
   }
 
-  function readLocalCache(season) {
+  function readLocalCache(season, sportId) {
     try {
-      const raw = localStorage.getItem(CACHE_PREFIX + season);
+      const raw = localStorage.getItem(CACHE_PREFIX + cacheKey(season, sportId));
       if (!raw) return null;
       const parsed = JSON.parse(raw);
-      if (!parsed || parsed.v !== 1 || !parsed.gamesByDate) return null;
-      const age = Date.now() - (parsed.fetchedAt || 0);
-      if (age > getCacheTTLMs(season)) return null;
+      if (!parsed || parsed.v !== 2 || !parsed.gamesByDate) return null;
+      if (Date.now() - (parsed.fetchedAt || 0) > getCacheTTLMs(season)) return null;
       return parsed;
     } catch {
       return null;
     }
   }
 
-  function writeLocalCache(season, normalized) {
-    const key = CACHE_PREFIX + season;
+  function writeLocalCache(season, sportId, normalized) {
+    const key = CACHE_PREFIX + cacheKey(season, sportId);
     const serialized = JSON.stringify(normalized);
     try {
       localStorage.setItem(key, serialized);
     } catch {
-      // Quota exceeded: evict other cached seasons and retry once
+      // Evict older cached level entries and retry once
       try {
-        const keys = [];
+        const entries = [];
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i);
-          if (k && k.startsWith(CACHE_PREFIX) && k !== key) {
-            keys.push(k);
+          if (k && (k.startsWith(CACHE_PREFIX) || k.startsWith('mlb_sched_map_v1_')) && k !== key) {
+            entries.push(k);
           }
         }
-        keys.forEach(k => localStorage.removeItem(k));
+        entries.forEach(k => localStorage.removeItem(k));
         localStorage.setItem(key, serialized);
       } catch {
-        // Gracefully skip localStorage; in-memory Map still provides instant scrubbing
+        // In-memory cache still keeps scrubbing instantaneous
       }
     }
   }
 
-  function resolveCoordinates(apiVenue, homeTeamId) {
+  function resolveCoordinates(apiVenue, homeTeamId, sportId, extraVenueCoords) {
     const coords = apiVenue?.location?.defaultCoordinates;
     if (
       coords &&
@@ -441,7 +456,12 @@
       };
     }
 
-    // Check supplemental neutral-site dictionary by venue name
+    // Check fetched venue-location fallback map (used if MiLB venue omitted coords in schedule)
+    if (apiVenue?.id && extraVenueCoords?.has(apiVenue.id)) {
+      return extraVenueCoords.get(apiVenue.id);
+    }
+
+    // Check supplemental neutral-site dictionary
     const vNameLower = (apiVenue?.name || '').toLowerCase();
     for (const [needle, info] of Object.entries(SPECIAL_VENUE_COORDS)) {
       if (vNameLower.includes(needle)) {
@@ -455,26 +475,95 @@
       }
     }
 
-    // Fallback to home team's hardcoded ballpark coordinates
-    const homeTeam = TEAM_BY_ID.get(homeTeamId);
-    if (homeTeam?.venue) {
-      return {
-        lat: homeTeam.venue.lat,
-        lng: homeTeam.venue.lng,
-        city: apiVenue?.location?.city || homeTeam.venue.city,
-        state: apiVenue?.location?.stateAbbrev || homeTeam.venue.state,
-        country: apiVenue?.location?.country || homeTeam.venue.country
-      };
+    // Fallback to MLB team's hardcoded ballpark coordinates
+    if (sportId === 1) {
+      const homeTeam = TEAM_BY_ID.get(homeTeamId);
+      if (homeTeam?.venue) {
+        return {
+          lat: homeTeam.venue.lat,
+          lng: homeTeam.venue.lng,
+          city: apiVenue?.location?.city || homeTeam.venue.city,
+          state: apiVenue?.location?.stateAbbrev || homeTeam.venue.state,
+          country: apiVenue?.location?.country || homeTeam.venue.country
+        };
+      }
     }
 
     return null;
   }
 
-  function normalizeSchedulePayload(season, rawJson) {
-    const gamesByDate = {};
-    const homeVenueFreq = new Map(); // teamId -> Map(venueId -> { count, venue })
+  async function fetchMissingVenueCoords(venueIds) {
+    const mapCoords = new Map();
+    if (!venueIds || venueIds.length === 0) return mapCoords;
 
+    // Fetch in small batches to stay well within URL limits
+    const unique = Array.from(new Set(venueIds));
+    for (let i = 0; i < unique.length; i += 40) {
+      const chunk = unique.slice(i, i + 40);
+      try {
+        const url = `https://statsapi.mlb.com/api/v1/venues?venueIds=${chunk.join(',')}&hydrate=location`;
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const json = await res.json();
+        for (const v of (json?.venues || [])) {
+          const c = v.location?.defaultCoordinates;
+          if (c && typeof c.latitude === 'number' && typeof c.longitude === 'number') {
+            mapCoords.set(v.id, {
+              lat: c.latitude,
+              lng: c.longitude,
+              city: v.location.city || '',
+              state: v.location.stateAbbrev || v.location.state || '',
+              country: v.location.country || 'USA'
+            });
+          }
+        }
+      } catch {
+        // Non-fatal fallback
+      }
+    }
+    return mapCoords;
+  }
+
+  async function normalizeSchedulePayload(season, sportId, rawJson) {
     const datesArr = Array.isArray(rawJson?.dates) ? rawJson.dates : [];
+
+    // Identify any venues missing coordinates in schedule payload (occasional in MiLB)
+    const missingVenueIds = [];
+    for (const dateEntry of datesArr) {
+      for (const g of (dateEntry.games || [])) {
+        const c = g.venue?.location?.defaultCoordinates;
+        if ((!c || typeof c.latitude !== 'number') && g.venue?.id) {
+          missingVenueIds.push(g.venue.id);
+        }
+      }
+    }
+
+    const extraVenueCoords = missingVenueIds.length > 0 && sportId !== 1
+      ? await fetchMissingVenueCoords(missingVenueIds)
+      : new Map();
+
+    const gamesByDate = {};
+    const teamsDict = {};
+    const homeVenueFreq = new Map();
+
+    const registerTeam = (teamObj) => {
+      if (!teamObj?.id) return;
+      if (teamsDict[teamObj.id]) return;
+      const knownMlb = TEAM_BY_ID.get(teamObj.id);
+      const parentId = teamObj.parentOrgId || (sportId === 1 ? teamObj.id : null);
+      const parentMeta = parentId ? TEAM_BY_ID.get(parentId) : null;
+      teamsDict[teamObj.id] = {
+        id: teamObj.id,
+        name: teamObj.name || knownMlb?.name || `Team ${teamObj.id}`,
+        abbr: teamObj.abbreviation || knownMlb?.abbr || (teamObj.name || 'TM').slice(0, 3).toUpperCase(),
+        sportId,
+        parentOrgId: parentId,
+        parentOrgAbbr: parentMeta?.abbr || '',
+        parentOrgName: teamObj.parentOrgName || parentMeta?.name || '',
+        leagueName: teamObj.league?.name || (knownMlb ? (knownMlb.league === 'AL' ? 'American League' : 'National League') : getLevelLabel(sportId)),
+        divisionName: teamObj.division?.name || knownMlb?.division || ''
+      };
+    };
 
     for (const dateEntry of datesArr) {
       const dateStr = dateEntry.date;
@@ -488,19 +577,23 @@
 
         const homeId = homeTeamObj.id;
         const awayId = awayTeamObj.id;
-        const venueInfo = resolveCoordinates(g.venue, homeId);
+        const venueInfo = resolveCoordinates(g.venue, homeId, sportId, extraVenueCoords);
         if (!venueInfo) continue;
 
-        const homeMeta = getTeamMeta(homeId, homeTeamObj.name, homeTeamObj.abbreviation);
-        const awayMeta = getTeamMeta(awayId, awayTeamObj.name, awayTeamObj.abbreviation);
+        registerTeam(homeTeamObj);
+        registerTeam(awayTeamObj);
+
+        const homeInfo = teamsDict[homeId];
+        const awayInfo = teamsDict[awayId];
 
         const compact = {
           pk: g.gamePk,
+          sp: sportId,
           gt: g.gameType || 'R',
           dt: g.gameDate || '',
           tba: Boolean(g.status?.startTimeTBD),
-          abs: g.status?.abstractGameState || 'Preview',   // Preview | Live | Final
-          sc: g.status?.statusCode || 'S',                 // S, P, I, F, DR, etc.
+          abs: g.status?.abstractGameState || 'Preview',
+          sc: g.status?.statusCode || 'S',
           dst: g.status?.detailedState || 'Scheduled',
           reason: g.status?.reason || '',
           rescheduleDate: g.rescheduleDate || '',
@@ -508,10 +601,13 @@
           dh: g.doubleHeader && g.doubleHeader !== 'N' ? g.doubleHeader : '',
           gnum: g.gameNumber || 1,
           desc: g.description || g.seriesDescription || '',
+          league: homeInfo.leagueName || '',
           away: {
             id: awayId,
-            name: awayTeamObj.name || awayMeta.name,
-            abbr: awayTeamObj.abbreviation || awayMeta.abbr,
+            name: awayInfo.name,
+            abbr: awayInfo.abbr,
+            parentOrgId: awayInfo.parentOrgId,
+            parentOrgAbbr: awayInfo.parentOrgAbbr,
             score: typeof g.teams.away.score === 'number' ? g.teams.away.score : null,
             win: Boolean(g.teams.away.isWinner),
             rec: g.teams.away.leagueRecord
@@ -520,8 +616,10 @@
           },
           home: {
             id: homeId,
-            name: homeTeamObj.name || homeMeta.name,
-            abbr: homeTeamObj.abbreviation || homeMeta.abbr,
+            name: homeInfo.name,
+            abbr: homeInfo.abbr,
+            parentOrgId: homeInfo.parentOrgId,
+            parentOrgAbbr: homeInfo.parentOrgAbbr,
             score: typeof g.teams.home.score === 'number' ? g.teams.home.score : null,
             win: Boolean(g.teams.home.isWinner),
             rec: g.teams.home.leagueRecord
@@ -530,7 +628,7 @@
           },
           venue: {
             id: g.venue?.id || `team-${homeId}`,
-            name: g.venue?.name || homeMeta.venue?.name || 'Ballpark',
+            name: g.venue?.name || TEAM_BY_ID.get(homeId)?.venue?.name || 'Ballpark',
             city: venueInfo.city,
             state: venueInfo.state,
             country: venueInfo.country,
@@ -541,9 +639,7 @@
 
         list.push(compact);
 
-        // Track most frequent regular-season home venue per MLB team
-        // (Automatically adapts to temporary parks like Steinbrenner Field 2025 or Sutter Health Park)
-        if (compact.gt === 'R' && TEAM_BY_ID.has(homeId)) {
+        if (compact.gt === 'R') {
           if (!homeVenueFreq.has(homeId)) homeVenueFreq.set(homeId, new Map());
           const vMap = homeVenueFreq.get(homeId);
           const vKey = String(compact.venue.id);
@@ -558,152 +654,244 @@
       }
     }
 
-    // Derive primary home venue for each team this season
     const homeVenues = {};
-    for (const team of MLB_TEAMS) {
-      const vMap = homeVenueFreq.get(team.id);
-      if (vMap && vMap.size > 0) {
-        let best = null;
-        for (const item of vMap.values()) {
-          if (!best || item.count > best.count) best = item;
+    for (const [tid, vMap] of homeVenueFreq.entries()) {
+      let best = null;
+      for (const item of vMap.values()) {
+        if (!best || item.count > best.count) best = item;
+      }
+      if (best) homeVenues[tid] = best.venue;
+    }
+
+    if (sportId === 1) {
+      for (const team of MLB_TEAMS) {
+        if (!homeVenues[team.id]) {
+          homeVenues[team.id] = { id: `fallback-${team.id}`, ...team.venue };
         }
-        homeVenues[team.id] = best.venue;
-      } else {
-        homeVenues[team.id] = { id: `fallback-${team.id}`, ...team.venue };
       }
     }
 
     return {
-      v: 1,
+      v: 2,
       season,
+      sportId,
       fetchedAt: Date.now(),
       gamesByDate,
+      teams: teamsDict,
       homeVenues
     };
   }
 
-  async function fetchSeasonSchedule(season, { forceRefresh = false } = {}) {
-    if (!forceRefresh && state.seasonCache.has(season)) {
-      return state.seasonCache.get(season);
+  async function fetchLevelSchedule(season, sportId, { forceRefresh = false } = {}) {
+    const key = cacheKey(season, sportId);
+    if (!forceRefresh && state.levelCache.has(key)) {
+      return state.levelCache.get(key);
     }
 
     if (!forceRefresh) {
-      const cached = readLocalCache(season);
+      const cached = readLocalCache(season, sportId);
       if (cached) {
-        state.seasonCache.set(season, cached);
+        state.levelCache.set(key, cached);
         return cached;
       }
     }
 
-    if (state.fetchAbortController) {
-      state.fetchAbortController.abort();
-    }
-    state.fetchAbortController = new AbortController();
-
-    const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=${encodeURIComponent(season)}&hydrate=team,venue`;
-    const response = await fetch(url, { signal: state.fetchAbortController.signal });
-    if (!response.ok) {
-      throw new Error(`MLB API returned HTTP ${response.status}`);
+    if (!forceRefresh && state.pendingFetches.has(key)) {
+      return state.pendingFetches.get(key);
     }
 
-    const json = await response.json();
-    const normalized = normalizeSchedulePayload(season, json);
-    state.seasonCache.set(season, normalized);
-    writeLocalCache(season, normalized);
-    return normalized;
+    const promise = (async () => {
+      const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}&season=${encodeURIComponent(season)}&hydrate=team,venue(location)`;
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(`MLB Stats API HTTP ${response.status}`);
+      }
+      const json = await response.json();
+      const normalized = await normalizeSchedulePayload(season, sportId, json);
+      state.levelCache.set(key, normalized);
+      writeLocalCache(season, sportId, normalized);
+      return normalized;
+    })();
+
+    state.pendingFetches.set(key, promise);
+    try {
+      return await promise;
+    } finally {
+      state.pendingFetches.delete(key);
+    }
+  }
+
+  function getLoadedSchedulesForEnabledLevels() {
+    const list = [];
+    for (const sportId of state.enabledLevels) {
+      const sched = state.levelCache.get(cacheKey(state.season, sportId));
+      if (sched) list.push(sched);
+    }
+    return list;
   }
 
   // --------------------------------------------------------------------------
-  // 5. Season Loading & Date Range Computation
+  // 5. Loading Levels, Season Switching & Combined Date Range
   // --------------------------------------------------------------------------
-  function getVisibleGamesForDate(schedule, ymd, includeFull) {
-    const all = schedule?.gamesByDate?.[ymd] || [];
-    if (includeFull) return all;
-    return all.filter(g => REGULAR_GAME_TYPES.has(g.gt));
+  function getVisibleGamesForDate(ymd) {
+    const games = [];
+    for (const sched of getLoadedSchedulesForEnabledLevels()) {
+      const list = sched.gamesByDate?.[ymd] || [];
+      for (const g of list) {
+        if (state.includeFullCalendar || REGULAR_GAME_TYPES.has(g.gt)) {
+          games.push(g);
+        }
+      }
+    }
+    return games;
   }
 
-  function computeActiveDates(schedule, includeFull) {
-    const allDates = Object.keys(schedule.gamesByDate).sort();
-    if (allDates.length === 0) return [];
+  function computeCombinedActiveDates() {
+    const schedules = getLoadedSchedulesForEnabledLevels();
+    if (schedules.length === 0) return [];
 
-    if (includeFull) {
-      return buildDateRange(allDates[0], allDates[allDates.length - 1]);
+    let minDate = null;
+    let maxDate = null;
+    let minRegDate = null;
+    let maxRegDate = null;
+
+    for (const sched of schedules) {
+      for (const [d, list] of Object.entries(sched.gamesByDate)) {
+        if (!minDate || d < minDate) minDate = d;
+        if (!maxDate || d > maxDate) maxDate = d;
+
+        if (list.some(g => g.gt === 'R')) {
+          if (!minRegDate || d < minRegDate) minRegDate = d;
+          if (!maxRegDate || d > maxRegDate) maxRegDate = d;
+        }
+      }
     }
 
-    // Regular season bounds: first 'R' game through last 'R' game
-    const regDates = allDates.filter(d =>
-      schedule.gamesByDate[d].some(g => g.gt === 'R')
-    );
-
-    if (regDates.length === 0) {
-      return buildDateRange(allDates[0], allDates[allDates.length - 1]);
+    if (state.includeFullCalendar) {
+      return minDate && maxDate ? buildDateRange(minDate, maxDate) : [];
     }
 
-    return buildDateRange(regDates[0], regDates[regDates.length - 1]);
+    if (minRegDate && maxRegDate) {
+      return buildDateRange(minRegDate, maxRegDate);
+    }
+    return minDate && maxDate ? buildDateRange(minDate, maxDate) : [];
   }
 
-  function pickDefaultDateForSeason(schedule, activeDates) {
+  function pickDefaultDate(activeDates) {
     if (activeDates.length === 0) return null;
 
     const today = getTodayYMD();
-    if (activeDates.includes(today)) {
-      return today;
+    if (activeDates.includes(today)) return today;
+
+    // Prefer Traditional Opening Day (first Regular Season date with >= 5 games across enabled levels)
+    for (const d of activeDates) {
+      const games = getVisibleGamesForDate(d).filter(g => g.gt === 'R');
+      if (games.length >= 5) return d;
     }
 
-    // Prefer Traditional Opening Day (first Regular Season date with >= 5 games)
     for (const d of activeDates) {
-      const regGames = (schedule.gamesByDate[d] || []).filter(g => g.gt === 'R');
-      if (regGames.length >= 5) return d;
-    }
-
-    // Fallback to first date with any Regular Season game
-    for (const d of activeDates) {
-      if ((schedule.gamesByDate[d] || []).some(g => g.gt === 'R')) return d;
+      if (getVisibleGamesForDate(d).some(g => g.gt === 'R')) return d;
     }
 
     return activeDates[0];
   }
 
-  async function loadSeason(season, { forceRefresh = false, allowFallback = false } = {}) {
+  async function loadEnabledLevels({ forceRefresh = false, allowSeasonFallback = false, preferResetDate = false } = {}) {
     stopTimelapse();
-    state.season = Number(season);
-    dom.seasonSelect.value = String(state.season);
-
-    showLoading(`Loading ${state.season} MLB schedule...`);
     hideError();
+
+    const targetLevels = Array.from(state.enabledLevels);
+    targetLevels.forEach(id => state.loadingLevels.add(id));
+    syncLevelControlsUI();
+
+    const levelLabels = targetLevels.map(getLevelCode).join(', ');
+    showLoading(`Loading ${state.season} ${levelLabels} schedule`);
 
     if (forceRefresh) {
       dom.btnRefreshData.classList.add('is-spinning');
     }
 
     try {
-      const schedule = await fetchSeasonSchedule(state.season, { forceRefresh });
-      const hasGames = Object.keys(schedule.gamesByDate).length > 0;
+      const results = await Promise.all(
+        targetLevels.map(sportId => fetchLevelSchedule(state.season, sportId, { forceRefresh }))
+      );
 
-      // If upcoming season isn't published yet on MLB API, smoothly fall back to previous year
-      if (!hasGames && allowFallback && state.season > 2025) {
-        const fallbackYear = state.season - 1;
-        showLoading(`${state.season} schedule unavailable — loading ${fallbackYear}...`);
-        return await loadSeason(fallbackYear, { forceRefresh: false, allowFallback: false });
+      // If upcoming season has zero games published yet, fall back to previous year
+      const totalDates = results.reduce((sum, s) => sum + Object.keys(s.gamesByDate).length, 0);
+      if (totalDates === 0 && allowSeasonFallback && state.season > 2025) {
+        targetLevels.forEach(id => state.loadingLevels.delete(id));
+        state.season = state.season - 1;
+        dom.seasonSelect.value = String(state.season);
+        return await loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: false, preferResetDate: true });
       }
 
-      state.schedule = schedule;
-      rebuildActiveDateRange({ preferResetDate: true });
+      targetLevels.forEach(id => state.loadingLevels.delete(id));
+      syncLevelControlsUI();
+      rebuildMilbSidebarList();
+      rebuildActiveDateRange({ preferResetDate });
       hideLoading();
       renderCurrentDate();
     } catch (err) {
-      if (err.name === 'AbortError') return;
+      targetLevels.forEach(id => state.loadingLevels.delete(id));
+      syncLevelControlsUI();
       hideLoading();
-      showError(`Could not load ${state.season} schedule (${err.message}).`);
+      showError(`Could not load ${state.season} schedule (${err.message})`);
     } finally {
       dom.btnRefreshData.classList.remove('is-spinning');
     }
   }
 
+  async function toggleLevel(sportId, explicitState) {
+    const id = Number(sportId);
+    const shouldEnable = typeof explicitState === 'boolean'
+      ? explicitState
+      : !state.enabledLevels.has(id);
+
+    if (!shouldEnable && state.enabledLevels.size <= 1 && state.enabledLevels.has(id)) {
+      // Always keep at least one level selected
+      syncLevelControlsUI();
+      return;
+    }
+
+    if (shouldEnable) {
+      state.enabledLevels.add(id);
+    } else {
+      state.enabledLevels.delete(id);
+    }
+
+    syncLevelControlsUI();
+
+    if (shouldEnable && !state.levelCache.has(cacheKey(state.season, id))) {
+      state.loadingLevels.add(id);
+      syncLevelControlsUI();
+      showLoading(`Loading ${state.season} ${getLevelLabel(id)} schedule`);
+      hideError();
+      try {
+        await fetchLevelSchedule(state.season, id, { forceRefresh: false });
+      } catch (err) {
+        state.enabledLevels.delete(id);
+        showError(`Could not load ${getLevelLabel(id)} schedule (${err.message})`);
+      } finally {
+        state.loadingLevels.delete(id);
+        syncLevelControlsUI();
+        hideLoading();
+      }
+    }
+
+    rebuildMilbSidebarList();
+    rebuildActiveDateRange({ preferResetDate: false });
+    renderCurrentDate();
+  }
+
+  async function setLevelsPreset(sportIds) {
+    state.enabledLevels = new Set(sportIds);
+    syncLevelControlsUI();
+    await loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: false, preferResetDate: false });
+  }
+
   function rebuildActiveDateRange({ preferResetDate = false } = {}) {
-    if (!state.schedule) return;
     const prevDate = state.selectedDate;
-    state.activeDates = computeActiveDates(state.schedule, state.includeFullCalendar);
+    state.activeDates = computeCombinedActiveDates();
 
     if (state.activeDates.length === 0) {
       state.selectedDate = null;
@@ -728,27 +916,20 @@
 
     let targetDate = null;
     if (!preferResetDate && prevDate) {
-      if (state.activeDates.includes(prevDate)) {
-        targetDate = prevDate;
-      } else if (prevDate < first) {
-        targetDate = first;
-      } else {
-        targetDate = last;
-      }
+      if (state.activeDates.includes(prevDate)) targetDate = prevDate;
+      else if (prevDate < first) targetDate = first;
+      else targetDate = last;
     } else {
-      targetDate = pickDefaultDateForSeason(state.schedule, state.activeDates);
+      targetDate = pickDefaultDate(state.activeDates);
     }
 
     const idx = Math.max(0, state.activeDates.indexOf(targetDate));
     state.selectedDateIndex = idx;
     state.selectedDate = state.activeDates[idx];
 
-    // Update jump anchor button label ("Today" vs "Opening Day")
     const todayInRange = state.activeDates.includes(getTodayYMD());
     dom.btnJumpAnchor.textContent = todayInRange ? 'Today' : 'Opening Day';
-    dom.btnJumpAnchor.title = todayInRange
-      ? 'Jump to today’s games'
-      : 'Jump to Opening Day';
+    dom.btnJumpAnchor.title = todayInRange ? 'Jump to today' : 'Jump to Opening Day';
   }
 
   function setDateByIndex(index) {
@@ -766,17 +947,40 @@
       setDateByIndex(exactIdx);
       return;
     }
-    // Clamp to nearest bound if user typed a date outside active range
-    if (ymd < state.activeDates[0]) {
-      setDateByIndex(0);
-    } else {
-      setDateByIndex(state.activeDates.length - 1);
-    }
+    if (ymd < state.activeDates[0]) setDateByIndex(0);
+    else setDateByIndex(state.activeDates.length - 1);
   }
 
   // --------------------------------------------------------------------------
-  // 6. Game Status & Phase Classification
+  // 6. Filtering, Game Status & Phase Helpers
   // --------------------------------------------------------------------------
+  function isTeamSelected(teamId, sportId, parentOrgId) {
+    if (sportId === 1) {
+      return state.selectedOrgs.has(teamId);
+    }
+    if (state.milbOverrides.has(teamId)) {
+      return state.milbOverrides.get(teamId);
+    }
+    if (parentOrgId && TEAM_BY_ID.has(parentOrgId)) {
+      return state.selectedOrgs.has(parentOrgId);
+    }
+    return state.selectedOrgs.size > 0;
+  }
+
+  function isGameMatchingFilter(game) {
+    const allOrgsAndNoOverrides =
+      state.selectedOrgs.size === MLB_TEAMS.length &&
+      state.milbOverrides.size === 0;
+
+    if (allOrgsAndNoOverrides) return true;
+    if (game.gt === 'A' && state.selectedOrgs.size > 0) return true;
+
+    return (
+      isTeamSelected(game.away.id, game.sp, game.away.parentOrgId) ||
+      isTeamSelected(game.home.id, game.sp, game.home.parentOrgId)
+    );
+  }
+
   function isPostponedOrCancelled(game) {
     const code = game.sc;
     const dst = (game.dst || '').toLowerCase();
@@ -800,60 +1004,58 @@
   }
 
   function isNeutralSiteGame(game) {
-    if (!state.schedule) return false;
     if (game.gt === 'A') return true;
-    const expectedHomeVenue = state.schedule.homeVenues?.[game.home.id];
-    if (!expectedHomeVenue) return false;
-    // Only flag Regular Season / Postseason neutral sites (Spring Training is naturally at spring complexes)
     if (SPRING_TYPES.has(game.gt)) return false;
-    return String(expectedHomeVenue.id) !== String(game.venue.id);
+    const sched = state.levelCache.get(cacheKey(state.season, game.sp));
+    const expected = sched?.homeVenues?.[game.home.id];
+    if (!expected) return false;
+    return String(expected.id) !== String(game.venue.id);
   }
 
   function isRemoteInternationalCoords(lat, lng) {
-    // Outside continental US & Canada bounding box
     return lat < 23.5 || lat > 50.5 || lng < -126.5 || lng > -64.5;
   }
 
   function detectDayPhase(ymd, games) {
     if (games.some(g => g.gt === 'A')) {
-      return { label: 'All-Star Game', className: 'phase-allstar' };
+      return { label: 'All-Star Game', className: '' };
     }
     if (games.some(g => POSTSEASON_TYPES.has(g.gt))) {
       return { label: 'Postseason', className: 'phase-postseason' };
     }
     if (games.some(g => g.gt === 'R')) {
-      return { label: 'Regular Season', className: '' };
+      return { label: 'Regular season', className: '' };
     }
     if (games.some(g => SPRING_TYPES.has(g.gt))) {
-      return { label: 'Spring Training', className: 'phase-spring' };
+      return { label: 'Spring training', className: 'phase-spring' };
     }
 
-    // Zero games on this date — check if it's the All-Star Break (within 3 days of an 'A' game)
-    if (state.schedule && ymd) {
+    const mlbSched = state.levelCache.get(cacheKey(state.season, 1));
+    if (mlbSched && ymd) {
       const target = parseYMD(ymd).getTime();
-      for (const [d, list] of Object.entries(state.schedule.gamesByDate)) {
+      for (const [d, list] of Object.entries(mlbSched.gamesByDate)) {
         if (list.some(g => g.gt === 'A')) {
           const diffDays = Math.abs(target - parseYMD(d).getTime()) / (24 * 60 * 60 * 1000);
           if (diffDays <= 3.5) {
-            return { label: 'All-Star Break', className: 'phase-allstar' };
+            return { label: 'All-Star break', className: '' };
           }
         }
       }
     }
 
-    return { label: 'Off Day', className: '' };
+    return { label: 'Off day', className: '' };
   }
 
   function gameTypeLabel(gt) {
     switch (gt) {
-      case 'S': return 'Spring Training';
+      case 'S': return 'Spring training';
       case 'E': return 'Exhibition';
       case 'A': return 'All-Star Game';
       case 'F': return 'Wild Card';
       case 'D': return 'Division Series';
       case 'L': return 'League Championship';
       case 'W': return 'World Series';
-      default: return 'Regular Season';
+      default: return 'Regular season';
     }
   }
 
@@ -876,13 +1078,8 @@
 
     applyTheme(state.theme);
 
-    map.on('click', () => {
-      closeDetailDrawer();
-    });
-
-    map.on('moveend zoomend', () => {
-      updateOutOfViewChips();
-    });
+    map.on('click', () => closeDetailDrawer());
+    map.on('moveend zoomend', () => updateOutOfViewChips());
   }
 
   function applyTheme(theme) {
@@ -895,9 +1092,7 @@
     }
 
     if (map) {
-      if (activeTileLayer) {
-        map.removeLayer(activeTileLayer);
-      }
+      if (activeTileLayer) map.removeLayer(activeTileLayer);
       const cfg = TILE_LAYERS[theme] || TILE_LAYERS.dark;
       activeTileLayer = L.tileLayer(cfg.url, {
         attribution: cfg.attribution,
@@ -910,11 +1105,11 @@
   function resetMapView() {
     if (!map) return;
     const isNarrow = window.innerWidth < 768;
-    map.flyTo(DEFAULT_MAP_CENTER, isNarrow ? 3 : 4, { duration: 0.65 });
+    map.flyTo(DEFAULT_MAP_CENTER, isNarrow ? 3 : 4, { duration: 0.6 });
   }
 
   function buildLogoImgHtml(teamId, abbr, sizeClass = 'marker-logo-img') {
-    const safeAbbr = escapeHtml(abbr || 'MLB');
+    const safeAbbr = escapeHtml(abbr || 'TM');
     return `
       <img
         class="${sizeClass}"
@@ -927,10 +1122,10 @@
   }
 
   function renderCurrentDate() {
-    if (!state.schedule || !state.selectedDate) return;
+    if (!state.selectedDate) return;
 
     const ymd = state.selectedDate;
-    const allDayGames = getVisibleGamesForDate(state.schedule, ymd, state.includeFullCalendar);
+    const allDayGames = getVisibleGamesForDate(ymd);
 
     // Sync scrubber UI
     dom.dateSlider.value = String(state.selectedDateIndex);
@@ -939,25 +1134,21 @@
     dom.btnPrevDay.disabled = state.selectedDateIndex <= 0;
     dom.btnNextDay.disabled = state.selectedDateIndex >= state.activeDates.length - 1;
 
-    // Phase badge
+    // Phase label
     const phase = detectDayPhase(ymd, allDayGames);
     dom.phaseBadge.textContent = phase.label;
-    dom.phaseBadge.className = `phase-badge ${phase.className}`.trim();
+    dom.phaseBadge.className = `phase-tag ${phase.className}`.trim();
 
-    // Evaluate team filtering
-    const allTeamsSelected = state.selectedTeams.size === MLB_TEAMS.length;
+    // Filter games
+    const allUnfiltered =
+      state.selectedOrgs.size === MLB_TEAMS.length &&
+      state.milbOverrides.size === 0;
+
     const matchedGames = [];
     const displayEntries = [];
 
     for (const game of allDayGames) {
-      const isSpecialAllStar = game.gt === 'A';
-      const matchesFilter =
-        allTeamsSelected ||
-        state.selectedTeams.has(game.away.id) ||
-        state.selectedTeams.has(game.home.id) ||
-        (isSpecialAllStar && state.selectedTeams.size > 0);
-
-      if (matchesFilter) {
+      if (isGameMatchingFilter(game)) {
         matchedGames.push(game);
         displayEntries.push({ game, dimmed: false });
       } else if (state.dimUnselected) {
@@ -965,46 +1156,49 @@
       }
     }
 
-    // Update games count pill
+    // Quiet mono count readout
     const totalCount = allDayGames.length;
     const matchedCount = matchedGames.length;
     const ppdCount = allDayGames.filter(isPostponedOrCancelled).length;
+    const levelNote = state.enabledLevels.size > 1
+      ? ` · ${Array.from(state.enabledLevels).map(getLevelCode).join('+')}`
+      : '';
+
     let countText = '';
     if (totalCount === 0) {
       countText = '0 games';
-    } else if (allTeamsSelected) {
+    } else if (allUnfiltered) {
       countText = `${totalCount} ${totalCount === 1 ? 'game' : 'games'}`;
     } else {
       countText = `${matchedCount} of ${totalCount} ${totalCount === 1 ? 'game' : 'games'}`;
     }
-    if (ppdCount > 0 && allTeamsSelected) {
+    if (ppdCount > 0 && allUnfiltered) {
       countText += ` · ${ppdCount} PPD`;
     }
-    dom.gamesCountLabel.textContent = countText;
+    dom.gamesCountLabel.textContent = countText + levelNote;
 
-    // Update zero-game / All-Star Break banner
+    // Empty / All-Star break banner
     if (totalCount === 0) {
-      const msg = phase.label === 'All-Star Break'
-        ? 'All-Star Break — No MLB games scheduled today.'
-        : 'No MLB games scheduled on this date.';
-      dom.statusEmptyText.textContent = msg;
+      dom.statusEmptyText.textContent = phase.label === 'All-Star break'
+        ? 'All-Star break — no games scheduled today'
+        : 'No games scheduled on this date';
       dom.btnJumpNextGame.classList.remove('hidden');
       dom.statusEmpty.classList.remove('hidden');
     } else if (matchedCount === 0 && !state.dimUnselected) {
-      const noneSelected = state.selectedTeams.size === 0;
-      dom.statusEmptyText.textContent = noneSelected
-        ? 'No teams selected in filter.'
-        : 'None of your selected teams play on this date.';
-      dom.btnJumpNextGame.classList.toggle('hidden', noneSelected);
+      const noSelection = state.selectedOrgs.size === 0 && !Array.from(state.milbOverrides.values()).some(Boolean);
+      dom.statusEmptyText.textContent = noSelection
+        ? 'No teams selected in filter'
+        : 'No selected teams play on this date';
+      dom.btnJumpNextGame.classList.toggle('hidden', noSelection);
       dom.statusEmpty.classList.remove('hidden');
     } else {
       dom.statusEmpty.classList.add('hidden');
     }
 
-    // Update sidebar per-team status tags (HOME / AWAY / PPD / OFF)
+    // Update sidebar status tags
     updateSidebarDailyStatuses(allDayGames);
 
-    // Group games by venue (handles doubleheaders & shared venues cleanly)
+    // Group games by venue (handles doubleheaders & shared venues)
     const venueGroups = new Map();
     const occupiedVenueIds = new Set();
     const activeTeamIdsToday = new Set();
@@ -1033,85 +1227,106 @@
       if (!entry.dimmed) grp.allDimmed = false;
     }
 
-    // Render markers onto Leaflet layer
     markerLayer.clearLayers();
     state.currentRenderedVenues = [];
-
     let activeDrawerGroup = null;
 
-    // 1. Render Off-Day Teams at Home Park (rendered first so active game markers stack above)
+    // 1. Off-day teams at home parks (for all enabled levels)
     if (state.showOffDayTeams) {
-      for (const team of MLB_TEAMS) {
-        if (!state.selectedTeams.has(team.id)) continue;
-        if (activeTeamIdsToday.has(team.id)) continue;
+      for (const sched of getLoadedSchedulesForEnabledLevels()) {
+        const candidates = sched.sportId === 1
+          ? MLB_TEAMS.map(t => ({
+              id: t.id,
+              name: t.name,
+              abbr: t.abbr,
+              sportId: 1,
+              parentOrgId: t.id,
+              parentOrgAbbr: t.abbr,
+              color: t.color,
+              venue: sched.homeVenues?.[t.id] || { id: `fallback-${t.id}`, ...t.venue }
+            }))
+          : Object.values(sched.teams || {}).map(t => ({
+              id: t.id,
+              name: t.name,
+              abbr: t.abbr,
+              sportId: sched.sportId,
+              parentOrgId: t.parentOrgId,
+              parentOrgAbbr: t.parentOrgAbbr,
+              color: getTeamAccentColor(t.id, t.parentOrgId),
+              venue: sched.homeVenues?.[t.id] || null
+            }));
 
-        const homeVenue = state.schedule.homeVenues?.[team.id] || { id: `fallback-${team.id}`, ...team.venue };
-        if (occupiedVenueIds.has(String(homeVenue.id))) continue;
+        for (const team of candidates) {
+          if (!team.venue) continue;
+          if (!isTeamSelected(team.id, team.sportId, team.parentOrgId)) continue;
+          if (activeTeamIdsToday.has(team.id)) continue;
+          if (occupiedVenueIds.has(String(team.venue.id))) continue;
 
-        const offKey = `off-${team.id}`;
-        const offGroup = {
-          key: offKey,
-          type: 'offday',
-          team,
-          venue: homeVenue
-        };
+          const offKey = `off-${team.sportId}-${team.id}`;
+          const offGroup = {
+            key: offKey,
+            type: 'offday',
+            team,
+            venue: team.venue
+          };
 
-        const isSelected = state.activeVenueKey === offKey;
-        if (isSelected) activeDrawerGroup = offGroup;
+          const isSelected = state.activeVenueKey === offKey;
+          if (isSelected) activeDrawerGroup = offGroup;
 
-        const iconHtml = `
-          <div class="mlb-offday-marker ${isSelected ? 'is-selected' : ''}" data-venue-key="${offKey}">
-            <div class="offday-logo-disc">
-              ${buildLogoImgHtml(team.id, team.abbr)}
+          const iconHtml = `
+            <div class="mlb-offday-marker ${isSelected ? 'is-selected' : ''}" data-venue-key="${offKey}">
+              <div class="offday-logo-disc">
+                ${buildLogoImgHtml(team.id, team.abbr)}
+              </div>
+              <span class="offday-tag">${team.sportId === 1 ? 'OFF' : `${getLevelCode(team.sportId)} OFF`}</span>
             </div>
-            <span class="offday-tag">OFF</span>
-          </div>
-        `;
+          `;
 
-        const marker = L.marker([homeVenue.lat, homeVenue.lng], {
-          icon: L.divIcon({
-            className: 'mlb-div-icon',
-            html: iconHtml,
-            iconSize: [0, 0],
-            iconAnchor: [0, 0]
-          }),
-          zIndexOffset: isSelected ? 500 : -200
-        });
+          const marker = L.marker([team.venue.lat, team.venue.lng], {
+            icon: L.divIcon({
+              className: 'mlb-div-icon',
+              html: iconHtml,
+              iconSize: [0, 0],
+              iconAnchor: [0, 0]
+            }),
+            zIndexOffset: isSelected ? 500 : -200
+          });
 
-        marker.bindTooltip(
-          `<div class="mlb-tooltip-title">${escapeHtml(team.name)} · Off Day</div>
-           <div class="mlb-tooltip-sub">${escapeHtml(homeVenue.name)}</div>`,
-          { direction: 'top', offset: [0, -14], className: 'mlb-tooltip' }
-        );
+          marker.bindTooltip(
+            `<div class="mlb-tooltip-title">${escapeHtml(team.name)} · Off day</div>
+             <div class="mlb-tooltip-sub">${escapeHtml(team.venue.name)}</div>`,
+            { direction: 'top', offset: [0, -14], className: 'mlb-tooltip' }
+          );
 
-        marker.on('click', e => {
-          L.DomEvent.stopPropagation(e);
-          openDetailDrawer(offGroup);
-        });
+          marker.on('click', e => {
+            L.DomEvent.stopPropagation(e);
+            openDetailDrawer(offGroup);
+          });
 
-        marker.addTo(markerLayer);
+          marker.addTo(markerLayer);
+        }
       }
     }
 
-    // 2. Render Active Game Markers
+    // 2. Active Game Markers
+    const showLevelTagOnMarkers = Array.from(state.enabledLevels).some(id => id !== 1);
+
     for (const grp of venueGroups.values()) {
       const games = grp.entries.map(e => e.game);
-      // Sort doubleheaders cleanly by gameNumber then start time
-      games.sort((a, b) => (a.gnum - b.gnum) || a.dt.localeCompare(b.dt));
+      games.sort((a, b) => (a.sp - b.sp) || (a.gnum - b.gnum) || a.dt.localeCompare(b.dt));
 
       const primary = games[0];
+      const isMilb = primary.sp !== 1;
       const isDoubleheader = games.length > 1;
       const allPostponed = games.every(isPostponedOrCancelled);
       const anyLive = games.some(isLiveGame);
-      const anyNeutral = games.some(isNeutralSiteGame);
       const isSelected = state.activeVenueKey === grp.key;
 
       if (isSelected) activeDrawerGroup = grp;
 
-      const homeMeta = getTeamMeta(primary.home.id, primary.home.name, primary.home.abbr);
-      const awayMeta = getTeamMeta(primary.away.id, primary.away.name, primary.away.abbr);
-
+      const homeColor = getTeamAccentColor(primary.home.id, primary.home.parentOrgId);
       const classes = ['mlb-marker'];
+      if (isMilb) classes.push('is-milb');
       if (grp.allDimmed) classes.push('is-dimmed');
       if (allPostponed) classes.push('is-postponed');
       if (isSelected) classes.push('is-selected');
@@ -1122,27 +1337,29 @@
       } else if (allPostponed) {
         badgeHtml += `<span class="marker-badge marker-badge-ppd" title="Postponed">PPD</span>`;
       }
-      if (anyNeutral) {
-        badgeHtml += `<span class="marker-badge marker-badge-event" title="Special / Neutral Site">&#9733;</span>`;
+      if (showLevelTagOnMarkers && isMilb) {
+        badgeHtml += `<span class="marker-badge marker-badge-level">${escapeHtml(getLevelCode(primary.sp))}</span>`;
       }
       if (anyLive) {
         badgeHtml += `<span class="marker-live-dot" title="Game in progress"></span>`;
       }
 
       const iconHtml = `
-        <div class="${classes.join(' ')}" style="--home-color: ${escapeHtml(homeMeta.color)}" data-venue-key="${grp.key}">
-          <span class="marker-logo-disc is-away">
-            ${buildLogoImgHtml(primary.away.id, awayMeta.abbr)}
+        <div class="${classes.join(' ')}" style="--home-color: ${escapeHtml(homeColor)}" data-venue-key="${grp.key}">
+          <span class="marker-logo-disc">
+            ${buildLogoImgHtml(primary.away.id, primary.away.abbr)}
           </span>
           <span class="marker-at">@</span>
-          <span class="marker-logo-disc is-home">
-            ${buildLogoImgHtml(primary.home.id, homeMeta.abbr)}
+          <span class="marker-logo-disc">
+            ${buildLogoImgHtml(primary.home.id, primary.home.abbr)}
           </span>
           ${badgeHtml}
         </div>
       `;
 
-      const zOffset = isSelected ? 1000 : (grp.allDimmed ? 10 : (anyLive ? 450 : 200));
+      // Keep MLB slightly above MiLB when zoomed out, selected always on top
+      const baseZ = isMilb ? 100 : 250;
+      const zOffset = isSelected ? 1000 : (grp.allDimmed ? 10 : (anyLive ? baseZ + 200 : baseZ));
 
       const marker = L.marker([grp.venue.lat, grp.venue.lng], {
         icon: L.divIcon({
@@ -1155,22 +1372,23 @@
       });
 
       const tooltipLines = games.map(g => {
+        const prefix = showLevelTagOnMarkers ? `[${getLevelCode(g.sp)}] ` : '';
         const scorePart = (isFinalGame(g) || isLiveGame(g)) && g.away.score !== null && g.home.score !== null
-          ? `${g.away.abbr} ${g.away.score} - ${g.home.score} ${g.home.abbr}`
+          ? `${g.away.abbr} ${g.away.score}-${g.home.score} ${g.home.abbr}`
           : `${g.away.abbr} @ ${g.home.abbr}`;
         const statusPart = isPostponedOrCancelled(g)
           ? g.dst
           : isFinalGame(g)
             ? 'Final'
             : isLiveGame(g)
-              ? 'LIVE'
+              ? 'Live'
               : formatLocalFirstPitch(g.dt, g.tba);
-        return `<div class="mlb-tooltip-title">${escapeHtml(scorePart)} · ${escapeHtml(statusPart)}</div>`;
+        return `<div class="mlb-tooltip-title">${escapeHtml(prefix + scorePart)} · ${escapeHtml(statusPart)}</div>`;
       }).join('');
 
       marker.bindTooltip(
         `${tooltipLines}<div class="mlb-tooltip-sub">${escapeHtml(grp.venue.name)}</div>`,
-        { direction: 'top', offset: [0, -18], className: 'mlb-tooltip' }
+        { direction: 'top', offset: [0, -16], className: 'mlb-tooltip' }
       );
 
       marker.on('click', e => {
@@ -1185,13 +1403,9 @@
       }
     }
 
-    // Keep open Detail Drawer synced as user scrubs dates
     if (state.activeVenueKey) {
-      if (activeDrawerGroup) {
-        renderDetailDrawerContent(activeDrawerGroup);
-      } else {
-        closeDetailDrawer();
-      }
+      if (activeDrawerGroup) renderDetailDrawerContent(activeDrawerGroup);
+      else closeDetailDrawer();
     }
 
     updateOutOfViewChips();
@@ -1216,12 +1430,14 @@
       return;
     }
 
+    const pinSvg = `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`;
+
     dom.outOfViewBar.innerHTML = remoteOffscreen.map(grp => {
       const g = grp.entries[0].game;
       const city = grp.venue.city || grp.venue.name;
       return `
         <button type="button" class="out-of-view-chip" data-lat="${grp.venue.lat}" data-lng="${grp.venue.lng}" data-key="${escapeHtml(grp.key)}">
-          <span>&#127760;</span>
+          ${pinSvg}
           <span>${escapeHtml(g.away.abbr)} @ ${escapeHtml(g.home.abbr)} in ${escapeHtml(city)}</span>
         </button>
       `;
@@ -1234,7 +1450,7 @@
         const lat = Number(btn.dataset.lat);
         const lng = Number(btn.dataset.lng);
         const key = btn.dataset.key;
-        map.flyTo([lat, lng], 6, { duration: 0.9 });
+        map.flyTo([lat, lng], 6, { duration: 0.8 });
         const found = state.currentRenderedVenues.find(v => v.key === key);
         if (found) openDetailDrawer(found);
       });
@@ -1242,14 +1458,13 @@
   }
 
   // --------------------------------------------------------------------------
-  // 8. Ballpark Detail Card / Drawer
+  // 8. Right-Docked Ballpark Detail Drawer
   // --------------------------------------------------------------------------
   function openDetailDrawer(group) {
     state.activeVenueKey = group.key;
     renderDetailDrawerContent(group);
     dom.detailDrawer.classList.remove('hidden');
 
-    // Update marker highlight immediately without full rebuild
     document.querySelectorAll('.mlb-marker.is-selected, .mlb-offday-marker.is-selected')
       .forEach(el => el.classList.remove('is-selected'));
     const activeEl = document.querySelector(`[data-venue-key="${CSS.escape(group.key)}"]`);
@@ -1271,15 +1486,23 @@
     dom.detailVenueLocation.textContent = locParts.join(', ');
 
     if (group.type === 'offday') {
-      dom.detailBadges.innerHTML = `<span class="detail-badge badge-off">Off Day</span>`;
+      const levelText = getLevelLabel(group.team.sportId);
+      const affNote = group.team.sportId !== 1 && group.team.parentOrgAbbr
+        ? ` · ${group.team.parentOrgAbbr} affiliate`
+        : '';
+      dom.detailBadges.innerHTML = `
+        <span class="detail-badge badge-level">${escapeHtml(getLevelCode(group.team.sportId))}</span>
+        <span class="detail-badge">Off day</span>
+      `;
       dom.detailBody.innerHTML = `
         <div class="offday-card">
-          <div class="matchup-logo-disc" style="--team-color: ${escapeHtml(group.team.color)}">
+          <div class="matchup-logo-disc">
             ${buildLogoImgHtml(group.team.id, group.team.abbr, '')}
           </div>
           <div>
             <strong>${escapeHtml(group.team.name)}</strong>
-            <p>No game scheduled on ${escapeHtml(formatDisplayDate(state.selectedDate))}.</p>
+            <p>${escapeHtml(levelText + affNote)}</p>
+            <p>No game scheduled on ${escapeHtml(formatDisplayDate(state.selectedDate))}</p>
           </div>
         </div>
       `;
@@ -1287,34 +1510,37 @@
     }
 
     const games = group.entries.map(e => e.game);
+    const primary = games[0];
     const badges = [];
+
+    badges.push(`<span class="detail-badge badge-level">${escapeHtml(getLevelCode(primary.sp))}</span>`);
+    if (primary.league && primary.sp !== 1) {
+      badges.push(`<span class="detail-badge">${escapeHtml(primary.league)}</span>`);
+    }
     if (games.length > 1) {
-      badges.push(`<span class="detail-badge badge-dh">Doubleheader · ${games.length} Games</span>`);
+      badges.push(`<span class="detail-badge badge-dh">Doubleheader · ${games.length} games</span>`);
     }
     if (games.some(isNeutralSiteGame)) {
-      badges.push(`<span class="detail-badge badge-neutral">Special / Neutral Site</span>`);
+      badges.push(`<span class="detail-badge">Neutral site</span>`);
     }
-    const primaryType = gameTypeLabel(games[0].gt);
-    badges.push(`<span class="detail-badge">${escapeHtml(primaryType)}</span>`);
+    const primaryType = gameTypeLabel(primary.gt);
+    if (primary.gt !== 'R') {
+      badges.push(`<span class="detail-badge">${escapeHtml(primaryType)}</span>`);
+    }
     dom.detailBadges.innerHTML = badges.join('');
 
     dom.detailBody.innerHTML = games.map((g, idx) => {
-      const awayMeta = getTeamMeta(g.away.id, g.away.name, g.away.abbr);
-      const homeMeta = getTeamMeta(g.home.id, g.home.name, g.home.abbr);
       const postponed = isPostponedOrCancelled(g);
       const live = isLiveGame(g);
       const final = isFinalGame(g);
       const showScore = (live || final) && g.away.score !== null && g.home.score !== null;
 
-      let statusClass = 'st-scheduled';
+      let statusClass = '';
       let statusLabel = g.dst || 'Scheduled';
-      if (postponed) {
-        statusClass = 'st-postponed';
-      } else if (live) {
+      if (postponed) statusClass = 'st-postponed';
+      else if (live) {
         statusClass = 'st-live';
-        statusLabel = g.dst === 'In Progress' ? 'LIVE' : g.dst;
-      } else if (final) {
-        statusClass = 'st-final';
+        statusLabel = g.dst === 'In Progress' ? 'Live' : g.dst;
       }
 
       const firstPitch = formatLocalFirstPitch(g.dt, g.tba);
@@ -1325,6 +1551,14 @@
       const awayLoser = final && g.home.win && !g.away.win;
       const homeLoser = final && g.away.win && !g.home.win;
 
+      const awayMetaParts = ['Away'];
+      if (g.sp !== 1 && g.away.parentOrgAbbr) awayMetaParts.push(`${g.away.parentOrgAbbr} affiliate`);
+      if (g.away.rec) awayMetaParts.push(g.away.rec);
+
+      const homeMetaParts = ['Home'];
+      if (g.sp !== 1 && g.home.parentOrgAbbr) homeMetaParts.push(`${g.home.parentOrgAbbr} affiliate`);
+      if (g.home.rec) homeMetaParts.push(g.home.rec);
+
       const notes = [];
       if (g.desc && g.desc !== primaryType && !g.desc.toLowerCase().includes('regular season')) {
         notes.push(g.desc);
@@ -1333,29 +1567,27 @@
         notes.push(`Reason: ${g.reason}`);
       }
       if (g.rescheduleDate) {
-        const resDate = g.rescheduleDate.slice(0, 10);
-        notes.push(`Rescheduled to ${formatDisplayDate(resDate)}`);
+        notes.push(`Rescheduled to ${formatDisplayDate(g.rescheduleDate.slice(0, 10))}`);
       } else if (g.rescheduledFrom) {
-        const fromDate = g.rescheduledFrom.slice(0, 10);
-        notes.push(`Makeup from ${formatDisplayDate(fromDate)}`);
+        notes.push(`Makeup from ${formatDisplayDate(g.rescheduledFrom.slice(0, 10))}`);
       }
 
       return `
         <article class="matchup-card">
           <div class="matchup-card-top">
             <span class="matchup-time">${escapeHtml(gameHeaderLeft)}</span>
-            <span class="game-status-pill ${statusClass}">${escapeHtml(statusLabel)}</span>
+            <span class="game-status-text ${statusClass}">${escapeHtml(statusLabel)}</span>
           </div>
 
           <div class="matchup-teams">
             <div class="matchup-team-row ${awayLoser ? 'is-loser' : ''}">
               <div class="matchup-team-left">
-                <span class="matchup-logo-disc" style="--team-color: ${escapeHtml(awayMeta.color)}">
-                  ${buildLogoImgHtml(g.away.id, awayMeta.abbr, '')}
+                <span class="matchup-logo-disc">
+                  ${buildLogoImgHtml(g.away.id, g.away.abbr, '')}
                 </span>
                 <div class="matchup-team-info">
                   <span class="matchup-team-name">${escapeHtml(g.away.name)}</span>
-                  <span class="matchup-team-meta">Away${g.away.rec ? ` · ${escapeHtml(g.away.rec)}` : ''}</span>
+                  <span class="matchup-team-meta">${escapeHtml(awayMetaParts.join(' · '))}</span>
                 </div>
               </div>
               <span class="matchup-team-score">${showScore ? g.away.score : ''}</span>
@@ -1363,39 +1595,57 @@
 
             <div class="matchup-team-row ${homeLoser ? 'is-loser' : ''}">
               <div class="matchup-team-left">
-                <span class="matchup-logo-disc" style="--team-color: ${escapeHtml(homeMeta.color)}">
-                  ${buildLogoImgHtml(g.home.id, homeMeta.abbr, '')}
+                <span class="matchup-logo-disc">
+                  ${buildLogoImgHtml(g.home.id, g.home.abbr, '')}
                 </span>
                 <div class="matchup-team-info">
                   <span class="matchup-team-name">${escapeHtml(g.home.name)}</span>
-                  <span class="matchup-team-meta">Home${g.home.rec ? ` · ${escapeHtml(g.home.rec)}` : ''}</span>
+                  <span class="matchup-team-meta">${escapeHtml(homeMetaParts.join(' · '))}</span>
                 </div>
               </div>
               <span class="matchup-team-score">${showScore ? g.home.score : ''}</span>
             </div>
           </div>
 
-          ${notes.length > 0 ? `<div class="matchup-note">${notes.map(escapeHtml).join(' &bull; ')}</div>` : ''}
+          ${notes.length > 0 ? `<div class="matchup-note">${notes.map(escapeHtml).join(' · ')}</div>` : ''}
         </article>
       `;
     }).join('');
   }
 
   // --------------------------------------------------------------------------
-  // 9. Collapsible Team Filter Sidebar
+  // 9. Collapsible Filter Sidebar (MLB Organizations + Minor League Clubs)
   // --------------------------------------------------------------------------
-  function buildSidebar() {
+  function syncLevelControlsUI() {
+    document.querySelectorAll('.level-btn').forEach(btn => {
+      const id = Number(btn.dataset.sportId);
+      const active = state.enabledLevels.has(id);
+      const loading = state.loadingLevels.has(id);
+      btn.classList.toggle('active', active);
+      btn.classList.toggle('is-loading', loading);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+
+    document.querySelectorAll('.sidebar-level-cb').forEach(cb => {
+      const id = Number(cb.dataset.sportId);
+      cb.checked = state.enabledLevels.has(id);
+    });
+  }
+
+  function buildOrgSidebarList() {
     const html = DIVISIONS_ORDER.map(leagueBlock => {
       const divHtml = leagueBlock.divisions.map(divName => {
         const teams = MLB_TEAMS.filter(t => t.division === divName);
         const rows = teams.map(team => `
-          <label class="team-row" style="--team-color: ${escapeHtml(team.color)}" data-team-row="${team.id}">
-            <input type="checkbox" class="team-checkbox" data-team-id="${team.id}" data-division="${escapeHtml(divName)}" data-league="${team.league}" checked />
+          <label class="team-row" style="--team-color: ${escapeHtml(team.color)}" data-team-row="${team.id}" data-search="${escapeHtml((team.name + ' ' + team.abbr + ' ' + team.venue.city).toLowerCase())}">
+            <input type="checkbox" class="org-checkbox" data-team-id="${team.id}" data-division="${escapeHtml(divName)}" data-league="${team.league}" checked />
             <span class="team-mini-logo-wrap">
               ${buildLogoImgHtml(team.id, team.abbr, 'team-mini-logo')}
             </span>
-            <span class="team-row-name">${escapeHtml(team.name)}</span>
-            <span class="team-status-tag status-off" data-team-status="${team.id}">OFF</span>
+            <span class="team-row-text">
+              <span class="team-row-name">${escapeHtml(team.name)}</span>
+            </span>
+            <span class="team-status-tag" data-org-status="${team.id}">Off</span>
           </label>
         `).join('');
 
@@ -1418,26 +1668,26 @@
 
     dom.sidebarDivisions.innerHTML = html;
 
-    // Bind individual team checkboxes
-    dom.sidebarDivisions.querySelectorAll('.team-checkbox').forEach(cb => {
+    dom.sidebarDivisions.querySelectorAll('.org-checkbox').forEach(cb => {
       cb.addEventListener('change', () => {
         const id = Number(cb.dataset.teamId);
-        if (cb.checked) state.selectedTeams.add(id);
-        else state.selectedTeams.delete(id);
+        if (cb.checked) state.selectedOrgs.add(id);
+        else state.selectedOrgs.delete(id);
+        state.milbOverrides.clear();
         syncFilterUI();
         renderCurrentDate();
       });
     });
 
-    // Bind division checkboxes
     dom.sidebarDivisions.querySelectorAll('.division-checkbox').forEach(cb => {
       cb.addEventListener('change', () => {
         const divName = cb.dataset.division;
         const checked = cb.checked;
         MLB_TEAMS.filter(t => t.division === divName).forEach(t => {
-          if (checked) state.selectedTeams.add(t.id);
-          else state.selectedTeams.delete(t.id);
+          if (checked) state.selectedOrgs.add(t.id);
+          else state.selectedOrgs.delete(t.id);
         });
+        state.milbOverrides.clear();
         syncFilterUI();
         renderCurrentDate();
       });
@@ -1446,39 +1696,162 @@
     syncFilterUI();
   }
 
-  function syncFilterUI() {
-    const count = state.selectedTeams.size;
-    dom.filterCountBadge.textContent = String(count);
-    dom.btnSidebarToggle.classList.toggle('is-filtered', count < MLB_TEAMS.length);
+  function rebuildMilbSidebarList() {
+    const enabledMilbLevels = LEVELS.filter(l => l.id !== 1 && state.enabledLevels.has(l.id));
 
-    if (count === MLB_TEAMS.length) {
-      dom.sidebarSelectionSummary.textContent = 'All 30 teams active';
-    } else if (count === 0) {
-      dom.sidebarSelectionSummary.textContent = 'No teams selected';
-    } else {
-      dom.sidebarSelectionSummary.textContent = `${count} of 30 teams selected`;
+    if (enabledMilbLevels.length === 0) {
+      dom.sidebarMilbList.innerHTML = `
+        <div class="empty-sidebar-note">
+          <p>Enable AAA, AA, A+, or A above to browse and filter Minor League clubs.</p>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-enable-aaa-shortcut">Enable Triple-A</button>
+        </div>
+      `;
+      const btn = document.getElementById('btn-enable-aaa-shortcut');
+      if (btn) btn.addEventListener('click', () => toggleLevel(11, true));
+      return;
     }
 
-    // Sync team checkboxes
-    dom.sidebarDivisions.querySelectorAll('.team-checkbox').forEach(cb => {
-      cb.checked = state.selectedTeams.has(Number(cb.dataset.teamId));
+    const sections = [];
+
+    for (const lvl of enabledMilbLevels) {
+      const sched = state.levelCache.get(cacheKey(state.season, lvl.id));
+      const clubs = Object.values(sched?.teams || {}).sort((a, b) => a.name.localeCompare(b.name));
+      if (clubs.length === 0) continue;
+
+      // Group by league name inside this level
+      const byLeague = new Map();
+      for (const c of clubs) {
+        const lg = c.leagueName || lvl.label;
+        if (!byLeague.has(lg)) byLeague.set(lg, []);
+        byLeague.get(lg).push(c);
+      }
+
+      const leagueBlocks = Array.from(byLeague.entries())
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([leagueName, list]) => {
+          const rows = list.map(club => {
+            const checked = isTeamSelected(club.id, lvl.id, club.parentOrgId);
+            const color = getTeamAccentColor(club.id, club.parentOrgId);
+            const sub = club.parentOrgAbbr ? `${club.parentOrgAbbr} affiliate` : lvl.code;
+            const searchStr = `${club.name} ${club.abbr} ${club.parentOrgName} ${club.parentOrgAbbr} ${leagueName}`.toLowerCase();
+            return `
+              <label class="team-row" style="--team-color: ${escapeHtml(color)}" data-milb-row="${club.id}" data-search="${escapeHtml(searchStr)}">
+                <input type="checkbox" class="milb-checkbox" data-team-id="${club.id}" data-sport-id="${lvl.id}" ${checked ? 'checked' : ''} />
+                <span class="team-mini-logo-wrap">
+                  ${buildLogoImgHtml(club.id, club.abbr, 'team-mini-logo')}
+                </span>
+                <span class="team-row-text">
+                  <span class="team-row-name">${escapeHtml(club.name)}</span>
+                  <span class="team-row-sub">${escapeHtml(sub)}</span>
+                </span>
+                <span class="team-status-tag" data-milb-status="${club.id}">Off</span>
+              </label>
+            `;
+          }).join('');
+
+          return `
+            <div class="division-block" data-milb-league-block="${escapeHtml(leagueName)}">
+              <div class="division-header">
+                <span class="division-toggle-label">${escapeHtml(leagueName)}</span>
+                <span class="division-count">${list.length}</span>
+              </div>
+              <div class="division-teams">${rows}</div>
+            </div>
+          `;
+        }).join('');
+
+      sections.push(`<div class="league-heading">${escapeHtml(lvl.label)} (${lvl.code})</div>${leagueBlocks}`);
+    }
+
+    dom.sidebarMilbList.innerHTML = sections.length > 0
+      ? sections.join('')
+      : `<div class="empty-sidebar-note"><p>No Minor League clubs found for ${state.season}.</p></div>`;
+
+    dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const id = Number(cb.dataset.teamId);
+        state.milbOverrides.set(id, cb.checked);
+        syncFilterUI();
+        renderCurrentDate();
+      });
     });
 
-    // Sync division checkboxes + counts
+    applySidebarSearch();
+  }
+
+  function applySidebarSearch() {
+    const q = state.searchQuery.trim().toLowerCase();
+    const container = state.sidebarTab === 'orgs' ? dom.sidebarDivisions : dom.sidebarMilbList;
+
+    container.querySelectorAll('.team-row').forEach(row => {
+      const hay = row.dataset.search || '';
+      row.classList.toggle('hidden', Boolean(q) && !hay.includes(q));
+    });
+
+    container.querySelectorAll('.division-block').forEach(block => {
+      const anyVisible = block.querySelector('.team-row:not(.hidden)') !== null;
+      block.classList.toggle('hidden', !anyVisible);
+    });
+  }
+
+  function setSidebarTab(tab) {
+    state.sidebarTab = tab;
+    const isOrgs = tab === 'orgs';
+    dom.tabOrgsBtn.classList.toggle('active', isOrgs);
+    dom.tabOrgsBtn.setAttribute('aria-selected', String(isOrgs));
+    dom.tabMilbBtn.classList.toggle('active', !isOrgs);
+    dom.tabMilbBtn.setAttribute('aria-selected', String(!isOrgs));
+
+    dom.sidebarDivisions.classList.toggle('hidden', !isOrgs);
+    dom.sidebarMilbList.classList.toggle('hidden', isOrgs);
+    dom.orgQuickActions.classList.toggle('hidden', !isOrgs);
+    dom.milbQuickActions.classList.toggle('hidden', isOrgs);
+
+    applySidebarSearch();
+  }
+
+  function syncFilterUI() {
+    const orgCount = state.selectedOrgs.size;
+    const hasOverrides = state.milbOverrides.size > 0;
+    const isFiltered = orgCount < MLB_TEAMS.length || hasOverrides;
+
+    dom.filterCountBadge.textContent = hasOverrides ? `${orgCount}*` : String(orgCount);
+    dom.btnSidebarToggle.classList.toggle('is-filtered', isFiltered);
+
+    const levelsStr = Array.from(state.enabledLevels).map(getLevelCode).join(', ');
+    if (orgCount === MLB_TEAMS.length && !hasOverrides) {
+      dom.sidebarSelectionSummary.textContent = `All 30 orgs · ${levelsStr}`;
+    } else if (orgCount === 0 && !hasOverrides) {
+      dom.sidebarSelectionSummary.textContent = `0 orgs · ${levelsStr}`;
+    } else {
+      dom.sidebarSelectionSummary.textContent = `${orgCount} of 30 orgs · ${levelsStr}`;
+    }
+
+    dom.sidebarDivisions.querySelectorAll('.org-checkbox').forEach(cb => {
+      cb.checked = state.selectedOrgs.has(Number(cb.dataset.teamId));
+    });
+
     dom.sidebarDivisions.querySelectorAll('.division-checkbox').forEach(cb => {
       const divName = cb.dataset.division;
       const divTeams = MLB_TEAMS.filter(t => t.division === divName);
-      const checkedCount = divTeams.filter(t => state.selectedTeams.has(t.id)).length;
+      const checkedCount = divTeams.filter(t => state.selectedOrgs.has(t.id)).length;
       cb.checked = checkedCount === divTeams.length;
       cb.indeterminate = checkedCount > 0 && checkedCount < divTeams.length;
       const countEl = dom.sidebarDivisions.querySelector(`[data-division-count="${CSS.escape(divName)}"]`);
       if (countEl) countEl.textContent = `${checkedCount}/${divTeams.length}`;
     });
 
-    // Sync AL / NL league quick-toggle button active states
+    dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
+      const id = Number(cb.dataset.teamId);
+      const sp = Number(cb.dataset.sportId);
+      const sched = state.levelCache.get(cacheKey(state.season, sp));
+      const club = sched?.teams?.[id];
+      cb.checked = isTeamSelected(id, sp, club?.parentOrgId);
+    });
+
     ['AL', 'NL'].forEach(league => {
       const leagueTeams = MLB_TEAMS.filter(t => t.league === league);
-      const allIn = leagueTeams.every(t => state.selectedTeams.has(t.id));
+      const allIn = leagueTeams.every(t => state.selectedOrgs.has(t.id));
       const btn = league === 'AL' ? dom.btnToggleAL : dom.btnToggleNL;
       btn.classList.toggle('is-active', allIn);
     });
@@ -1488,23 +1861,30 @@
     const statusMap = new Map();
     const setStatus = (teamId, next) => {
       const cur = statusMap.get(teamId);
-      // Do not overwrite an active HOME/AWAY status with a PPD game from a split doubleheader
       if (cur && cur.cls !== 'status-ppd' && next.cls === 'status-ppd') return;
       statusMap.set(teamId, next);
     };
+
     for (const g of dayGames) {
       const ppd = isPostponedOrCancelled(g);
-      setStatus(g.home.id, ppd ? { text: 'PPD', cls: 'status-ppd' } : { text: 'HOME', cls: 'status-home' });
-      setStatus(g.away.id, ppd ? { text: 'PPD', cls: 'status-ppd' } : { text: 'AWAY', cls: 'status-away' });
+      setStatus(g.home.id, ppd ? { text: 'PPD', cls: 'status-ppd' } : { text: 'Home', cls: 'status-home' });
+      setStatus(g.away.id, ppd ? { text: 'PPD', cls: 'status-ppd' } : { text: 'Away', cls: 'status-away' });
     }
 
     for (const team of MLB_TEAMS) {
-      const el = dom.sidebarDivisions.querySelector(`[data-team-status="${team.id}"]`);
+      const el = dom.sidebarDivisions.querySelector(`[data-org-status="${team.id}"]`);
       if (!el) continue;
-      const st = statusMap.get(team.id) || { text: 'OFF', cls: 'status-off' };
+      const st = statusMap.get(team.id) || { text: 'Off', cls: '' };
       el.textContent = st.text;
-      el.className = `team-status-tag ${st.cls}`;
+      el.className = `team-status-tag ${st.cls}`.trim();
     }
+
+    dom.sidebarMilbList.querySelectorAll('[data-milb-status]').forEach(el => {
+      const id = Number(el.dataset.milbStatus);
+      const st = statusMap.get(id) || { text: 'Off', cls: '' };
+      el.textContent = st.text;
+      el.className = `team-status-tag ${st.cls}`.trim();
+    });
   }
 
   function setSidebarOpen(open) {
@@ -1512,7 +1892,12 @@
     dom.teamSidebar.classList.toggle('is-open', open);
     dom.teamSidebar.setAttribute('aria-hidden', String(!open));
     dom.btnSidebarToggle.setAttribute('aria-expanded', String(open));
-    dom.sidebarBackdrop.classList.toggle('hidden', !open || window.innerWidth > 600);
+    dom.sidebarBackdrop.classList.toggle('hidden', !open || window.innerWidth > 880);
+
+    // Resize Leaflet cleanly after desktop docked sidebar transition
+    if (map && window.innerWidth > 880) {
+      setTimeout(() => map.invalidateSize(), 240);
+    }
   }
 
   // --------------------------------------------------------------------------
@@ -1520,11 +1905,9 @@
   // --------------------------------------------------------------------------
   function startTimelapse() {
     if (state.activeDates.length <= 1) return;
-    // If already at the very end, restart from the beginning
     if (state.selectedDateIndex >= state.activeDates.length - 1) {
       setDateByIndex(0);
     }
-
     state.isPlaying = true;
     updatePlayButtonUI();
     scheduleNextTimelapseTick();
@@ -1562,9 +1945,7 @@
     dom.speedBtns.forEach(btn => {
       btn.classList.toggle('active', Number(btn.dataset.speed) === state.playSpeed);
     });
-    if (state.isPlaying) {
-      scheduleNextTimelapseTick();
-    }
+    if (state.isPlaying) scheduleNextTimelapseTick();
   }
 
   function updatePlayButtonUI() {
@@ -1575,34 +1956,23 @@
   }
 
   function jumpToNextGameDay() {
-    if (!state.schedule || state.activeDates.length === 0) return;
-    const allSelected = state.selectedTeams.size === MLB_TEAMS.length;
+    if (state.activeDates.length === 0) return;
 
-    const findMatchingFrom = (start, end, step) => {
-      for (let i = start; i !== end; i += step) {
-        const games = getVisibleGamesForDate(state.schedule, state.activeDates[i], state.includeFullCalendar);
-        const match = games.some(g =>
-          allSelected ||
-          state.selectedTeams.has(g.away.id) ||
-          state.selectedTeams.has(g.home.id)
-        );
-        if (match) return i;
+    const findFrom = (start, end) => {
+      for (let i = start; i < end; i++) {
+        const games = getVisibleGamesForDate(state.activeDates[i]);
+        if (games.some(isGameMatchingFilter)) return i;
       }
       return -1;
     };
 
-    // Search forward first, then wrap backward
-    let nextIdx = findMatchingFrom(state.selectedDateIndex + 1, state.activeDates.length, 1);
-    if (nextIdx === -1) {
-      nextIdx = findMatchingFrom(0, state.selectedDateIndex, 1);
-    }
-    if (nextIdx !== -1) {
-      setDateByIndex(nextIdx);
-    }
+    let nextIdx = findFrom(state.selectedDateIndex + 1, state.activeDates.length);
+    if (nextIdx === -1) nextIdx = findFrom(0, state.selectedDateIndex);
+    if (nextIdx !== -1) setDateByIndex(nextIdx);
   }
 
   // --------------------------------------------------------------------------
-  // 11. Status Banners Helpers
+  // 11. Status Banner Helpers
   // --------------------------------------------------------------------------
   function showLoading(message) {
     dom.statusLoadingText.textContent = message;
@@ -1623,7 +1993,7 @@
   }
 
   // --------------------------------------------------------------------------
-  // 12. Season Dropdown Setup & Event Wiring
+  // 12. Season Dropdown & Event Wiring
   // --------------------------------------------------------------------------
   function populateSeasonSelect() {
     const nowYear = new Date().getFullYear();
@@ -1631,20 +2001,43 @@
     const sorted = Array.from(seasons).sort((a, b) => a - b);
 
     dom.seasonSelect.innerHTML = sorted
-      .map(yr => `<option value="${yr}">${yr} Season</option>`)
+      .map(yr => `<option value="${yr}">${yr}</option>`)
       .join('');
     dom.seasonSelect.value = String(state.season);
   }
 
   function bindEvents() {
-    // Top bar
     dom.btnSidebarToggle.addEventListener('click', () => setSidebarOpen(!state.sidebarOpen));
     dom.btnSidebarClose.addEventListener('click', () => setSidebarOpen(false));
     dom.sidebarBackdrop.addEventListener('click', () => setSidebarOpen(false));
 
+    // Top bar level buttons
+    document.querySelectorAll('.level-btn').forEach(btn => {
+      btn.addEventListener('click', () => toggleLevel(Number(btn.dataset.sportId)));
+    });
+
+    // Sidebar level checkboxes
+    document.querySelectorAll('.sidebar-level-cb').forEach(cb => {
+      cb.addEventListener('change', () => toggleLevel(Number(cb.dataset.sportId), cb.checked));
+    });
+
+    dom.btnLevelsMlb.addEventListener('click', () => setLevelsPreset([1]));
+    dom.btnLevelsMilb.addEventListener('click', () => setLevelsPreset([11, 12, 13, 14]));
+    dom.btnLevelsAll.addEventListener('click', () => setLevelsPreset([1, 11, 12, 13, 14]));
+
+    // Sidebar sub-tabs
+    dom.tabOrgsBtn.addEventListener('click', () => setSidebarTab('orgs'));
+    dom.tabMilbBtn.addEventListener('click', () => setSidebarTab('milb'));
+
+    dom.teamSearchInput.addEventListener('input', () => {
+      state.searchQuery = dom.teamSearchInput.value;
+      applySidebarSearch();
+    });
+
     dom.seasonSelect.addEventListener('change', () => {
       closeDetailDrawer();
-      loadSeason(Number(dom.seasonSelect.value), { forceRefresh: false, allowFallback: false });
+      state.season = Number(dom.seasonSelect.value);
+      loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: false, preferResetDate: true });
     });
 
     dom.toggleFullCalendar.addEventListener('change', () => {
@@ -1657,49 +2050,66 @@
     dom.btnResetView.addEventListener('click', resetMapView);
 
     dom.btnRefreshData.addEventListener('click', () => {
-      loadSeason(state.season, { forceRefresh: true, allowFallback: false });
+      loadEnabledLevels({ forceRefresh: true, allowSeasonFallback: false, preferResetDate: false });
     });
 
     dom.btnThemeToggle.addEventListener('click', () => {
       applyTheme(state.theme === 'dark' ? 'light' : 'dark');
     });
 
-    // Status pill actions
     dom.btnRetryFetch.addEventListener('click', () => {
-      loadSeason(state.season, { forceRefresh: true, allowFallback: false });
+      loadEnabledLevels({ forceRefresh: true, allowSeasonFallback: false, preferResetDate: false });
     });
 
     dom.btnJumpNextGame.addEventListener('click', jumpToNextGameDay);
-
-    // Detail drawer
     dom.btnDetailClose.addEventListener('click', closeDetailDrawer);
 
-    // Sidebar quick actions
+    // Org quick actions
     dom.btnSelectAll.addEventListener('click', () => {
-      MLB_TEAMS.forEach(t => state.selectedTeams.add(t.id));
+      MLB_TEAMS.forEach(t => state.selectedOrgs.add(t.id));
+      state.milbOverrides.clear();
       syncFilterUI();
       renderCurrentDate();
     });
 
     dom.btnClearAll.addEventListener('click', () => {
-      state.selectedTeams.clear();
+      state.selectedOrgs.clear();
+      state.milbOverrides.clear();
       syncFilterUI();
       renderCurrentDate();
     });
 
     const toggleLeague = league => {
       const leagueTeams = MLB_TEAMS.filter(t => t.league === league);
-      const allSelected = leagueTeams.every(t => state.selectedTeams.has(t.id));
+      const allIn = leagueTeams.every(t => state.selectedOrgs.has(t.id));
       leagueTeams.forEach(t => {
-        if (allSelected) state.selectedTeams.delete(t.id);
-        else state.selectedTeams.add(t.id);
+        if (allIn) state.selectedOrgs.delete(t.id);
+        else state.selectedOrgs.add(t.id);
       });
+      state.milbOverrides.clear();
       syncFilterUI();
       renderCurrentDate();
     };
 
     dom.btnToggleAL.addEventListener('click', () => toggleLeague('AL'));
     dom.btnToggleNL.addEventListener('click', () => toggleLeague('NL'));
+
+    // MiLB club quick actions
+    dom.btnMilbSelectAll.addEventListener('click', () => {
+      dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
+        state.milbOverrides.set(Number(cb.dataset.teamId), true);
+      });
+      syncFilterUI();
+      renderCurrentDate();
+    });
+
+    dom.btnMilbClearAll.addEventListener('click', () => {
+      dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
+        state.milbOverrides.set(Number(cb.dataset.teamId), false);
+      });
+      syncFilterUI();
+      renderCurrentDate();
+    });
 
     dom.toggleOffDayTeams.addEventListener('change', () => {
       state.showOffDayTeams = dom.toggleOffDayTeams.checked;
@@ -1711,7 +2121,7 @@
       renderCurrentDate();
     });
 
-    // Bottom scrubber & transport
+    // Scrubber & transport
     dom.dateSlider.addEventListener('input', () => {
       stopTimelapse();
       setDateByIndex(Number(dom.dateSlider.value));
@@ -1719,9 +2129,7 @@
 
     dom.datePicker.addEventListener('change', () => {
       stopTimelapse();
-      if (dom.datePicker.value) {
-        setDateByYMD(dom.datePicker.value);
-      }
+      if (dom.datePicker.value) setDateByYMD(dom.datePicker.value);
     });
 
     dom.btnPrevDay.addEventListener('click', () => {
@@ -1742,12 +2150,12 @@
 
     dom.btnJumpAnchor.addEventListener('click', () => {
       stopTimelapse();
-      if (!state.schedule || state.activeDates.length === 0) return;
-      const target = pickDefaultDateForSeason(state.schedule, state.activeDates);
+      if (state.activeDates.length === 0) return;
+      const target = pickDefaultDate(state.activeDates);
       if (target) setDateByYMD(target);
     });
 
-    // Keyboard shortcuts (ignore when typing in inputs/selects)
+    // Keyboard shortcuts
     document.addEventListener('keydown', e => {
       const tag = document.activeElement?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
@@ -1775,11 +2183,11 @@
       }
     });
 
-    // Adjust mobile backdrop on resize
     window.addEventListener('resize', () => {
       if (state.sidebarOpen) {
-        dom.sidebarBackdrop.classList.toggle('hidden', window.innerWidth > 600);
+        dom.sidebarBackdrop.classList.toggle('hidden', window.innerWidth > 880);
       }
+      if (map) map.invalidateSize();
     });
   }
 
@@ -1796,6 +2204,17 @@
     dom.btnRefreshData = document.getElementById('btn-refresh-data');
     dom.btnThemeToggle = document.getElementById('btn-theme-toggle');
 
+    dom.btnLevelsMlb = document.getElementById('btn-levels-mlb');
+    dom.btnLevelsMilb = document.getElementById('btn-levels-milb');
+    dom.btnLevelsAll = document.getElementById('btn-levels-all');
+    dom.tabOrgsBtn = document.getElementById('tab-orgs-btn');
+    dom.tabMilbBtn = document.getElementById('tab-milb-btn');
+    dom.teamSearchInput = document.getElementById('team-search-input');
+    dom.orgQuickActions = document.getElementById('org-quick-actions');
+    dom.milbQuickActions = document.getElementById('milb-quick-actions');
+    dom.btnMilbSelectAll = document.getElementById('btn-milb-select-all');
+    dom.btnMilbClearAll = document.getElementById('btn-milb-clear-all');
+
     dom.statusLoading = document.getElementById('status-loading');
     dom.statusLoadingText = document.getElementById('status-loading-text');
     dom.statusError = document.getElementById('status-error');
@@ -1810,6 +2229,7 @@
     dom.teamSidebar = document.getElementById('team-sidebar');
     dom.sidebarSelectionSummary = document.getElementById('sidebar-selection-summary');
     dom.sidebarDivisions = document.getElementById('sidebar-divisions');
+    dom.sidebarMilbList = document.getElementById('sidebar-milb-list');
     dom.btnSelectAll = document.getElementById('btn-select-all');
     dom.btnClearAll = document.getElementById('btn-clear-all');
     dom.btnToggleAL = document.getElementById('btn-toggle-al');
@@ -1845,16 +2265,16 @@
   function init() {
     cacheDomReferences();
     populateSeasonSelect();
-    buildSidebar();
+    buildOrgSidebarList();
+    rebuildMilbSidebarList();
+    syncLevelControlsUI();
     initMap();
     bindEvents();
 
     const tz = getLocalTimeZoneShort();
-    if (tz) {
-      dom.timezoneHint.textContent = `Times in ${tz}`;
-    }
+    if (tz) dom.timezoneHint.textContent = `Times in ${tz}`;
 
-    loadSeason(state.season, { forceRefresh: false, allowFallback: true });
+    loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: true, preferResetDate: true });
   }
 
   if (document.readyState === 'loading') {
