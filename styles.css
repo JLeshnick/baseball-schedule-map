@@ -1570,19 +1570,26 @@ kbd {
   background-color: var(--accent);
 }
 
+.scrubber-histogram {
+  display: block;
+  width: 100%;
+  height: 16px;
+  pointer-events: none;
+}
+
 .scrubber-track-stack {
   position: relative;
-  height: 16px;
+  height: 14px;
   display: flex;
   align-items: center;
 }
 
-.scrubber-heatmap {
+.scrubber-track-bg {
   position: absolute;
   left: 0;
   right: 0;
-  height: 6px;
-  border-radius: 3px;
+  height: 4px;
+  border-radius: 2px;
   background-color: var(--border);
   pointer-events: none;
 }
