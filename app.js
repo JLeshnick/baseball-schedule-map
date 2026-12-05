@@ -1292,7 +1292,9 @@
         progressText = `${totalSoFar} of ${denom} played`;
       }
       if (latestRecord) {
-        progressText += ` · ${latestRecord}`;
+        const parts = latestRecord.split('-');
+        const formattedRec = parts.length === 2 ? `${parts[0]}W-${parts[1]}L` : latestRecord;
+        progressText += ` · Record: ${formattedRec}`;
       }
       dom.legendGameProgress.textContent = progressText;
     }
