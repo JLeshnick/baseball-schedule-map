@@ -1,0 +1,164 @@
+import { MLB_TEAMS } from './teams.js';
+
+// Free, zero-API-key Esri basemap tiles (works locally over file:// and on GitHub Pages)
+export const TILE_LAYERS = {
+  terrain: {
+    dark: {
+      baseUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+      refUrl: null,
+      className: 'map-tiles-terrain',
+      attribution: 'Tiles &copy; Esri &mdash; Esri, USGS, NOAA'
+    },
+    light: {
+      baseUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+      refUrl: null,
+      className: 'map-tiles-terrain',
+      attribution: 'Tiles &copy; Esri &mdash; Esri, USGS, NOAA'
+    }
+  },
+  canvas: {
+    dark: {
+      baseUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+      refUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+      className: '',
+      attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ'
+    },
+    light: {
+      baseUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+      refUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+      className: '',
+      attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ'
+    }
+  },
+  satellite: {
+    dark: {
+      baseUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      refUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+      className: '',
+      attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics'
+    },
+    light: {
+      baseUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      refUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+      className: '',
+      attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics'
+    }
+  }
+};
+
+export const DEFAULT_MAP_CENTER = [39.4, -96.2];
+export const CACHE_PREFIX = 'mlb_sched_map_v2_';
+export const STORAGE_THEME_KEY = 'baseball_sched_theme';
+export const STORAGE_MAP_STYLE_KEY = 'baseball_sched_map_style';
+export const STORAGE_MARKER_SIZE_KEY = 'baseball_sched_marker_size';
+export const MARKER_SIZE_SCALES = { small: 0.85, normal: 1.0, large: 1.24 };
+export const SPEED_INTERVALS_MS = { 1: 900, 2: 420, 4: 180 };
+
+export const REGULAR_GAME_TYPES = new Set(['R', 'A']);
+export const POSTSEASON_TYPES = new Set(['F', 'D', 'L', 'W']);
+export const SPRING_TYPES = new Set(['S', 'E']);
+
+// --------------------------------------------------------------------------
+// 2. Application State
+// --------------------------------------------------------------------------
+export const state = {
+  theme: loadSavedTheme(),
+  mapStyle: loadSavedMapStyle(),      // 'terrain' | 'canvas' | 'satellite'
+  markerSize: loadSavedMarkerSize(),  // 'small' | 'normal' | 'large'
+  season: getInitialSeason(),
+  enabledLevels: new Set([1]),         // Active sportIds: 1 (MLB), 11 (AAA), 12 (AA), 13 (A+), 14 (A)
+  loadingLevels: new Set(),            // sportIds currently fetching
+
+  includeFullCalendar: false,
+  showTravelRoutes: false,
+  fullSeasonRouteTeamKey: '',        // e.g. "1_147" or "11_552"
+  showOffDayTeams: false,
+  dimUnselected: false,
+
+  // Organization & MiLB team filtering
+  selectedOrgs: new Set(MLB_TEAMS.map(t => t.id)),
+  milbOverrides: new Map(),            // teamId -> boolean (explicit overrides from MiLB clubs tab)
+  sidebarTab: 'orgs',                  // 'orgs' | 'milb'
+  searchQuery: '',
+
+  // Active dates & scrubber
+  activeDates: [],
+  selectedDateIndex: 0,
+  selectedDate: null,
+  specialDatesMap: new Map(),
+
+  // Playback
+  isPlaying: false,
+  playSpeed: 1,
+  playTimerId: null,
+
+  // UI selection
+  sidebarOpen: false,
+  activeVenueKey: null,
+  currentRenderedVenues: [],
+
+  // In-memory cache: `${season}_${sportId}` -> normalized schedule object
+  levelCache: new Map(),
+  pendingFetches: new Map(),           // `${season}_${sportId}` -> Promise
+
+  // URL deep-link hand-off (consumed once after the first load)
+  pendingUrlDate: null,
+  pendingMapView: null,
+  mapMovedByUser: false,
+
+  // Last marker specs rendered (used for re-layout on zoom/theme change)
+  lastRenderPayload: null,
+
+  // Connectivity / freshness
+  usingStaleData: false,
+  lastUpdatedAt: null
+};
+
+export const dom = {};
+
+export function getInitialSeason() {
+  const now = new Date();
+  const year = now.getFullYear();
+  return now.getMonth() >= 10 ? year + 1 : year;
+}
+
+export function loadSavedTheme() {
+  try {
+    const saved = localStorage.getItem(STORAGE_THEME_KEY);
+    if (saved === 'light' || saved === 'dark') return saved;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'dark';
+}
+
+export function loadSavedMapStyle() {
+  try {
+    const saved = localStorage.getItem(STORAGE_MAP_STYLE_KEY);
+    if (saved === 'terrain' || saved === 'canvas' || saved === 'satellite') return saved;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'canvas';
+}
+
+export function loadSavedMarkerSize() {
+  try {
+    const saved = localStorage.getItem(STORAGE_MARKER_SIZE_KEY);
+    if (saved === 'small' || saved === 'normal' || saved === 'large') return saved;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'normal';
+}
+
+// Leaflet/map handles shared across modules (replaces former top-level `let`s)
+export const view = {
+  map: null,
+  activeTileLayer: null,
+  haloLayer: null,
+  travelLayer: null,
+  leaderLayer: null,
+  markerLayer: null,
+  activeMarkerRecords: []
+};

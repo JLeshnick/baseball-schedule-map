@@ -2,15 +2,15 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090b" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.png" />
   <title>Baseball Schedule Map — MLB &amp; Minor League Ballpark Tracker</title>
   <meta name="description" content="Interactive schedule map showing where Major League and Minor League Baseball teams play on any date of the season. Pure client-side, no API keys required." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2309090b'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%23fafafa' stroke-width='3'/%3E%3Cpath d='M22 16c6 8 6 24 0 32M42 16c-6 8-6 24 0 32' fill='none' stroke='%2322c55e' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E" />
 
-  <!-- Fonts: Inter + JetBrains Mono (matching Flight KML design system) -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <!-- Fonts are self-hosted (see @font-face in styles.css) -->
 
   <!-- Leaflet CSS (zero API keys, CartoDB / OSM tiles) -->
   <link
@@ -24,6 +24,7 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
+  <a class="skip-link" href="#date-slider">Skip to date controls</a>
   <div class="app-shell" id="app-shell">
 
     <!-- TOP NAVIGATION BAR (solid bordered chrome) -->
@@ -91,6 +92,20 @@
           </svg>
         </button>
 
+        <button
+          type="button"
+          id="btn-shortcuts"
+          class="icon-btn hide-sm"
+          title="Keyboard shortcuts (?)"
+          aria-label="Keyboard shortcuts"
+          aria-haspopup="dialog"
+        >
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="6" width="20" height="12" rx="2" />
+            <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" />
+          </svg>
+        </button>
+
         <a
           href="https://github.com/JLeshnick/baseball-schedule-map"
           target="_blank"
@@ -136,7 +151,7 @@
       <div class="sidebar-backdrop hidden" id="sidebar-backdrop" aria-hidden="true"></div>
 
       <!-- Collapsible Left Filter Sidebar -->
-      <aside class="team-sidebar" id="team-sidebar" aria-label="Team and league filters" aria-hidden="true">
+      <aside class="team-sidebar" id="team-sidebar" aria-label="Team and league filters" inert>
         <div class="sidebar-header">
           <div>
             <h2>Filter teams &amp; levels</h2>
@@ -198,9 +213,9 @@
               <div class="full-route-row">
                 <span class="full-route-label">Marker size</span>
                 <div class="sub-tab-nav marker-size-nav" role="group" aria-label="Marker size">
-                  <button type="button" class="sub-tab-btn marker-size-btn" data-size="small">Small</button>
-                  <button type="button" class="sub-tab-btn marker-size-btn active" data-size="normal">Normal</button>
-                  <button type="button" class="sub-tab-btn marker-size-btn" data-size="large">Large</button>
+                  <button type="button" class="sub-tab-btn marker-size-btn" data-size="small" aria-pressed="false">Small</button>
+                  <button type="button" class="sub-tab-btn marker-size-btn active" data-size="normal" aria-pressed="true">Normal</button>
+                  <button type="button" class="sub-tab-btn marker-size-btn" data-size="large" aria-pressed="false">Large</button>
                 </div>
               </div>
               <div class="full-route-row">
@@ -228,9 +243,9 @@
           </div>
 
           <!-- Sub-Tabs: MLB Organizations vs Individual MiLB Clubs -->
-          <div class="sub-tab-nav sidebar-sub-tabs" role="tablist" aria-label="Team filter view">
-            <button type="button" class="sub-tab-btn active" id="tab-orgs-btn" role="tab" aria-selected="true" data-sidebar-tab="orgs">MLB organizations</button>
-            <button type="button" class="sub-tab-btn" id="tab-milb-btn" role="tab" aria-selected="false" data-sidebar-tab="milb">MiLB clubs</button>
+          <div class="sub-tab-nav sidebar-sub-tabs" role="tablist" aria-label="Team filter view" id="sidebar-tablist">
+            <button type="button" class="sub-tab-btn active" id="tab-orgs-btn" role="tab" aria-selected="true" aria-controls="sidebar-divisions" tabindex="0" data-sidebar-tab="orgs">MLB organizations</button>
+            <button type="button" class="sub-tab-btn" id="tab-milb-btn" role="tab" aria-selected="false" aria-controls="sidebar-milb-list" tabindex="-1" data-sidebar-tab="milb">MiLB clubs</button>
           </div>
 
           <!-- Search + Quick Actions -->
@@ -257,10 +272,10 @@
 
         <!-- Scrollable List Container -->
         <div class="sidebar-list-wrap">
-          <div class="sidebar-divisions" id="sidebar-divisions">
+          <div class="sidebar-divisions" id="sidebar-divisions" role="tabpanel" aria-labelledby="tab-orgs-btn">
             <!-- Populated dynamically: 30 MLB Organizations by Division -->
           </div>
-          <div class="sidebar-divisions hidden" id="sidebar-milb-list">
+          <div class="sidebar-divisions hidden" id="sidebar-milb-list" role="tabpanel" aria-labelledby="tab-milb-btn">
             <!-- Populated dynamically: Loaded Minor League Clubs by Level & League -->
           </div>
         </div>
@@ -268,10 +283,15 @@
 
       <!-- Full Map Stage -->
       <main class="map-stage" aria-label="Ballpark schedule map">
-        <div id="map" role="application" aria-label="Interactive baseball schedule map"></div>
+        <div id="map" role="region" aria-label="Interactive baseball schedule map. Use the date controls below to change the day."></div>
 
         <!-- Contextual Status Banners (solid bordered cards) -->
         <div class="status-stack" aria-live="polite">
+          <div class="status-banner status-stale hidden" id="status-stale">
+            <span id="status-stale-text">Can’t reach the MLB Stats API — showing your last saved schedule</span>
+            <button type="button" id="btn-retry-stale" class="btn btn-secondary btn-xs">Retry</button>
+          </div>
+
           <div class="status-banner hidden" id="status-loading">
             <span class="spinner" aria-hidden="true"></span>
             <span id="status-loading-text">Loading schedule</span>
@@ -291,7 +311,8 @@
         </div>
 
         <!-- Right-Docked Ballpark Detail Drawer -->
-        <section class="detail-drawer hidden" id="detail-drawer" aria-label="Ballpark game details">
+        <section class="detail-drawer hidden" id="detail-drawer" aria-labelledby="detail-venue-name" tabindex="-1">
+          <div class="detail-grab" id="detail-grab" aria-hidden="true"><span></span></div>
           <div class="detail-header">
             <div class="detail-header-info">
               <div class="detail-badges" id="detail-badges"></div>
@@ -337,7 +358,7 @@
         <div class="scrubber-row">
           <span class="range-bound-label" id="range-start-label">Mar</span>
           <div class="slider-wrapper">
-            <div class="scrubber-ticks" id="scrubber-ticks"></div>
+            <div class="scrubber-ticks" id="scrubber-ticks" role="group" aria-label="Notable dates"></div>
             <canvas class="scrubber-histogram" id="scrubber-histogram" aria-hidden="true"></canvas>
             <div class="scrubber-track-stack">
               <div class="scrubber-track-bg" aria-hidden="true"></div>
@@ -377,9 +398,9 @@
             </button>
 
             <div class="sub-tab-nav speed-seg-nav" role="group" aria-label="Timelapse speed">
-              <button type="button" class="sub-tab-btn speed-btn active" data-speed="1">1x</button>
-              <button type="button" class="sub-tab-btn speed-btn" data-speed="2">2x</button>
-              <button type="button" class="sub-tab-btn speed-btn" data-speed="4">4x</button>
+              <button type="button" class="sub-tab-btn speed-btn active" data-speed="1" aria-pressed="true">1x</button>
+              <button type="button" class="sub-tab-btn speed-btn" data-speed="2" aria-pressed="false">2x</button>
+              <button type="button" class="sub-tab-btn speed-btn" data-speed="4" aria-pressed="false">4x</button>
             </div>
 
             <button type="button" id="btn-next-day" class="btn btn-secondary btn-sm" title="Next day">
@@ -403,6 +424,29 @@
     </footer>
   </div>
 
+  <!-- Polite live region for date / game-count changes (screen readers) -->
+  <div id="sr-announcer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Keyboard shortcuts help -->
+  <dialog id="shortcuts-dialog" class="shortcuts-dialog" aria-labelledby="shortcuts-title">
+    <form method="dialog">
+      <div class="shortcuts-head">
+        <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+        <button type="submit" class="icon-btn icon-btn-sm" aria-label="Close keyboard shortcuts">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <dl class="shortcuts-list" id="shortcuts-list"></dl>
+    </form>
+  </dialog>
+
+  <noscript>
+    <div class="noscript-note">Baseball Schedule Map needs JavaScript to draw the map and load the schedule.</div>
+  </noscript>
+
   <!-- Leaflet JS (zero API key required) -->
   <script
     src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
@@ -410,7 +454,7 @@
     crossorigin=""
   ></script>
 
-  <!-- App Logic (relative path for GitHub Pages subpath compatibility) -->
+  <!-- App Logic (bundled from js/ via `npm run build` so file:// and GitHub Pages both work) -->
   <script src="./app.js"></script>
 </body>
 </html>

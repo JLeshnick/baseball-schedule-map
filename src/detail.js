@@ -1,0 +1,223 @@
+import { state, dom } from './state.js';
+import { formatDisplayDate, formatLocalFirstPitch, getLevelCode, getLevelLabel, html, setHtml } from './utils.js';
+import { renderTimelineDecorations } from './scrubber.js';
+import { isPostponedOrCancelled, isLiveGame, isFinalGame, isNeutralSiteGame, gameTypeLabel } from './schedule.js';
+import { buildLogoImgHtml, renderCurrentDate } from './markers.js';
+
+// --------------------------------------------------------------------------
+// 8. Right-Docked Ballpark Detail Drawer
+// --------------------------------------------------------------------------
+let returnFocusEl = null;
+
+export function openDetailDrawer(group) {
+  const wasOpen = !dom.detailDrawer.classList.contains('hidden');
+  if (!wasOpen) returnFocusEl = document.activeElement;
+  state.activeVenueKey = group.key;
+  renderDetailDrawerContent(group);
+  dom.detailDrawer.classList.remove('hidden');
+  // Move focus into the drawer so keyboard / screen-reader users land on the new content
+  dom.detailDrawer.focus({ preventScroll: true });
+
+  document.querySelectorAll('.mlb-marker.is-selected, .mlb-offday-marker.is-selected')
+    .forEach(el => el.classList.remove('is-selected'));
+  const activeEl = document.querySelector(`[data-venue-key="${CSS.escape(group.key)}"]`);
+  if (activeEl) activeEl.classList.add('is-selected');
+}
+
+export function closeDetailDrawer() {
+  if (!state.activeVenueKey && dom.detailDrawer.classList.contains('hidden')) return;
+  state.activeVenueKey = null;
+  const hadFocusInside = dom.detailDrawer.contains(document.activeElement) || document.activeElement === dom.detailDrawer;
+  dom.detailDrawer.classList.add('hidden');
+  if (hadFocusInside && returnFocusEl && document.contains(returnFocusEl)) {
+    returnFocusEl.focus({ preventScroll: true });
+  }
+  returnFocusEl = null;
+  document.querySelectorAll('.mlb-marker.is-selected, .mlb-offday-marker.is-selected')
+    .forEach(el => el.classList.remove('is-selected'));
+}
+
+export function renderDetailDrawerContent(group) {
+  const v = group.venue;
+  dom.detailVenueName.textContent = v.name;
+  const locParts = [v.city, v.state, v.country && v.country !== 'USA' ? v.country : ''].filter(Boolean);
+  dom.detailVenueLocation.textContent = locParts.join(', ');
+
+  if (group.type === 'offday') {
+    const levelText = getLevelLabel(group.team.sportId);
+    const affNote = group.team.sportId !== 1 && group.team.parentOrgAbbr
+      ? ` · ${group.team.parentOrgAbbr} affiliate`
+      : '';
+    setHtml(dom.detailBadges, html`
+      <span class="detail-badge badge-level">${getLevelCode(group.team.sportId)}</span>
+      <span class="detail-badge">Off day</span>
+    `);
+    setHtml(dom.detailBody, html`
+      <div class="offday-card">
+        <div class="matchup-logo-disc">
+          ${buildLogoImgHtml(group.team.id, group.team.abbr, '')}
+        </div>
+        <div>
+          <strong>${group.team.name}</strong>
+          <p>${levelText + affNote}</p>
+          <p>No game scheduled on ${formatDisplayDate(state.selectedDate)}</p>
+        </div>
+      </div>
+    `);
+    return;
+  }
+
+  const games = group.entries.map(e => e.game);
+  const primary = games[0];
+  const badges = [];
+
+  badges.push(html`<span class="detail-badge badge-level">${getLevelCode(primary.sp)}</span>`);
+  if (primary.league && primary.sp !== 1) {
+    badges.push(html`<span class="detail-badge">${primary.league}</span>`);
+  }
+  if (games.length > 1) {
+    badges.push(html`<span class="detail-badge badge-dh">Doubleheader · ${games.length} games</span>`);
+  }
+  if (games.some(isNeutralSiteGame)) {
+    badges.push(html`<span class="detail-badge">Neutral site</span>`);
+  }
+  const primaryType = gameTypeLabel(primary.gt);
+  if (primary.gt !== 'R') {
+    badges.push(html`<span class="detail-badge">${primaryType}</span>`);
+  }
+  setHtml(dom.detailBadges, html`${badges}`);
+
+  setHtml(dom.detailBody, html`${games.map((g, idx) => {
+    const postponed = isPostponedOrCancelled(g);
+    const live = isLiveGame(g);
+    const final = isFinalGame(g);
+    const showScore = (live || final) && g.away.score !== null && g.home.score !== null;
+
+    let statusClass = '';
+    let statusLabel = g.dst || 'Scheduled';
+    if (postponed) statusClass = 'st-postponed';
+    else if (live) {
+      statusClass = 'st-live';
+      statusLabel = g.dst === 'In Progress' ? 'Live' : g.dst;
+    }
+
+    const firstPitch = formatLocalFirstPitch(g.dt, g.tba);
+    const gameHeaderLeft = games.length > 1
+      ? `Game ${g.gnum || idx + 1} · ${firstPitch}`
+      : firstPitch;
+
+    const awayLoser = final && g.home.win && !g.away.win;
+    const homeLoser = final && g.away.win && !g.home.win;
+
+    const awayMetaParts = ['Away'];
+    if (g.sp !== 1 && g.away.parentOrgAbbr) awayMetaParts.push(`${g.away.parentOrgAbbr} affiliate`);
+    if (g.away.rec) awayMetaParts.push(g.away.rec);
+
+    const homeMetaParts = ['Home'];
+    if (g.sp !== 1 && g.home.parentOrgAbbr) homeMetaParts.push(`${g.home.parentOrgAbbr} affiliate`);
+    if (g.home.rec) homeMetaParts.push(g.home.rec);
+
+    const notes = [];
+    if (g.desc && g.desc !== primaryType && !g.desc.toLowerCase().includes('regular season')) {
+      notes.push(g.desc);
+    }
+    if (postponed && g.reason) {
+      notes.push(`Reason: ${g.reason}`);
+    }
+    if (g.rescheduleDate) {
+      notes.push(`Rescheduled to ${formatDisplayDate(g.rescheduleDate.slice(0, 10))}`);
+    } else if (g.rescheduledFrom) {
+      notes.push(`Makeup from ${formatDisplayDate(g.rescheduledFrom.slice(0, 10))}`);
+    }
+
+    const awayRouteKey = `${g.sp}_${g.away.id}`;
+    const homeRouteKey = `${g.sp}_${g.home.id}`;
+    const awayTracing = state.fullSeasonRouteTeamKey === awayRouteKey;
+    const homeTracing = state.fullSeasonRouteTeamKey === homeRouteKey;
+
+    return html`
+      <article class="matchup-card">
+        <div class="matchup-card-top">
+          <span class="matchup-time">${gameHeaderLeft}</span>
+          <span class="game-status-text ${statusClass}">${statusLabel}</span>
+        </div>
+
+        <div class="matchup-teams">
+          <div class="matchup-team-row ${awayLoser ? 'is-loser' : ''}">
+            <div class="matchup-team-left">
+              <span class="matchup-logo-disc">
+                ${buildLogoImgHtml(g.away.id, g.away.abbr, '')}
+              </span>
+              <div class="matchup-team-info">
+                <span class="matchup-team-name">${g.away.name}</span>
+                <span class="matchup-team-meta">${awayMetaParts.join(' · ')}</span>
+              </div>
+            </div>
+            <div class="matchup-team-actions">
+              <button type="button" class="trace-team-btn ${awayTracing ? 'is-active' : ''}" data-trace-key="${awayRouteKey}" title="Toggle full-season route & Home/Away timeline">${awayTracing ? 'Clear' : 'Route'}</button>
+              <span class="matchup-team-score">${showScore ? g.away.score : ''}</span>
+            </div>
+          </div>
+
+          <div class="matchup-team-row ${homeLoser ? 'is-loser' : ''}">
+            <div class="matchup-team-left">
+              <span class="matchup-logo-disc">
+                ${buildLogoImgHtml(g.home.id, g.home.abbr, '')}
+              </span>
+              <div class="matchup-team-info">
+                <span class="matchup-team-name">${g.home.name}</span>
+                <span class="matchup-team-meta">${homeMetaParts.join(' · ')}</span>
+              </div>
+            </div>
+            <div class="matchup-team-actions">
+              <button type="button" class="trace-team-btn ${homeTracing ? 'is-active' : ''}" data-trace-key="${homeRouteKey}" title="Toggle full-season route & Home/Away timeline">${homeTracing ? 'Clear' : 'Route'}</button>
+              <span class="matchup-team-score">${showScore ? g.home.score : ''}</span>
+            </div>
+          </div>
+        </div>
+
+        ${notes.length > 0 ? html`<div class="matchup-note">${notes.join(' · ')}</div>` : ''}
+      </article>
+    `;
+  })}`);
+
+  dom.detailBody.querySelectorAll('.trace-team-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.traceKey;
+      const next = state.fullSeasonRouteTeamKey === key ? '' : key;
+      state.fullSeasonRouteTeamKey = next;
+      if (dom.selectFullSeasonRoute) dom.selectFullSeasonRoute.value = next;
+      renderTimelineDecorations();
+      renderCurrentDate();
+    });
+  });
+}
+
+/** Swipe the bottom-sheet handle (mobile) down to dismiss the drawer. */
+export function bindDrawerSwipe() {
+  const grab = dom.detailGrab;
+  if (!grab) return;
+  let startY = null;
+  let dy = 0;
+
+  grab.addEventListener('pointerdown', e => {
+    startY = e.clientY;
+    dy = 0;
+    dom.detailDrawer.style.transition = 'none';
+    grab.setPointerCapture(e.pointerId);
+  });
+  grab.addEventListener('pointermove', e => {
+    if (startY === null) return;
+    dy = Math.max(0, e.clientY - startY);
+    dom.detailDrawer.style.transform = `translateY(${dy}px)`;
+  });
+  const end = () => {
+    if (startY === null) return;
+    startY = null;
+    dom.detailDrawer.style.transition = '';
+    dom.detailDrawer.style.transform = '';
+    if (dy > 80) closeDetailDrawer();
+  };
+  grab.addEventListener('pointerup', end);
+  grab.addEventListener('pointercancel', end);
+}

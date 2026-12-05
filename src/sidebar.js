@@ -1,0 +1,301 @@
+import { LEVELS, MLB_TEAMS, DIVISIONS_ORDER } from './teams.js';
+import { state, dom, view } from './state.js';
+import { getTeamAccentColor, getLevelCode, html, setHtml } from './utils.js';
+import { cacheKey } from './api.js';
+import { toggleLevel, isTeamSelected, isPostponedOrCancelled } from './schedule.js';
+import { renderTimelineDecorations } from './scrubber.js';
+import { buildLogoImgHtml, renderCurrentDate } from './markers.js';
+
+// --------------------------------------------------------------------------
+// 9. Collapsible Filter Sidebar (MLB Organizations + Minor League Clubs)
+// --------------------------------------------------------------------------
+export function syncLevelControlsUI() {
+  document.querySelectorAll('.sidebar-level-cb').forEach(cb => {
+    const id = Number(cb.dataset.sportId);
+    const active = state.enabledLevels.has(id);
+    const loading = state.loadingLevels.has(id);
+    cb.checked = active;
+    const chip = cb.closest('.level-check-chip');
+    if (chip) chip.classList.toggle('is-loading', loading);
+  });
+}
+
+export function buildOrgSidebarList() {
+  const listHtml = DIVISIONS_ORDER.map(leagueBlock => {
+    const divHtml = leagueBlock.divisions.map(divName => {
+      const teams = MLB_TEAMS.filter(t => t.division === divName);
+      const rows = teams.map(team => html`
+        <label class="team-row" style="--team-color: ${team.color}" data-team-row="${team.id}" data-search="${(team.name + ' ' + team.abbr + ' ' + team.venue.city).toLowerCase()}">
+          <input type="checkbox" class="org-checkbox" data-team-id="${team.id}" data-division="${divName}" data-league="${team.league}" checked />
+          <span class="team-mini-logo-wrap">
+            ${buildLogoImgHtml(team.id, team.abbr, 'team-mini-logo')}
+          </span>
+          <span class="team-row-text">
+            <span class="team-row-name">${team.name}</span>
+          </span>
+          <span class="team-status-tag" data-org-status="${team.id}">Off</span>
+        </label>
+      `);
+
+      return html`
+        <div class="division-block" data-division-block="${divName}">
+          <div class="division-header">
+            <label class="division-toggle-label">
+              <input type="checkbox" class="division-checkbox" data-division="${divName}" checked />
+              <span>${divName}</span>
+            </label>
+            <span class="division-count" data-division-count="${divName}">5/5</span>
+          </div>
+          <div class="division-teams">${rows}</div>
+        </div>
+      `;
+    });
+
+    return html`<div class="league-heading">${leagueBlock.leagueName}</div>${divHtml}`;
+  });
+
+  setHtml(dom.sidebarDivisions, html`${listHtml}`);
+
+  dom.sidebarDivisions.querySelectorAll('.org-checkbox').forEach(cb => {
+    cb.addEventListener('change', () => {
+      const id = Number(cb.dataset.teamId);
+      if (cb.checked) state.selectedOrgs.add(id);
+      else state.selectedOrgs.delete(id);
+      state.milbOverrides.clear();
+      syncFilterUI();
+      renderCurrentDate();
+    });
+  });
+
+  dom.sidebarDivisions.querySelectorAll('.division-checkbox').forEach(cb => {
+    cb.addEventListener('change', () => {
+      const divName = cb.dataset.division;
+      const checked = cb.checked;
+      MLB_TEAMS.filter(t => t.division === divName).forEach(t => {
+        if (checked) state.selectedOrgs.add(t.id);
+        else state.selectedOrgs.delete(t.id);
+      });
+      state.milbOverrides.clear();
+      syncFilterUI();
+      renderCurrentDate();
+    });
+  });
+
+  syncFilterUI();
+}
+
+export function rebuildMilbSidebarList() {
+  const enabledMilbLevels = LEVELS.filter(l => l.id !== 1 && state.enabledLevels.has(l.id));
+
+  if (enabledMilbLevels.length === 0) {
+    setHtml(dom.sidebarMilbList, html`
+      <div class="empty-sidebar-note">
+        <p>Enable AAA, AA, A+, or A above to browse and filter Minor League clubs.</p>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-enable-aaa-shortcut">Enable Triple-A</button>
+      </div>
+    `);
+    const btn = document.getElementById('btn-enable-aaa-shortcut');
+    if (btn) btn.addEventListener('click', () => toggleLevel(11, true));
+    return;
+  }
+
+  const sections = [];
+
+  for (const lvl of enabledMilbLevels) {
+    const sched = state.levelCache.get(cacheKey(state.season, lvl.id));
+    const clubs = Object.values(sched?.teams || {}).sort((a, b) => a.name.localeCompare(b.name));
+    if (clubs.length === 0) continue;
+
+    // Group by league name inside this level
+    const byLeague = new Map();
+    for (const c of clubs) {
+      const lg = c.leagueName || lvl.label;
+      if (!byLeague.has(lg)) byLeague.set(lg, []);
+      byLeague.get(lg).push(c);
+    }
+
+    const leagueBlocks = Array.from(byLeague.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([leagueName, list]) => {
+        const rows = list.map(club => {
+          const checked = isTeamSelected(club.id, lvl.id, club.parentOrgId);
+          const color = getTeamAccentColor(club.id, club.parentOrgId);
+          const sub = club.parentOrgAbbr ? `${club.parentOrgAbbr} affiliate` : lvl.code;
+          const searchStr = `${club.name} ${club.abbr} ${club.parentOrgName} ${club.parentOrgAbbr} ${leagueName}`.toLowerCase();
+          return html`
+            <label class="team-row" style="--team-color: ${color}" data-milb-row="${club.id}" data-search="${searchStr}">
+              <input type="checkbox" class="milb-checkbox" data-team-id="${club.id}" data-sport-id="${lvl.id}" ${checked ? 'checked' : ''} />
+              <span class="team-mini-logo-wrap">
+                ${buildLogoImgHtml(club.id, club.abbr, 'team-mini-logo')}
+              </span>
+              <span class="team-row-text">
+                <span class="team-row-name">${club.name}</span>
+                <span class="team-row-sub">${sub}</span>
+              </span>
+              <span class="team-status-tag" data-milb-status="${club.id}">Off</span>
+            </label>
+          `;
+        });
+
+        return html`
+          <div class="division-block" data-milb-league-block="${leagueName}">
+            <div class="division-header">
+              <span class="division-toggle-label">${leagueName}</span>
+              <span class="division-count">${list.length}</span>
+            </div>
+            <div class="division-teams">${rows}</div>
+          </div>
+        `;
+      });
+
+    sections.push(html`<div class="league-heading">${lvl.label} (${lvl.code})</div>${leagueBlocks}`);
+  }
+
+  setHtml(dom.sidebarMilbList, sections.length > 0
+    ? html`${sections}`
+    : html`<div class="empty-sidebar-note"><p>No Minor League clubs found for ${state.season}.</p></div>`);
+
+  dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
+    cb.addEventListener('change', () => {
+      const id = Number(cb.dataset.teamId);
+      state.milbOverrides.set(id, cb.checked);
+      syncFilterUI();
+      renderCurrentDate();
+    });
+  });
+
+  applySidebarSearch();
+}
+
+export function applySidebarSearch() {
+  const q = state.searchQuery.trim().toLowerCase();
+  const container = state.sidebarTab === 'orgs' ? dom.sidebarDivisions : dom.sidebarMilbList;
+
+  container.querySelectorAll('.team-row').forEach(row => {
+    const hay = row.dataset.search || '';
+    row.classList.toggle('hidden', Boolean(q) && !hay.includes(q));
+  });
+
+  container.querySelectorAll('.division-block').forEach(block => {
+    const anyVisible = block.querySelector('.team-row:not(.hidden)') !== null;
+    block.classList.toggle('hidden', !anyVisible);
+  });
+}
+
+export function setSidebarTab(tab) {
+  state.sidebarTab = tab;
+  const isOrgs = tab === 'orgs';
+  dom.tabOrgsBtn.classList.toggle('active', isOrgs);
+  dom.tabOrgsBtn.setAttribute('aria-selected', String(isOrgs));
+  dom.tabOrgsBtn.tabIndex = isOrgs ? 0 : -1;
+  dom.tabMilbBtn.classList.toggle('active', !isOrgs);
+  dom.tabMilbBtn.setAttribute('aria-selected', String(!isOrgs));
+  dom.tabMilbBtn.tabIndex = isOrgs ? -1 : 0;
+
+  dom.sidebarDivisions.classList.toggle('hidden', !isOrgs);
+  dom.sidebarMilbList.classList.toggle('hidden', isOrgs);
+  dom.orgQuickActions.classList.toggle('hidden', !isOrgs);
+  dom.milbQuickActions.classList.toggle('hidden', isOrgs);
+
+  applySidebarSearch();
+}
+
+export function syncFilterUI() {
+  const orgCount = state.selectedOrgs.size;
+  const hasOverrides = state.milbOverrides.size > 0;
+  const isFiltered = orgCount < MLB_TEAMS.length || hasOverrides;
+
+  dom.filterCountBadge.textContent = hasOverrides ? `${orgCount}*` : String(orgCount);
+  dom.btnSidebarToggle.classList.toggle('is-filtered', isFiltered);
+
+  const levelsStr = Array.from(state.enabledLevels).map(getLevelCode).join(', ');
+  if (orgCount === MLB_TEAMS.length && !hasOverrides) {
+    dom.sidebarSelectionSummary.textContent = `All 30 orgs · ${levelsStr}`;
+  } else if (orgCount === 0 && !hasOverrides) {
+    dom.sidebarSelectionSummary.textContent = `0 orgs · ${levelsStr}`;
+  } else {
+    dom.sidebarSelectionSummary.textContent = `${orgCount} of 30 orgs · ${levelsStr}`;
+  }
+
+  dom.sidebarDivisions.querySelectorAll('.org-checkbox').forEach(cb => {
+    cb.checked = state.selectedOrgs.has(Number(cb.dataset.teamId));
+  });
+
+  dom.sidebarDivisions.querySelectorAll('.division-checkbox').forEach(cb => {
+    const divName = cb.dataset.division;
+    const divTeams = MLB_TEAMS.filter(t => t.division === divName);
+    const checkedCount = divTeams.filter(t => state.selectedOrgs.has(t.id)).length;
+    cb.checked = checkedCount === divTeams.length;
+    cb.indeterminate = checkedCount > 0 && checkedCount < divTeams.length;
+    const countEl = dom.sidebarDivisions.querySelector(`[data-division-count="${CSS.escape(divName)}"]`);
+    if (countEl) countEl.textContent = `${checkedCount}/${divTeams.length}`;
+  });
+
+  dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
+    const id = Number(cb.dataset.teamId);
+    const sp = Number(cb.dataset.sportId);
+    const sched = state.levelCache.get(cacheKey(state.season, sp));
+    const club = sched?.teams?.[id];
+    cb.checked = isTeamSelected(id, sp, club?.parentOrgId);
+  });
+
+  ['AL', 'NL'].forEach(league => {
+    const leagueTeams = MLB_TEAMS.filter(t => t.league === league);
+    const allIn = leagueTeams.every(t => state.selectedOrgs.has(t.id));
+    const btn = league === 'AL' ? dom.btnToggleAL : dom.btnToggleNL;
+    btn.classList.toggle('is-active', allIn);
+  });
+
+  if (state.activeDates.length > 0) {
+    renderTimelineDecorations();
+  }
+}
+
+export function updateSidebarDailyStatuses(dayGames) {
+  const statusMap = new Map();
+  const setStatus = (teamId, next) => {
+    const cur = statusMap.get(teamId);
+    if (cur && cur.cls !== 'status-ppd' && next.cls === 'status-ppd') return;
+    statusMap.set(teamId, next);
+  };
+
+  for (const g of dayGames) {
+    const ppd = isPostponedOrCancelled(g);
+    setStatus(g.home.id, ppd ? { text: 'PPD', cls: 'status-ppd' } : { text: 'Home', cls: 'status-home' });
+    setStatus(g.away.id, ppd ? { text: 'PPD', cls: 'status-ppd' } : { text: 'Away', cls: 'status-away' });
+  }
+
+  for (const team of MLB_TEAMS) {
+    const el = dom.sidebarDivisions.querySelector(`[data-org-status="${team.id}"]`);
+    if (!el) continue;
+    const st = statusMap.get(team.id) || { text: 'Off', cls: '' };
+    el.textContent = st.text;
+    el.className = `team-status-tag ${st.cls}`.trim();
+  }
+
+  dom.sidebarMilbList.querySelectorAll('[data-milb-status]').forEach(el => {
+    const id = Number(el.dataset.milbStatus);
+    const st = statusMap.get(id) || { text: 'Off', cls: '' };
+    el.textContent = st.text;
+    el.className = `team-status-tag ${st.cls}`.trim();
+  });
+}
+
+export function setSidebarOpen(open) {
+  state.sidebarOpen = open;
+  dom.teamSidebar.classList.toggle('is-open', open);
+  if (!open && dom.teamSidebar.contains(document.activeElement)) dom.btnSidebarToggle.focus();
+  dom.teamSidebar.toggleAttribute('inert', !open);
+  dom.btnSidebarToggle.setAttribute('aria-expanded', String(open));
+  dom.sidebarBackdrop.classList.toggle('hidden', !open || window.innerWidth > 880);
+
+  // Keyboard users: move focus into the panel on open, and back to the toggle on close
+  if (open) {
+    setTimeout(() => dom.teamSearchInput?.focus({ preventScroll: true }), 60);
+  }
+
+  // Resize Leaflet cleanly after desktop docked sidebar transition
+  if (view.map && window.innerWidth > 880) {
+    setTimeout(() => view.map.invalidateSize(), 240);
+  }
+}

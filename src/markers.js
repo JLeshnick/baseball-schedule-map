@@ -1,0 +1,858 @@
+import { scheduleUrlSync } from './url.js';
+import { announce } from './ui.js';
+import { MLB_TEAMS, TEAM_BY_ID } from './teams.js';
+import { REGULAR_GAME_TYPES, state, dom, view } from './state.js';
+import { formatDisplayDate, formatLocalFirstPitch, teamLogoUrl, getTeamAccentColor, getLevelCode, html, raw, setHtml, clearHtml } from './utils.js';
+import { cacheKey } from './api.js';
+import { getLoadedSchedulesForEnabledLevels, getVisibleGamesForDate, isTeamSelected, isGameMatchingFilter, isPostponedOrCancelled, isLiveGame, isFinalGame, isRemoteInternationalCoords, detectDayPhase } from './schedule.js';
+import { updateFocusedTeamLegend } from './scrubber.js';
+import { getEffectiveMarkerScale } from './map.js';
+import { openDetailDrawer, closeDetailDrawer, renderDetailDrawerContent } from './detail.js';
+import { updateSidebarDailyStatuses } from './sidebar.js';
+
+export function buildLogoImgHtml(teamId, abbr, sizeClass = 'marker-logo-img') {
+  const label = abbr || 'TM';
+  // Broken images are swapped for the text fallback by a delegated listener (see installLogoFallback).
+  return html`
+    <img
+      class="${sizeClass}"
+      data-team-logo
+      src="${teamLogoUrl(teamId)}"
+      alt="${label}"
+      loading="lazy"
+    /><span class="marker-logo-fallback" style="display:none;">${label}</span>
+  `;
+}
+
+export function formatVenueCityLine(venue) {
+  if (!venue) return '';
+  const locParts = [
+    venue.city,
+    venue.state,
+    venue.country && venue.country !== 'USA' ? venue.country : ''
+  ].filter(Boolean);
+  const cityStr = locParts.join(', ');
+  if (venue.name && cityStr) return `${venue.name} · ${cityStr}`;
+  return venue.name || cityStr || '';
+}
+
+export function computeDeoverlappedPositions(items) {
+  if (!view.map || items.length === 0) return [];
+
+  const zoom = view.map.getZoom();
+
+  // Scale separation & displacement cap by zoom level:
+  // - Far zoom (<= 4): allow natural city overlap; only nudge coincident parks into a tight stack
+  // - Mid zoom (5-6): moderate fan-out capped tightly to land
+  // - Close zoom (>= 7): full separation for dense metro / Spring Training clusters
+  let boxScale = 1.0;
+  let pad = 6;
+  let maxDisp = 120;
+  const leaderThreshold = 2;
+
+  if (zoom <= 4) {
+    boxScale = 0.28;
+    pad = 2;
+    maxDisp = 20;
+  } else if (zoom <= 6) {
+    boxScale = 0.56;
+    pad = 4;
+    maxDisp = 44;
+  }
+
+  const nodes = items.map((item, idx) => {
+    const origin = view.map.latLngToLayerPoint([item.lat, item.lng]);
+    const scale = getEffectiveMarkerScale();
+    return {
+      idx,
+      ox: origin.x,
+      oy: origin.y,
+      x: origin.x,
+      y: origin.y,
+      w: item.w * boxScale * scale,
+      h: item.h * boxScale * scale
+    };
+  });
+
+  const ITERATIONS = zoom <= 4 ? 18 : 34;
+
+  for (let iter = 0; iter < ITERATIONS; iter++) {
+    for (const n of nodes) {
+      n.x += (n.ox - n.x) * 0.1;
+      n.y += (n.oy - n.y) * 0.1;
+    }
+
+    for (let i = 0; i < nodes.length; i++) {
+      const a = nodes[i];
+      for (let j = i + 1; j < nodes.length; j++) {
+        const b = nodes[j];
+        const minDx = (a.w + b.w) * 0.5 + pad;
+        const minDy = (a.h + b.h) * 0.5 + pad;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const absDx = Math.abs(dx);
+        const absDy = Math.abs(dy);
+
+        if (absDx < minDx && absDy < minDy) {
+          const overlapX = minDx - absDx;
+          const overlapY = minDy - absDy;
+
+          let pushX = 0;
+          let pushY = 0;
+
+          if (absDx < 0.01 && absDy < 0.01) {
+            // Coincident coordinates: deterministic compact stack offset
+            const angle = (i * 2.39996) + (j * 1.15);
+            pushX = Math.cos(angle) * minDx * 0.55;
+            pushY = Math.sin(angle) * minDy * 0.55;
+          } else if (overlapX < overlapY) {
+            pushX = (dx >= 0 ? 1 : -1) * overlapX * 0.52;
+          } else {
+            pushY = (dy >= 0 ? 1 : -1) * overlapY * 0.52;
+          }
+
+          a.x -= pushX;
+          a.y -= pushY;
+          b.x += pushX;
+          b.y += pushY;
+        }
+      }
+    }
+
+    // Clamp max pixel displacement so markers never drift into the ocean
+    for (const n of nodes) {
+      const vx = n.x - n.ox;
+      const vy = n.y - n.oy;
+      const dist = Math.hypot(vx, vy);
+      if (dist > maxDisp) {
+        const ratio = maxDisp / dist;
+        n.x = n.ox + vx * ratio;
+        n.y = n.oy + vy * ratio;
+      }
+    }
+  }
+
+  return nodes.map(n => {
+    const dist = Math.hypot(n.x - n.ox, n.y - n.oy);
+    const displaced = dist > leaderThreshold;
+    const latLng = displaced
+      ? view.map.layerPointToLatLng(L.point(n.x, n.y))
+      : L.latLng(items[n.idx].lat, items[n.idx].lng);
+    return {
+      lat: latLng.lat,
+      lng: latLng.lng,
+      showLeader: displaced
+    };
+  });
+}
+
+export function haversineMiles(lat1, lng1, lat2, lng2) {
+  const toRad = d => (d * Math.PI) / 180;
+  const R = 3958.8;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+export function renderFullSeasonSingleTeamRoute(teamKey) {
+  const [spStr, idStr] = teamKey.split('_');
+  const sportId = Number(spStr);
+  const teamId = Number(idStr);
+  const sched = state.levelCache.get(cacheKey(state.season, sportId));
+  if (!sched || state.activeDates.length === 0) {
+    dom.fullRouteMeta.classList.add('hidden');
+    return;
+  }
+
+  const teamInfo = sched.teams?.[teamId] || TEAM_BY_ID.get(teamId);
+  const color = getTeamAccentColor(teamId, teamInfo?.parentOrgId);
+  const stops = [];
+
+  for (const d of state.activeDates) {
+    const games = sched.gamesByDate?.[d] || [];
+    for (const g of games) {
+      if (!state.includeFullCalendar && !REGULAR_GAME_TYPES.has(g.gt)) continue;
+      if (isPostponedOrCancelled(g)) continue;
+      if (g.away.id !== teamId && g.home.id !== teamId) continue;
+
+      const last = stops[stops.length - 1];
+      if (!last || String(last.venueId) !== String(g.venue.id)) {
+        stops.push({
+          date: d,
+          venueId: g.venue.id,
+          lat: g.venue.lat,
+          lng: g.venue.lng
+        });
+      }
+      break;
+    }
+  }
+
+  if (stops.length < 2) {
+    dom.fullRouteMeta.textContent = 'Not enough games to trace route';
+    dom.fullRouteMeta.classList.remove('hidden');
+    return;
+  }
+
+  let totalMiles = 0;
+  for (let k = 0; k < stops.length - 1; k++) {
+    const a = stops[k];
+    const b = stops[k + 1];
+    totalMiles += haversineMiles(a.lat, a.lng, b.lat, b.lng);
+    const isCompleted = b.date <= state.selectedDate;
+
+    L.polyline(
+      [[a.lat, a.lng], [b.lat, b.lng]],
+      {
+        color,
+        weight: isCompleted ? 2.2 : 1.3,
+        opacity: isCompleted ? 0.65 : 0.22,
+        dashArray: isCompleted ? null : '4 6',
+        interactive: false
+      }
+    ).addTo(view.travelLayer);
+
+    L.circleMarker([a.lat, a.lng], {
+      radius: 2.5,
+      color,
+      weight: 1,
+      opacity: isCompleted ? 0.75 : 0.3,
+      fillColor: color,
+      fillOpacity: isCompleted ? 0.65 : 0.25,
+      interactive: false
+    }).addTo(view.travelLayer);
+  }
+
+  const trips = stops.length - 1;
+  dom.fullRouteMeta.textContent = `${trips} ${trips === 1 ? 'trip' : 'trips'} · ~${Math.round(totalMiles).toLocaleString()} mi`;
+  dom.fullRouteMeta.classList.remove('hidden');
+}
+
+export function renderTravelRoutes() {
+  if (!view.travelLayer) return;
+  view.travelLayer.clearLayers();
+
+  if (state.fullSeasonRouteTeamKey) {
+    if (!state.selectedDate || state.activeDates.length === 0) return;
+    renderFullSeasonSingleTeamRoute(state.fullSeasonRouteTeamKey);
+    return;
+  }
+
+  if (dom.fullRouteMeta) dom.fullRouteMeta.classList.add('hidden');
+  if (!state.showTravelRoutes || !state.selectedDate || state.activeDates.length === 0) return;
+
+  const endIdx = state.selectedDateIndex;
+  const startIdx = Math.max(0, endIdx - 28);
+  const schedules = getLoadedSchedulesForEnabledLevels();
+  if (schedules.length === 0) return;
+
+  // Collect chronological venue stops per active team up to selectedDate
+  const teamTrails = new Map(); // `${sportId}_${teamId}` -> { color, stops: [{ lat, lng, venueId }] }
+
+  for (let i = startIdx; i <= endIdx; i++) {
+    const d = state.activeDates[i];
+    for (const sched of schedules) {
+      const games = sched.gamesByDate?.[d] || [];
+      for (const g of games) {
+        if (!state.includeFullCalendar && !REGULAR_GAME_TYPES.has(g.gt)) continue;
+        if (isPostponedOrCancelled(g)) continue;
+
+        for (const side of [g.away, g.home]) {
+          if (!isTeamSelected(side.id, g.sp, side.parentOrgId)) continue;
+          const key = `${g.sp}_${side.id}`;
+          if (!teamTrails.has(key)) {
+            teamTrails.set(key, {
+              color: getTeamAccentColor(side.id, side.parentOrgId),
+              stops: []
+            });
+          }
+          const trail = teamTrails.get(key);
+          const last = trail.stops[trail.stops.length - 1];
+          // Record whenever the team travels to a different ballpark
+          if (!last || String(last.venueId) !== String(g.venue.id)) {
+            trail.stops.push({
+              venueId: g.venue.id,
+              lat: g.venue.lat,
+              lng: g.venue.lng
+            });
+          }
+        }
+      }
+    }
+  }
+
+  const activeTrailCount = Array.from(teamTrails.values()).filter(t => t.stops.length > 1).length;
+  if (activeTrailCount === 0) return;
+
+  // Keep paths subtle when many teams are shown, richer when focused on 1-8 teams
+  const maxOpacity = activeTrailCount <= 4 ? 0.62 : (activeTrailCount <= 10 ? 0.42 : 0.22);
+  const minOpacity = activeTrailCount <= 4 ? 0.14 : 0.07;
+  const weight = activeTrailCount <= 6 ? 2 : 1.35;
+
+  for (const trail of teamTrails.values()) {
+    const recent = trail.stops.slice(-8); // Last 8 ballpark stops
+    if (recent.length < 2) continue;
+
+    const legCount = recent.length - 1;
+    for (let k = 0; k < legCount; k++) {
+      const a = recent[k];
+      const b = recent[k + 1];
+      const progress = (k + 1) / legCount; // 0..1 (newest leg = 1)
+      const opacity = minOpacity + (maxOpacity - minOpacity) * progress;
+
+      L.polyline(
+        [[a.lat, a.lng], [b.lat, b.lng]],
+        {
+          color: trail.color,
+          weight,
+          opacity,
+          dashArray: k === legCount - 1 ? null : '3 5',
+          interactive: false
+        }
+      ).addTo(view.travelLayer);
+
+      // Faint breadcrumb dot at previous ballpark stops
+      if (activeTrailCount <= 10) {
+        L.circleMarker([a.lat, a.lng], {
+          radius: 2.5,
+          color: trail.color,
+          weight: 1,
+          opacity: opacity * 0.9,
+          fillColor: trail.color,
+          fillOpacity: opacity * 0.7,
+          interactive: false
+        }).addTo(view.travelLayer);
+      }
+    }
+  }
+}
+
+export function renderCurrentDate() {
+  if (!state.selectedDate) return;
+
+  const ymd = state.selectedDate;
+  const allDayGames = getVisibleGamesForDate(ymd);
+
+  // Sync scrubber UI
+  dom.dateSlider.value = String(state.selectedDateIndex);
+  dom.datePicker.value = ymd;
+  dom.selectedDateLabel.textContent = formatDisplayDate(ymd);
+  dom.btnPrevDay.disabled = state.selectedDateIndex <= 0;
+  dom.btnNextDay.disabled = state.selectedDateIndex >= state.activeDates.length - 1;
+
+  // Phase & special-day label
+  const phase = detectDayPhase(ymd, allDayGames);
+  dom.phaseBadge.textContent = phase.label;
+  dom.phaseBadge.className = `phase-tag ${phase.className}`.trim();
+
+  const special = state.specialDatesMap.get(ymd);
+  if (special) {
+    dom.specialDayTag.textContent = special.label;
+    dom.specialDayTag.classList.remove('hidden');
+  } else {
+    dom.specialDayTag.classList.add('hidden');
+  }
+
+  // Filter games
+  const allUnfiltered =
+    state.selectedOrgs.size === MLB_TEAMS.length &&
+    state.milbOverrides.size === 0;
+
+  const matchedGames = [];
+  const displayEntries = [];
+
+  for (const game of allDayGames) {
+    if (isGameMatchingFilter(game)) {
+      matchedGames.push(game);
+      displayEntries.push({ game, dimmed: false });
+    } else if (state.dimUnselected && !state.fullSeasonRouteTeamKey) {
+      displayEntries.push({ game, dimmed: true });
+    }
+  }
+
+  // Quiet mono count readout
+  const totalCount = allDayGames.length;
+  const matchedCount = matchedGames.length;
+  const ppdCount = allDayGames.filter(isPostponedOrCancelled).length;
+  const levelNote = state.enabledLevels.size > 1
+    ? ` · ${Array.from(state.enabledLevels).map(getLevelCode).join('+')}`
+    : '';
+
+  let countText = '';
+  if (totalCount === 0) {
+    countText = '0 games';
+  } else if (allUnfiltered) {
+    countText = `${totalCount} ${totalCount === 1 ? 'game' : 'games'}`;
+  } else {
+    countText = `${matchedCount} of ${totalCount} ${totalCount === 1 ? 'game' : 'games'}`;
+  }
+  if (ppdCount > 0 && allUnfiltered) {
+    countText += ` · ${ppdCount} PPD`;
+  }
+  dom.gamesCountLabel.textContent = countText + levelNote;
+
+  // Empty / All-Star break banner
+  if (totalCount === 0) {
+    dom.statusEmptyText.textContent = phase.label === 'All-Star break'
+      ? 'All-Star break — no games scheduled today'
+      : 'No games scheduled on this date';
+    dom.btnJumpNextGame.classList.remove('hidden');
+    dom.statusEmpty.classList.remove('hidden');
+  } else if (matchedCount === 0 && !state.dimUnselected) {
+    const noSelection = state.selectedOrgs.size === 0 && !Array.from(state.milbOverrides.values()).some(Boolean);
+    dom.statusEmptyText.textContent = noSelection
+      ? 'No teams selected in filter'
+      : 'No selected teams play on this date';
+    dom.btnJumpNextGame.classList.toggle('hidden', noSelection);
+    dom.statusEmpty.classList.remove('hidden');
+  } else {
+    dom.statusEmpty.classList.add('hidden');
+  }
+
+  // Assistive tech: slider reads a real date; count changes are announced politely (debounced)
+  dom.dateSlider.setAttribute('aria-valuetext', formatDisplayDate(ymd));
+  if (!state.isPlaying) announce(`${formatDisplayDate(ymd)}: ${countText}`);
+
+  // Update sidebar status tags & cumulative single-team progress
+  updateSidebarDailyStatuses(allDayGames);
+  updateFocusedTeamLegend();
+
+  // Group games by venue (handles doubleheaders & shared venues)
+  const venueGroups = new Map();
+  const occupiedVenueIds = new Set();
+  const activeTeamIdsToday = new Set();
+
+  for (const g of allDayGames) {
+    activeTeamIdsToday.add(g.away.id);
+    activeTeamIdsToday.add(g.home.id);
+  }
+
+  for (const entry of displayEntries) {
+    const v = entry.game.venue;
+    const venueKey = `v-${v.id}-${v.lat.toFixed(3)}-${v.lng.toFixed(3)}`;
+    occupiedVenueIds.add(String(v.id));
+
+    if (!venueGroups.has(venueKey)) {
+      venueGroups.set(venueKey, {
+        key: venueKey,
+        type: 'game',
+        venue: v,
+        entries: [],
+        allDimmed: true
+      });
+    }
+    const grp = venueGroups.get(venueKey);
+    grp.entries.push(entry);
+    if (!entry.dimmed) grp.allDimmed = false;
+  }
+
+  // Build marker items for de-overlapping layout
+  state.currentRenderedVenues = [];
+  const markerSpecs = [];
+  let activeDrawerGroup = null;
+
+  // 1. Off-day teams at home parks (for all enabled levels)
+  if (state.showOffDayTeams || state.fullSeasonRouteTeamKey) {
+    const routeParts = state.fullSeasonRouteTeamKey
+      ? state.fullSeasonRouteTeamKey.split('_').map(Number)
+      : null;
+    for (const sched of getLoadedSchedulesForEnabledLevels()) {
+      if (routeParts && sched.sportId !== routeParts[0]) continue;
+      const candidates = sched.sportId === 1
+        ? MLB_TEAMS.map(t => ({
+            id: t.id,
+            name: t.name,
+            abbr: t.abbr,
+            sportId: 1,
+            parentOrgId: t.id,
+            parentOrgAbbr: t.abbr,
+            color: t.color,
+            venue: sched.homeVenues?.[t.id] || { id: `fallback-${t.id}`, ...t.venue }
+          }))
+        : Object.values(sched.teams || {}).map(t => ({
+            id: t.id,
+            name: t.name,
+            abbr: t.abbr,
+            sportId: sched.sportId,
+            parentOrgId: t.parentOrgId,
+            parentOrgAbbr: t.parentOrgAbbr,
+            color: getTeamAccentColor(t.id, t.parentOrgId),
+            venue: sched.homeVenues?.[t.id] || null
+          }));
+
+      for (const team of candidates) {
+        if (routeParts && team.id !== routeParts[1]) continue;
+        if (!team.venue) continue;
+        if (!routeParts && !isTeamSelected(team.id, team.sportId, team.parentOrgId)) continue;
+        if (activeTeamIdsToday.has(team.id)) continue;
+        if (occupiedVenueIds.has(String(team.venue.id))) continue;
+
+        const offKey = `off-${team.sportId}-${team.id}`;
+        const offGroup = {
+          key: offKey,
+          type: 'offday',
+          team,
+          venue: team.venue
+        };
+
+        if (state.activeVenueKey === offKey) activeDrawerGroup = offGroup;
+
+        markerSpecs.push({
+          kind: 'offday',
+          group: offGroup,
+          lat: team.venue.lat,
+          lng: team.venue.lng,
+          w: 38,
+          h: 38
+        });
+      }
+    }
+  }
+
+  // 2. Active Game Markers
+  const showLevelTagOnMarkers = Array.from(state.enabledLevels).some(id => id !== 1);
+
+  for (const grp of venueGroups.values()) {
+    const games = grp.entries.map(e => e.game);
+    games.sort((a, b) => (a.sp - b.sp) || (a.gnum - b.gnum) || a.dt.localeCompare(b.dt));
+    const isMilb = games[0].sp !== 1;
+
+    if (state.activeVenueKey === grp.key) activeDrawerGroup = grp;
+    if (!grp.allDimmed) state.currentRenderedVenues.push(grp);
+
+    markerSpecs.push({
+      kind: 'game',
+      group: grp,
+      games,
+      isMilb,
+      showLevelTagOnMarkers,
+      lat: grp.venue.lat,
+      lng: grp.venue.lng,
+      w: isMilb ? 56 : 68,
+      h: isMilb ? 34 : 38
+    });
+  }
+
+  state.lastRenderPayload = markerSpecs;
+  renderTravelRoutes();
+  renderMapMarkers(markerSpecs, { animate: true });
+
+  if (state.activeVenueKey) {
+    if (activeDrawerGroup) renderDetailDrawerContent(activeDrawerGroup);
+    else closeDetailDrawer();
+  }
+
+  updateOutOfViewChips();
+  scheduleUrlSync();
+}
+
+export function getLeaderColor(spec, defaultColor) {
+  if (spec.kind === 'game' && !spec.group.allDimmed && spec.games?.[0]) {
+    const primary = spec.games[0];
+    return getTeamAccentColor(primary.home.id, primary.home.parentOrgId);
+  }
+  return defaultColor;
+}
+
+export function createLeaderForRecord(spec, pos, defaultColor) {
+  if (!pos.showLeader) return { leaderLine: null, anchorDot: null };
+  const color = getLeaderColor(spec, defaultColor);
+  const dimmed = spec.kind === 'offday' || spec.group?.allDimmed;
+
+  const leaderLine = L.polyline(
+    [[spec.lat, spec.lng], [pos.lat, pos.lng]],
+    {
+      color,
+      weight: dimmed ? 1 : 1.5,
+      opacity: dimmed ? 0.35 : 0.72,
+      interactive: false
+    }
+  ).addTo(view.leaderLayer);
+
+  const anchorDot = L.circleMarker([spec.lat, spec.lng], {
+    radius: dimmed ? 2.5 : 3.2,
+    color,
+    weight: 1.25,
+    fillColor: state.theme === 'dark' ? '#09090b' : '#ffffff',
+    fillOpacity: 0.95,
+    interactive: false
+  }).addTo(view.leaderLayer);
+
+  return { leaderLine, anchorDot };
+}
+
+export function repositionExistingMarkers() {
+  if (!view.map || !view.leaderLayer || view.activeMarkerRecords.length === 0) return;
+  const specs = view.activeMarkerRecords.map(r => r.spec);
+  const positions = computeDeoverlappedPositions(specs);
+  const defaultColor = state.theme === 'dark' ? '#71717a' : '#a1a1aa';
+
+  view.activeMarkerRecords.forEach((record, idx) => {
+    const pos = positions[idx] || { lat: record.spec.lat, lng: record.spec.lng, showLeader: false };
+    record.marker.setLatLng([pos.lat, pos.lng]);
+
+    if (pos.showLeader) {
+      if (record.leaderLine && record.anchorDot) {
+        record.leaderLine.setLatLngs([[record.spec.lat, record.spec.lng], [pos.lat, pos.lng]]);
+      } else {
+        const created = createLeaderForRecord(record.spec, pos, defaultColor);
+        record.leaderLine = created.leaderLine;
+        record.anchorDot = created.anchorDot;
+      }
+    } else {
+      if (record.leaderLine) {
+        view.leaderLayer.removeLayer(record.leaderLine);
+        record.leaderLine = null;
+      }
+      if (record.anchorDot) {
+        view.leaderLayer.removeLayer(record.anchorDot);
+        record.anchorDot = null;
+      }
+    }
+  });
+}
+
+function wireMarkerInteractions(marker, group, ariaLabel) {
+  marker.on('click', e => {
+    L.DomEvent.stopPropagation(e);
+    openDetailDrawer(group);
+  });
+
+  marker.addTo(view.markerLayer);
+  const el = marker.getElement();
+  if (!el) return;
+  el.setAttribute('aria-label', ariaLabel);
+  el.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      e.stopPropagation();
+      openDetailDrawer(group);
+    }
+  });
+}
+
+export function renderMapMarkers(markerSpecs, { animate = true } = {}) {
+  if (!view.map || !view.markerLayer || !view.leaderLayer) return;
+
+  if (view.haloLayer) view.haloLayer.clearLayers();
+  view.leaderLayer.clearLayers();
+  view.markerLayer.clearLayers();
+  view.activeMarkerRecords = [];
+
+  if (!markerSpecs || markerSpecs.length === 0) return;
+
+  const positions = computeDeoverlappedPositions(markerSpecs);
+  const lineColor = state.theme === 'dark' ? '#71717a' : '#a1a1aa';
+
+  // Compute longitude bounds for a subtle west-to-east bounce stagger
+  let minLng = Infinity;
+  let maxLng = -Infinity;
+  for (const s of markerSpecs) {
+    if (s.lng < minLng) minLng = s.lng;
+    if (s.lng > maxLng) maxLng = s.lng;
+  }
+  const lngSpan = Math.max(1, maxLng - minLng);
+
+  markerSpecs.forEach((spec, idx) => {
+    const pos = positions[idx] || { lat: spec.lat, lng: spec.lng, showLeader: false };
+    const enterDelayMs = animate
+      ? Math.round(((spec.lng - minLng) / lngSpan) * 110)
+      : 0;
+
+    const leaderRefs = createLeaderForRecord(spec, pos, lineColor);
+
+    if (spec.kind === 'offday') {
+      const offGroup = spec.group;
+      const team = offGroup.team;
+      const isSelected = state.activeVenueKey === offGroup.key;
+      const enterCls = animate ? 'is-entering' : '';
+
+      const iconHtml = html`
+        <div class="mlb-offday-marker ${isSelected ? 'is-selected' : ''} ${enterCls}" style="--enter-delay: ${enterDelayMs}ms" data-venue-key="${offGroup.key}">
+          <div class="offday-logo-disc">
+            ${buildLogoImgHtml(team.id, team.abbr)}
+          </div>
+          <span class="offday-tag">${team.sportId === 1 ? 'OFF' : `${getLevelCode(team.sportId)} OFF`}</span>
+        </div>
+      `;
+
+      const marker = L.marker([pos.lat, pos.lng], {
+        icon: L.divIcon({
+          className: 'mlb-div-icon',
+          html: iconHtml.value,
+          iconSize: [0, 0],
+          iconAnchor: [0, 0]
+        }),
+        zIndexOffset: isSelected ? 500 : -200
+      });
+
+      marker.bindTooltip(
+        html`<div class="mlb-tooltip-title">${team.name} · Off day</div>
+         <div class="mlb-tooltip-sub">${formatVenueCityLine(team.venue)}</div>`.value,
+        { direction: 'top', offset: [0, -38], className: 'mlb-tooltip' }
+      );
+
+      wireMarkerInteractions(
+        marker,
+        offGroup,
+        `${team.name}, off day, ${formatVenueCityLine(team.venue)}`
+      );
+      view.activeMarkerRecords.push({
+        spec,
+        marker,
+        leaderLine: leaderRefs.leaderLine,
+        anchorDot: leaderRefs.anchorDot
+      });
+      return;
+    }
+
+    // Game marker
+    const { group: grp, games, isMilb, showLevelTagOnMarkers } = spec;
+    const primary = games[0];
+    const isDoubleheader = games.length > 1;
+    const allPostponed = games.every(isPostponedOrCancelled);
+    const anyLive = games.some(isLiveGame);
+    const isSelected = state.activeVenueKey === grp.key;
+
+    const homeColor = getTeamAccentColor(primary.home.id, primary.home.parentOrgId);
+    const classes = ['mlb-marker'];
+    if (isMilb) classes.push('is-milb');
+    if (grp.allDimmed) classes.push('is-dimmed');
+    if (allPostponed) classes.push('is-postponed');
+    if (isSelected) classes.push('is-selected');
+    if (animate) classes.push('is-entering');
+
+    const badgeHtml = [];
+    if (isDoubleheader) {
+      badgeHtml.push(html`<span class="marker-badge marker-badge-dh" title="Doubleheader (${games.length} games)">${games.length}x</span>`);
+    } else if (allPostponed) {
+      badgeHtml.push(html`<span class="marker-badge marker-badge-ppd" title="Postponed">PPD</span>`);
+    }
+    if (showLevelTagOnMarkers && isMilb) {
+      badgeHtml.push(html`<span class="marker-badge marker-badge-level">${getLevelCode(primary.sp)}</span>`);
+    }
+    if (anyLive) {
+      badgeHtml.push(html`<span class="marker-live-dot" title="Game in progress"></span>`);
+    }
+
+    const iconHtml = html`
+      <div class="${classes.join(' ')}" style="--home-color: ${homeColor}; --enter-delay: ${enterDelayMs}ms" data-venue-key="${grp.key}">
+        <span class="marker-logo-disc">
+          ${buildLogoImgHtml(primary.away.id, primary.away.abbr)}
+        </span>
+        <span class="marker-at">@</span>
+        <span class="marker-logo-disc">
+          ${buildLogoImgHtml(primary.home.id, primary.home.abbr)}
+        </span>
+        ${badgeHtml}
+      </div>
+    `;
+
+    const baseZ = isMilb ? 100 : 250;
+    const zOffset = isSelected ? 1000 : (grp.allDimmed ? 10 : (anyLive ? baseZ + 200 : baseZ));
+
+    // Subtle stadium ground halo on the field at the ballpark coordinates
+    if (view.haloLayer && !grp.allDimmed) {
+      L.circleMarker([grp.venue.lat, grp.venue.lng], {
+        radius: isMilb ? 7 : 10,
+        color: anyLive ? '#22c55e' : homeColor,
+        weight: anyLive ? 1.5 : 1,
+        opacity: anyLive ? 0.65 : 0.3,
+        fillColor: anyLive ? '#22c55e' : homeColor,
+        fillOpacity: anyLive ? 0.16 : 0.08,
+        interactive: false
+      }).addTo(view.haloLayer);
+    }
+
+    const marker = L.marker([pos.lat, pos.lng], {
+      icon: L.divIcon({
+        className: 'mlb-div-icon',
+        html: iconHtml.value,
+        iconSize: [0, 0],
+        iconAnchor: [0, 0]
+      }),
+      zIndexOffset: zOffset
+    });
+
+    const tooltipLines = games.map(g => {
+      const prefix = showLevelTagOnMarkers ? `[${getLevelCode(g.sp)}] ` : '';
+      const scorePart = (isFinalGame(g) || isLiveGame(g)) && g.away.score !== null && g.home.score !== null
+        ? `${g.away.abbr} ${g.away.score}-${g.home.score} ${g.home.abbr}`
+        : `${g.away.abbr} @ ${g.home.abbr}`;
+      const statusPart = isPostponedOrCancelled(g)
+        ? g.dst
+        : isFinalGame(g)
+          ? 'Final'
+          : isLiveGame(g)
+            ? 'Live'
+            : formatLocalFirstPitch(g.dt, g.tba);
+      return html`<div class="mlb-tooltip-title">${prefix + scorePart} · ${statusPart}</div>`;
+    });
+
+    marker.bindTooltip(
+      html`${tooltipLines}<div class="mlb-tooltip-sub">${formatVenueCityLine(grp.venue)}</div>`.value,
+      { direction: 'top', offset: [0, -38], className: 'mlb-tooltip' }
+    );
+
+    wireMarkerInteractions(
+      marker,
+      grp,
+      `${primary.away.name} at ${primary.home.name}${games.length > 1 ? `, ${games.length} games` : ''}, ${formatVenueCityLine(grp.venue)}`
+    );
+    view.activeMarkerRecords.push({
+      spec,
+      marker,
+      leaderLine: leaderRefs.leaderLine,
+      anchorDot: leaderRefs.anchorDot
+    });
+  });
+}
+
+export function updateOutOfViewChips() {
+  if (!view.map || state.currentRenderedVenues.length === 0) {
+    dom.outOfViewBar.classList.add('hidden');
+    clearHtml(dom.outOfViewBar);
+    return;
+  }
+
+  const bounds = view.map.getBounds();
+  const remoteOffscreen = state.currentRenderedVenues.filter(grp => {
+    const { lat, lng } = grp.venue;
+    return isRemoteInternationalCoords(lat, lng) && !bounds.contains([lat, lng]);
+  });
+
+  if (remoteOffscreen.length === 0) {
+    dom.outOfViewBar.classList.add('hidden');
+    clearHtml(dom.outOfViewBar);
+    return;
+  }
+
+  const pinSvg = raw(`<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`);
+
+  setHtml(dom.outOfViewBar, html`${remoteOffscreen.map(grp => {
+    const g = grp.entries[0].game;
+    const city = grp.venue.city || grp.venue.name;
+    return html`
+      <button type="button" class="out-of-view-chip" data-lat="${grp.venue.lat}" data-lng="${grp.venue.lng}" data-key="${grp.key}">
+        ${pinSvg}
+        <span>${g.away.abbr} @ ${g.home.abbr} in ${city}</span>
+      </button>
+    `;
+  })}`);
+
+  dom.outOfViewBar.classList.remove('hidden');
+
+  dom.outOfViewBar.querySelectorAll('.out-of-view-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const lat = Number(btn.dataset.lat);
+      const lng = Number(btn.dataset.lng);
+      const key = btn.dataset.key;
+      view.map.flyTo([lat, lng], 6, { duration: 0.8 });
+      const found = state.currentRenderedVenues.find(v => v.key === key);
+      if (found) openDetailDrawer(found);
+    });
+  });
+}

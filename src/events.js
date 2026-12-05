@@ -1,0 +1,239 @@
+import { LEVELS, MLB_TEAMS } from './teams.js';
+import { state, dom, view } from './state.js';
+import { html, setHtml } from './utils.js';
+import { cacheKey } from './api.js';
+import { pickDefaultDate, loadEnabledLevels, toggleLevel, setLevelsPreset, rebuildActiveDateRange } from './schedule.js';
+import { renderTimelineDecorations, setDateByIndex, setDateByYMD, stopTimelapse, toggleTimelapse, setPlaySpeed, jumpToNextGameDay } from './scrubber.js';
+import { setMarkerSize, applyTheme, setMapStyle, resetMapView } from './map.js';
+import { renderTravelRoutes, renderCurrentDate } from './markers.js';
+import { closeDetailDrawer } from './detail.js';
+import { applySidebarSearch, setSidebarTab, syncFilterUI, setSidebarOpen } from './sidebar.js';
+import { openShortcutsHelp } from './ui.js';
+
+// --------------------------------------------------------------------------
+// 12. Season Dropdown & Event Wiring
+// --------------------------------------------------------------------------
+export function populateSeasonSelect() {
+  const nowYear = new Date().getFullYear();
+  const seasons = new Set([2025, 2026, 2027, nowYear, nowYear + 1, state.season]);
+  const sorted = Array.from(seasons).sort((a, b) => a - b);
+
+  setHtml(dom.seasonSelect, html`${sorted.map(yr => html`<option value="${yr}">${yr}</option>`)}`);
+  dom.seasonSelect.value = String(state.season);
+}
+
+export function populateFullSeasonRouteSelect() {
+  if (!dom.selectFullSeasonRoute) return;
+  const prev = state.fullSeasonRouteTeamKey;
+
+  const mlbOpts = MLB_TEAMS
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(t => html`<option value="1_${t.id}">${t.name}</option>`);
+
+  const milbGroups = [];
+  for (const lvl of LEVELS) {
+    if (lvl.id === 1 || !state.enabledLevels.has(lvl.id)) continue;
+    const sched = state.levelCache.get(cacheKey(state.season, lvl.id));
+    const clubs = Object.values(sched?.teams || {}).sort((a, b) => a.name.localeCompare(b.name));
+    if (clubs.length === 0) continue;
+    const opts = clubs
+      .map(c => html`<option value="${lvl.id}_${c.id}">${c.name} (${lvl.code})</option>`);
+    milbGroups.push(html`<optgroup label="${`${lvl.label} (${lvl.code})`}">${opts}</optgroup>`);
+  }
+
+  setHtml(dom.selectFullSeasonRoute, html`
+    <option value="">Off (recent trail only)</option>
+    <optgroup label="MLB">${mlbOpts}</optgroup>
+    ${milbGroups}
+  `);
+
+  const hasPrev = Array.from(dom.selectFullSeasonRoute.options).some(o => o.value === prev);
+  state.fullSeasonRouteTeamKey = hasPrev ? prev : '';
+  dom.selectFullSeasonRoute.value = state.fullSeasonRouteTeamKey;
+}
+
+export function bindEvents() {
+  dom.btnSidebarToggle.addEventListener('click', () => setSidebarOpen(!state.sidebarOpen));
+  dom.btnSidebarClose.addEventListener('click', () => setSidebarOpen(false));
+  dom.sidebarBackdrop.addEventListener('click', () => setSidebarOpen(false));
+
+  // Sidebar level checkboxes
+  document.querySelectorAll('.sidebar-level-cb').forEach(cb => {
+    cb.addEventListener('change', () => toggleLevel(Number(cb.dataset.sportId), cb.checked));
+  });
+
+  dom.btnLevelsMlb.addEventListener('click', () => setLevelsPreset([1]));
+  dom.btnLevelsMilb.addEventListener('click', () => setLevelsPreset([11, 12, 13, 14]));
+  dom.btnLevelsAll.addEventListener('click', () => setLevelsPreset([1, 11, 12, 13, 14]));
+
+  // Sidebar sub-tabs
+  dom.tabOrgsBtn.addEventListener('click', () => setSidebarTab('orgs'));
+  document.getElementById('sidebar-tablist').addEventListener('keydown', e => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    const next = e.key === 'ArrowLeft' || e.key === 'Home' ? 'orgs' : 'milb';
+    // two tabs: left/home -> first, right/end -> last
+    setSidebarTab(next);
+    (next === 'orgs' ? dom.tabOrgsBtn : dom.tabMilbBtn).focus();
+    e.preventDefault();
+  });
+  dom.tabMilbBtn.addEventListener('click', () => setSidebarTab('milb'));
+
+  dom.teamSearchInput.addEventListener('input', () => {
+    state.searchQuery = dom.teamSearchInput.value;
+    applySidebarSearch();
+  });
+
+  dom.seasonSelect.addEventListener('change', () => {
+    closeDetailDrawer();
+    state.season = Number(dom.seasonSelect.value);
+    loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: false, preferResetDate: true });
+  });
+
+  dom.toggleFullCalendar.addEventListener('change', () => {
+    stopTimelapse();
+    state.includeFullCalendar = dom.toggleFullCalendar.checked;
+    rebuildActiveDateRange({ preferResetDate: false });
+    renderCurrentDate();
+  });
+
+  dom.selectMapStyle.addEventListener('change', () => {
+    setMapStyle(dom.selectMapStyle.value);
+  });
+
+  document.querySelectorAll('.marker-size-btn').forEach(btn => {
+    btn.addEventListener('click', () => setMarkerSize(btn.dataset.size));
+  });
+
+  dom.btnResetView.addEventListener('click', resetMapView);
+
+  dom.btnRefreshData.addEventListener('click', () => {
+    loadEnabledLevels({ forceRefresh: true, allowSeasonFallback: false, preferResetDate: false });
+  });
+
+  dom.btnThemeToggle.addEventListener('click', () => {
+    applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+  });
+
+  dom.btnShortcuts.addEventListener('click', openShortcutsHelp);
+  dom.btnRetryStale.addEventListener('click', () => {
+    loadEnabledLevels({ forceRefresh: true, allowSeasonFallback: false, preferResetDate: false });
+  });
+
+  dom.btnRetryFetch.addEventListener('click', () => {
+    loadEnabledLevels({ forceRefresh: true, allowSeasonFallback: false, preferResetDate: false });
+  });
+
+  dom.btnJumpNextGame.addEventListener('click', jumpToNextGameDay);
+  dom.btnDetailClose.addEventListener('click', closeDetailDrawer);
+
+  // Org quick actions
+  dom.btnSelectAll.addEventListener('click', () => {
+    MLB_TEAMS.forEach(t => state.selectedOrgs.add(t.id));
+    state.milbOverrides.clear();
+    syncFilterUI();
+    renderCurrentDate();
+  });
+
+  dom.btnClearAll.addEventListener('click', () => {
+    state.selectedOrgs.clear();
+    state.milbOverrides.clear();
+    syncFilterUI();
+    renderCurrentDate();
+  });
+
+  const toggleLeague = league => {
+    const leagueTeams = MLB_TEAMS.filter(t => t.league === league);
+    const allIn = leagueTeams.every(t => state.selectedOrgs.has(t.id));
+    leagueTeams.forEach(t => {
+      if (allIn) state.selectedOrgs.delete(t.id);
+      else state.selectedOrgs.add(t.id);
+    });
+    state.milbOverrides.clear();
+    syncFilterUI();
+    renderCurrentDate();
+  };
+
+  dom.btnToggleAL.addEventListener('click', () => toggleLeague('AL'));
+  dom.btnToggleNL.addEventListener('click', () => toggleLeague('NL'));
+
+  // MiLB club quick actions
+  dom.btnMilbSelectAll.addEventListener('click', () => {
+    dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
+      state.milbOverrides.set(Number(cb.dataset.teamId), true);
+    });
+    syncFilterUI();
+    renderCurrentDate();
+  });
+
+  dom.btnMilbClearAll.addEventListener('click', () => {
+    dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
+      state.milbOverrides.set(Number(cb.dataset.teamId), false);
+    });
+    syncFilterUI();
+    renderCurrentDate();
+  });
+
+  dom.toggleTravelRoutes.addEventListener('change', () => {
+    state.showTravelRoutes = dom.toggleTravelRoutes.checked;
+    renderTravelRoutes();
+  });
+
+  dom.selectFullSeasonRoute.addEventListener('change', () => {
+    state.fullSeasonRouteTeamKey = dom.selectFullSeasonRoute.value;
+    renderTimelineDecorations();
+    renderCurrentDate();
+  });
+
+  dom.toggleOffDayTeams.addEventListener('change', () => {
+    state.showOffDayTeams = dom.toggleOffDayTeams.checked;
+    renderCurrentDate();
+  });
+
+  dom.toggleDimUnselected.addEventListener('change', () => {
+    state.dimUnselected = dom.toggleDimUnselected.checked;
+    renderCurrentDate();
+  });
+
+  // Scrubber & transport
+  dom.dateSlider.addEventListener('input', () => {
+    stopTimelapse();
+    setDateByIndex(Number(dom.dateSlider.value));
+  });
+
+  dom.datePicker.addEventListener('change', () => {
+    stopTimelapse();
+    if (dom.datePicker.value) setDateByYMD(dom.datePicker.value);
+  });
+
+  dom.btnPrevDay.addEventListener('click', () => {
+    stopTimelapse();
+    setDateByIndex(state.selectedDateIndex - 1);
+  });
+
+  dom.btnNextDay.addEventListener('click', () => {
+    stopTimelapse();
+    setDateByIndex(state.selectedDateIndex + 1);
+  });
+
+  dom.btnPlayPause.addEventListener('click', toggleTimelapse);
+
+  dom.speedBtns.forEach(btn => {
+    btn.addEventListener('click', () => setPlaySpeed(Number(btn.dataset.speed)));
+  });
+
+  dom.btnJumpAnchor.addEventListener('click', () => {
+    stopTimelapse();
+    if (state.activeDates.length === 0) return;
+    const target = pickDefaultDate(state.activeDates);
+    if (target) setDateByYMD(target);
+  });
+
+  window.addEventListener('resize', () => {
+    if (state.sidebarOpen) {
+      dom.sidebarBackdrop.classList.toggle('hidden', window.innerWidth > 880);
+    }
+    if (view.map) view.map.invalidateSize();
+    if (state.activeDates.length > 0) renderTimelineDecorations();
+  });
+}

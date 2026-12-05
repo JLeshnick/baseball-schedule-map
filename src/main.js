@@ -1,0 +1,159 @@
+import { dom } from './state.js';
+import { html, setHtml } from './utils.js';
+import { applyUrlState } from './url.js';
+import { bindKeyboardShortcuts, SHORTCUTS, updateStaleBanner, updateFreshnessLabel } from './ui.js';
+import { bindDrawerSwipe } from './detail.js';
+import { startLiveRefresh } from './api.js';
+import { loadEnabledLevels } from './schedule.js';
+import { initMap } from './map.js';
+import { syncLevelControlsUI, buildOrgSidebarList, rebuildMilbSidebarList } from './sidebar.js';
+import { populateSeasonSelect, populateFullSeasonRouteSelect, bindEvents } from './events.js';
+
+// --------------------------------------------------------------------------
+// 13. Bootstrap
+// --------------------------------------------------------------------------
+export function cacheDomReferences() {
+  dom.seasonSelect = document.getElementById('season-select');
+  dom.toggleFullCalendar = document.getElementById('toggle-full-calendar');
+  dom.btnSidebarToggle = document.getElementById('btn-sidebar-toggle');
+  dom.btnSidebarClose = document.getElementById('btn-sidebar-close');
+  dom.filterCountBadge = document.getElementById('filter-count-badge');
+  dom.selectMapStyle = document.getElementById('select-map-style');
+  dom.btnResetView = document.getElementById('btn-reset-view');
+  dom.btnRefreshData = document.getElementById('btn-refresh-data');
+  dom.btnThemeToggle = document.getElementById('btn-theme-toggle');
+
+  dom.btnLevelsMlb = document.getElementById('btn-levels-mlb');
+  dom.btnLevelsMilb = document.getElementById('btn-levels-milb');
+  dom.btnLevelsAll = document.getElementById('btn-levels-all');
+  dom.tabOrgsBtn = document.getElementById('tab-orgs-btn');
+  dom.tabMilbBtn = document.getElementById('tab-milb-btn');
+  dom.teamSearchInput = document.getElementById('team-search-input');
+  dom.orgQuickActions = document.getElementById('org-quick-actions');
+  dom.milbQuickActions = document.getElementById('milb-quick-actions');
+  dom.btnMilbSelectAll = document.getElementById('btn-milb-select-all');
+  dom.btnMilbClearAll = document.getElementById('btn-milb-clear-all');
+
+  dom.statusLoading = document.getElementById('status-loading');
+  dom.statusLoadingText = document.getElementById('status-loading-text');
+  dom.statusError = document.getElementById('status-error');
+  dom.statusErrorText = document.getElementById('status-error-text');
+  dom.btnRetryFetch = document.getElementById('btn-retry-fetch');
+  dom.statusEmpty = document.getElementById('status-empty');
+  dom.statusEmptyText = document.getElementById('status-empty-text');
+  dom.btnJumpNextGame = document.getElementById('btn-jump-next-game');
+  dom.outOfViewBar = document.getElementById('out-of-view-bar');
+
+  dom.sidebarBackdrop = document.getElementById('sidebar-backdrop');
+  dom.teamSidebar = document.getElementById('team-sidebar');
+  dom.sidebarSelectionSummary = document.getElementById('sidebar-selection-summary');
+  dom.sidebarDivisions = document.getElementById('sidebar-divisions');
+  dom.sidebarMilbList = document.getElementById('sidebar-milb-list');
+  dom.btnSelectAll = document.getElementById('btn-select-all');
+  dom.btnClearAll = document.getElementById('btn-clear-all');
+  dom.btnToggleAL = document.getElementById('btn-toggle-al');
+  dom.btnToggleNL = document.getElementById('btn-toggle-nl');
+  dom.toggleTravelRoutes = document.getElementById('toggle-travel-routes');
+  dom.selectFullSeasonRoute = document.getElementById('select-full-season-route');
+  dom.fullRouteMeta = document.getElementById('full-route-meta');
+  dom.toggleOffDayTeams = document.getElementById('toggle-off-day-teams');
+  dom.toggleDimUnselected = document.getElementById('toggle-dim-unselected');
+
+  dom.detailDrawer = document.getElementById('detail-drawer');
+  dom.detailBadges = document.getElementById('detail-badges');
+  dom.detailVenueName = document.getElementById('detail-venue-name');
+  dom.detailVenueLocation = document.getElementById('detail-venue-location');
+  dom.detailBody = document.getElementById('detail-body');
+  dom.btnDetailClose = document.getElementById('btn-detail-close');
+
+  dom.phaseBadge = document.getElementById('phase-badge');
+  dom.specialDayTag = document.getElementById('special-day-tag');
+  dom.timelineLegend = document.getElementById('timeline-legend');
+  dom.legendSwatchHome = document.getElementById('legend-swatch-home');
+  dom.legendSwatchAway = document.getElementById('legend-swatch-away');
+  dom.legendHomeCount = document.getElementById('legend-home-count');
+  dom.legendAwayCount = document.getElementById('legend-away-count');
+  dom.legendGameProgress = document.getElementById('legend-game-progress');
+  dom.selectedDateLabel = document.getElementById('selected-date-label');
+  dom.gamesCountLabel = document.getElementById('games-count-label');
+  dom.timezoneHint = document.getElementById('timezone-hint');
+  dom.rangeStartLabel = document.getElementById('range-start-label');
+  dom.rangeEndLabel = document.getElementById('range-end-label');
+  dom.scrubberTicks = document.getElementById('scrubber-ticks');
+  dom.scrubberHistogram = document.getElementById('scrubber-histogram');
+  dom.dateSlider = document.getElementById('date-slider');
+  dom.datePicker = document.getElementById('date-picker');
+  dom.btnPrevDay = document.getElementById('btn-prev-day');
+  dom.btnNextDay = document.getElementById('btn-next-day');
+  dom.btnPlayPause = document.getElementById('btn-play-pause');
+  dom.playIcon = dom.btnPlayPause.querySelector('.icon-play');
+  dom.pauseIcon = dom.btnPlayPause.querySelector('.icon-pause');
+  dom.playPauseLabel = document.getElementById('play-pause-label');
+  dom.speedBtns = Array.from(document.querySelectorAll('.speed-btn'));
+  dom.btnJumpAnchor = document.getElementById('btn-jump-anchor');
+  dom.statusStale = document.getElementById('status-stale');
+  dom.btnRetryStale = document.getElementById('btn-retry-stale');
+  dom.srAnnouncer = document.getElementById('sr-announcer');
+  dom.shortcutsDialog = document.getElementById('shortcuts-dialog');
+  dom.shortcutsList = document.getElementById('shortcuts-list');
+  dom.btnShortcuts = document.getElementById('btn-shortcuts');
+  dom.detailGrab = document.getElementById('detail-grab');
+}
+
+/** Swap broken team-logo images for their text fallback (replaces inline onerror handlers). */
+function installLogoFallback() {
+  document.addEventListener('error', e => {
+    const img = e.target;
+    if (!(img instanceof HTMLImageElement) || !img.hasAttribute('data-team-logo')) return;
+    img.style.display = 'none';
+    const fallback = img.nextElementSibling;
+    if (fallback) fallback.style.display = 'inline';
+  }, true); // error events don't bubble — capture instead
+}
+
+function renderShortcutsList() {
+  if (!dom.shortcutsList) return;
+  setHtml(dom.shortcutsList, html`${SHORTCUTS.map(s => html`<div><dt><kbd>${s.keys}</kbd></dt><dd>${s.label}</dd></div>`)}`);
+}
+
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  if (location.protocol !== 'https:' && location.hostname !== 'localhost') return;
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {
+      // Offline support is a progressive enhancement
+    });
+  });
+}
+
+export function init() {
+  cacheDomReferences();
+  const fromUrl = applyUrlState();
+  installLogoFallback();
+  populateSeasonSelect();
+  populateFullSeasonRouteSelect();
+  buildOrgSidebarList();
+  rebuildMilbSidebarList();
+  syncLevelControlsUI();
+  initMap();
+  bindEvents();
+  bindKeyboardShortcuts();
+  bindDrawerSwipe();
+  renderShortcutsList();
+  updateFreshnessLabel();
+
+  // A deep-linked season must be honoured even if it has no games; otherwise fall back to last year
+  loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: !fromUrl.season, preferResetDate: !fromUrl.date })
+    .then(() => {
+      updateStaleBanner();
+      updateFreshnessLabel();
+      startLiveRefresh();
+    });
+  registerServiceWorker();
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init);
+} else {
+  init();
+}

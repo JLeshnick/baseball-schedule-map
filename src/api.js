@@ -1,0 +1,449 @@
+import { CACHE_PREFIX, state } from './state.js';
+import { MLB_TEAMS, TEAM_BY_ID, SPECIAL_VENUE_COORDS } from './teams.js';
+import { getLevelLabel, getTodayYMD } from './utils.js';
+import { renderCurrentDate } from './markers.js';
+import { isLiveGame, isFinalGame, isPostponedOrCancelled, getVisibleGamesForDate } from './schedule.js';
+import { updateFreshnessLabel, updateStaleBanner } from './ui.js';
+
+// --------------------------------------------------------------------------
+// 4. Caching & Multi-Level MLB Stats API Fetching (Zero API Keys)
+// --------------------------------------------------------------------------
+export function cacheKey(season, sportId) {
+  return `${season}_${sportId}`;
+}
+
+export function getCacheTTLMs(season) {
+  const currentYear = new Date().getFullYear();
+  if (season < currentYear) return 7 * 24 * 60 * 60 * 1000;
+  if (season === currentYear) return 15 * 60 * 1000;
+  return 12 * 60 * 60 * 1000;
+}
+
+export function readLocalCache(season, sportId, { allowStale = false } = {}) {
+  try {
+    const raw = localStorage.getItem(CACHE_PREFIX + cacheKey(season, sportId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || parsed.v !== 2 || !parsed.gamesByDate) return null;
+    if (!allowStale && Date.now() - (parsed.fetchedAt || 0) > getCacheTTLMs(season)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function writeLocalCache(season, sportId, normalized) {
+  const key = CACHE_PREFIX + cacheKey(season, sportId);
+  const serialized = JSON.stringify(normalized);
+  try {
+    localStorage.setItem(key, serialized);
+  } catch {
+    // Evict older cached level entries and retry once
+    try {
+      const entries = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && (k.startsWith(CACHE_PREFIX) || k.startsWith('mlb_sched_map_v1_')) && k !== key) {
+          entries.push(k);
+        }
+      }
+      entries.forEach(k => localStorage.removeItem(k));
+      localStorage.setItem(key, serialized);
+    } catch {
+      // In-memory cache still keeps scrubbing instantaneous
+    }
+  }
+}
+
+export function resolveCoordinates(apiVenue, homeTeamId, sportId, extraVenueCoords) {
+  const coords = apiVenue?.location?.defaultCoordinates;
+  if (
+    coords &&
+    typeof coords.latitude === 'number' &&
+    typeof coords.longitude === 'number' &&
+    !Number.isNaN(coords.latitude) &&
+    !Number.isNaN(coords.longitude)
+  ) {
+    return {
+      lat: coords.latitude,
+      lng: coords.longitude,
+      city: apiVenue.location.city || '',
+      state: apiVenue.location.stateAbbrev || apiVenue.location.state || '',
+      country: apiVenue.location.country || 'USA'
+    };
+  }
+
+  // Check fetched venue-location fallback map (used if MiLB venue omitted coords in schedule)
+  if (apiVenue?.id && extraVenueCoords?.has(apiVenue.id)) {
+    return extraVenueCoords.get(apiVenue.id);
+  }
+
+  // Check supplemental neutral-site dictionary
+  const vNameLower = (apiVenue?.name || '').toLowerCase();
+  for (const [needle, info] of Object.entries(SPECIAL_VENUE_COORDS)) {
+    if (vNameLower.includes(needle)) {
+      return {
+        lat: info.lat,
+        lng: info.lng,
+        city: apiVenue?.location?.city || info.city,
+        state: apiVenue?.location?.stateAbbrev || info.state,
+        country: apiVenue?.location?.country || info.country
+      };
+    }
+  }
+
+  // Fallback to MLB team's hardcoded ballpark coordinates
+  if (sportId === 1) {
+    const homeTeam = TEAM_BY_ID.get(homeTeamId);
+    if (homeTeam?.venue) {
+      return {
+        lat: homeTeam.venue.lat,
+        lng: homeTeam.venue.lng,
+        city: apiVenue?.location?.city || homeTeam.venue.city,
+        state: apiVenue?.location?.stateAbbrev || homeTeam.venue.state,
+        country: apiVenue?.location?.country || homeTeam.venue.country
+      };
+    }
+  }
+
+  return null;
+}
+
+export async function fetchMissingVenueCoords(venueIds) {
+  const mapCoords = new Map();
+  if (!venueIds || venueIds.length === 0) return mapCoords;
+
+  // Fetch in small batches to stay well within URL limits
+  const unique = Array.from(new Set(venueIds));
+  for (let i = 0; i < unique.length; i += 40) {
+    const chunk = unique.slice(i, i + 40);
+    try {
+      const url = `https://statsapi.mlb.com/api/v1/venues?venueIds=${chunk.join(',')}&hydrate=location`;
+      const json = await fetchJsonWithRetry(url, { retries: 1 });
+      for (const v of (json?.venues || [])) {
+        const c = v.location?.defaultCoordinates;
+        if (c && typeof c.latitude === 'number' && typeof c.longitude === 'number') {
+          mapCoords.set(v.id, {
+            lat: c.latitude,
+            lng: c.longitude,
+            city: v.location.city || '',
+            state: v.location.stateAbbrev || v.location.state || '',
+            country: v.location.country || 'USA'
+          });
+        }
+      }
+    } catch {
+      // Non-fatal fallback
+    }
+  }
+  return mapCoords;
+}
+
+export async function normalizeSchedulePayload(season, sportId, rawJson) {
+  const datesArr = Array.isArray(rawJson?.dates) ? rawJson.dates : [];
+
+  // Identify any venues missing coordinates in schedule payload (occasional in MiLB)
+  const missingVenueIds = [];
+  for (const dateEntry of datesArr) {
+    for (const g of (dateEntry.games || [])) {
+      const c = g.venue?.location?.defaultCoordinates;
+      if ((!c || typeof c.latitude !== 'number') && g.venue?.id) {
+        missingVenueIds.push(g.venue.id);
+      }
+    }
+  }
+
+  const extraVenueCoords = missingVenueIds.length > 0 && sportId !== 1
+    ? await fetchMissingVenueCoords(missingVenueIds)
+    : new Map();
+
+  const gamesByDate = {};
+  const teamsDict = {};
+  const homeVenueFreq = new Map();
+
+  const registerTeam = (teamObj) => {
+    if (!teamObj?.id) return;
+    if (teamsDict[teamObj.id]) return;
+    const knownMlb = TEAM_BY_ID.get(teamObj.id);
+    const parentId = teamObj.parentOrgId || (sportId === 1 ? teamObj.id : null);
+    const parentMeta = parentId ? TEAM_BY_ID.get(parentId) : null;
+    teamsDict[teamObj.id] = {
+      id: teamObj.id,
+      name: teamObj.name || knownMlb?.name || `Team ${teamObj.id}`,
+      abbr: teamObj.abbreviation || knownMlb?.abbr || (teamObj.name || 'TM').slice(0, 3).toUpperCase(),
+      sportId,
+      parentOrgId: parentId,
+      parentOrgAbbr: parentMeta?.abbr || '',
+      parentOrgName: teamObj.parentOrgName || parentMeta?.name || '',
+      leagueName: teamObj.league?.name || (knownMlb ? (knownMlb.league === 'AL' ? 'American League' : 'National League') : getLevelLabel(sportId)),
+      divisionName: teamObj.division?.name || knownMlb?.division || ''
+    };
+  };
+
+  for (const dateEntry of datesArr) {
+    const dateStr = dateEntry.date;
+    if (!dateStr || !Array.isArray(dateEntry.games)) continue;
+
+    const list = [];
+    for (const g of dateEntry.games) {
+      const homeTeamObj = g.teams?.home?.team;
+      const awayTeamObj = g.teams?.away?.team;
+      if (!homeTeamObj?.id || !awayTeamObj?.id) continue;
+
+      const homeId = homeTeamObj.id;
+      const awayId = awayTeamObj.id;
+      const venueInfo = resolveCoordinates(g.venue, homeId, sportId, extraVenueCoords);
+      if (!venueInfo) continue;
+
+      registerTeam(homeTeamObj);
+      registerTeam(awayTeamObj);
+
+      const homeInfo = teamsDict[homeId];
+      const awayInfo = teamsDict[awayId];
+
+      const compact = {
+        pk: g.gamePk,
+        sp: sportId,
+        gt: g.gameType || 'R',
+        dt: g.gameDate || '',
+        tba: Boolean(g.status?.startTimeTBD),
+        abs: g.status?.abstractGameState || 'Preview',
+        sc: g.status?.statusCode || 'S',
+        dst: g.status?.detailedState || 'Scheduled',
+        reason: g.status?.reason || '',
+        rescheduleDate: g.rescheduleDate || '',
+        rescheduledFrom: g.rescheduledFrom || '',
+        dh: g.doubleHeader && g.doubleHeader !== 'N' ? g.doubleHeader : '',
+        gnum: g.gameNumber || 1,
+        desc: g.description || g.seriesDescription || '',
+        league: homeInfo.leagueName || '',
+        away: {
+          id: awayId,
+          name: awayInfo.name,
+          abbr: awayInfo.abbr,
+          parentOrgId: awayInfo.parentOrgId,
+          parentOrgAbbr: awayInfo.parentOrgAbbr,
+          score: typeof g.teams.away.score === 'number' ? g.teams.away.score : null,
+          win: Boolean(g.teams.away.isWinner),
+          rec: g.teams.away.leagueRecord
+            ? `${g.teams.away.leagueRecord.wins}-${g.teams.away.leagueRecord.losses}`
+            : ''
+        },
+        home: {
+          id: homeId,
+          name: homeInfo.name,
+          abbr: homeInfo.abbr,
+          parentOrgId: homeInfo.parentOrgId,
+          parentOrgAbbr: homeInfo.parentOrgAbbr,
+          score: typeof g.teams.home.score === 'number' ? g.teams.home.score : null,
+          win: Boolean(g.teams.home.isWinner),
+          rec: g.teams.home.leagueRecord
+            ? `${g.teams.home.leagueRecord.wins}-${g.teams.home.leagueRecord.losses}`
+            : ''
+        },
+        venue: {
+          id: g.venue?.id || `team-${homeId}`,
+          name: g.venue?.name || TEAM_BY_ID.get(homeId)?.venue?.name || 'Ballpark',
+          city: venueInfo.city,
+          state: venueInfo.state,
+          country: venueInfo.country,
+          lat: Number(venueInfo.lat.toFixed(5)),
+          lng: Number(venueInfo.lng.toFixed(5))
+        }
+      };
+
+      list.push(compact);
+
+      if (compact.gt === 'R') {
+        if (!homeVenueFreq.has(homeId)) homeVenueFreq.set(homeId, new Map());
+        const vMap = homeVenueFreq.get(homeId);
+        const vKey = String(compact.venue.id);
+        const entry = vMap.get(vKey) || { count: 0, venue: compact.venue };
+        entry.count += 1;
+        vMap.set(vKey, entry);
+      }
+    }
+
+    if (list.length > 0) {
+      gamesByDate[dateStr] = list;
+    }
+  }
+
+  const homeVenues = {};
+  for (const [tid, vMap] of homeVenueFreq.entries()) {
+    let best = null;
+    for (const item of vMap.values()) {
+      if (!best || item.count > best.count) best = item;
+    }
+    if (best) homeVenues[tid] = best.venue;
+  }
+
+  if (sportId === 1) {
+    for (const team of MLB_TEAMS) {
+      if (!homeVenues[team.id]) {
+        homeVenues[team.id] = { id: `fallback-${team.id}`, ...team.venue };
+      }
+    }
+  }
+
+  return {
+    v: 2,
+    season,
+    sportId,
+    fetchedAt: Date.now(),
+    gamesByDate,
+    teams: teamsDict,
+    homeVenues
+  };
+}
+
+const FETCH_TIMEOUT_MS = 25000;
+const FETCH_RETRIES = 2;
+
+/** fetch() with a timeout and bounded retry on network errors, timeouts, 5xx and 429. */
+export async function fetchJsonWithRetry(url, { retries = FETCH_RETRIES, timeoutMs = FETCH_TIMEOUT_MS } = {}) {
+  let lastErr;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const response = await fetch(url, { signal: ctrl.signal });
+      if (response.ok) return await response.json();
+      lastErr = Object.assign(new Error(`MLB Stats API HTTP ${response.status}`), { status: response.status });
+    } catch (err) {
+      lastErr = err.name === 'AbortError' ? new Error('request timed out') : err;
+    } finally {
+      clearTimeout(timer);
+    }
+    const permanent = lastErr.status >= 400 && lastErr.status < 500 && lastErr.status !== 429;
+    if (permanent || attempt === retries) break;
+    await new Promise(r => setTimeout(r, 600 * 2 ** attempt));
+  }
+  throw lastErr;
+}
+
+export async function fetchLevelSchedule(season, sportId, { forceRefresh = false } = {}) {
+  const key = cacheKey(season, sportId);
+  if (!forceRefresh && state.levelCache.has(key)) {
+    return state.levelCache.get(key);
+  }
+
+  if (!forceRefresh) {
+    const cached = readLocalCache(season, sportId);
+    if (cached) {
+      state.levelCache.set(key, cached);
+      return cached;
+    }
+  }
+
+  if (!forceRefresh && state.pendingFetches.has(key)) {
+    return state.pendingFetches.get(key);
+  }
+
+  const promise = (async () => {
+    const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}&season=${encodeURIComponent(season)}&hydrate=team,venue(location)`;
+    try {
+      const json = await fetchJsonWithRetry(url);
+      const normalized = await normalizeSchedulePayload(season, sportId, json);
+      state.levelCache.set(key, normalized);
+      writeLocalCache(season, sportId, normalized);
+      state.lastUpdatedAt = normalized.fetchedAt;
+      return normalized;
+    } catch (err) {
+      // Offline / API down: fall back to whatever we saved last time, however old.
+      const stale = readLocalCache(season, sportId, { allowStale: true }) || state.levelCache.get(key);
+      if (stale) {
+        state.levelCache.set(key, stale);
+        state.usingStaleData = true;
+        return stale;
+      }
+      throw err;
+    }
+  })();
+
+  state.pendingFetches.set(key, promise);
+  try {
+    return await promise;
+  } finally {
+    state.pendingFetches.delete(key);
+  }
+}
+
+/**
+ * Re-fetch a single day and splice it into the cached schedule (cheap alternative to a full-season refresh).
+ * Used by live updates.
+ */
+export async function refreshScheduleDate(season, sportId, ymd) {
+  const key = cacheKey(season, sportId);
+  const cached = state.levelCache.get(key);
+  if (!cached) return null;
+
+  const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}&startDate=${ymd}&endDate=${ymd}&hydrate=team,venue(location)`;
+  const json = await fetchJsonWithRetry(url, { retries: 1 });
+  const fresh = await normalizeSchedulePayload(season, sportId, json);
+
+  const next = {
+    ...cached,
+    gamesByDate: { ...cached.gamesByDate },
+    teams: { ...fresh.teams, ...cached.teams }
+  };
+  if (fresh.gamesByDate[ymd]) next.gamesByDate[ymd] = fresh.gamesByDate[ymd];
+  else delete next.gamesByDate[ymd];
+
+  state.levelCache.set(key, next);
+  state.lastUpdatedAt = fresh.fetchedAt; // season-level fetchedAt (cache TTL) is intentionally unchanged
+  writeLocalCache(season, sportId, next);
+  return next;
+}
+
+// --------------------------------------------------------------------------
+// Live refresh: while viewing *today*, re-pull only today's games every minute
+// (scores, live dots, postponements) without a loading spinner. Paused when the tab is hidden.
+// --------------------------------------------------------------------------
+const LIVE_INTERVAL_MS = 60 * 1000;
+let timerId = null;
+let inFlight = false;
+
+export function shouldLiveRefresh() {
+  if (state.isPlaying || !state.selectedDate) return false;
+  if (state.selectedDate !== getTodayYMD()) return false;
+  const games = getVisibleGamesForDate(state.selectedDate);
+  if (games.length === 0) return false;
+  // Nothing left to change once every game is final or off
+  return games.some(g => !isFinalGame(g) && !isPostponedOrCancelled(g)) || games.some(isLiveGame);
+}
+
+export async function liveRefreshTick({ force = false } = {}) {
+  if (inFlight || document.hidden) return;
+  if (!force && !shouldLiveRefresh()) return;
+  inFlight = true;
+  try {
+    const ymd = state.selectedDate;
+    const season = state.season;
+    await Promise.all(Array.from(state.enabledLevels).map(id => refreshScheduleDate(season, id, ymd)));
+    if (state.selectedDate === ymd && state.season === season) {
+      state.usingStaleData = false;
+      renderCurrentDate();
+    }
+    updateStaleBanner();
+    updateFreshnessLabel();
+  } catch {
+    // Keep showing what we have; the next tick will try again.
+  } finally {
+    inFlight = false;
+  }
+}
+
+export function startLiveRefresh() {
+  stopLiveRefresh();
+  timerId = setInterval(() => liveRefreshTick(), LIVE_INTERVAL_MS);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) liveRefreshTick();
+  });
+  window.addEventListener('online', () => liveRefreshTick({ force: true }));
+}
+
+export function stopLiveRefresh() {
+  clearInterval(timerId);
+  timerId = null;
+}

@@ -1,0 +1,20 @@
+{
+  "name": "baseball-schedule-map",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Interactive MLB / MiLB schedule map (static site, no build step).",
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "build": "node scripts/build.mjs",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "test": "node --test test/"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "eslint": "^9.0.0",
+    "globals": "^15.0.0",
+    "prettier": "^3.0.0"
+  }
+}

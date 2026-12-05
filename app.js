@@ -1,12 +1,8 @@
-/* ==========================================================================
-   Baseball Schedule Map — Application Logic
-   Pure client-side JS (ES2020+), Leaflet.js (no API keys), MLB Stats API
-   Supports MLB (sportId=1) + Minor League levels: AAA (11), AA (12), A+ (13), A (14)
-   ========================================================================== */
-
+// Generated from src/ by scripts/build.mjs — edit files in src/ and run `npm run build`.
 (() => {
   'use strict';
 
+  // --- src/teams.js ---
   // --------------------------------------------------------------------------
   // 1. Levels & Static MLB Team / Ballpark Fallback Metadata (All 30 Franchises)
   // --------------------------------------------------------------------------
@@ -204,7 +200,7 @@
     'muncy bank ballpark': { lat: 41.2419, lng: -77.0468, city: 'Williamsport', state: 'PA', country: 'USA' },
     'george m. steinbrenner field': { lat: 27.9803, lng: -82.5067, city: 'Tampa', state: 'FL', country: 'USA' }
   };
-
+  // --- src/state.js ---
   // Free, zero-API-key Esri basemap tiles (works locally over file:// and on GitHub Pages)
   const TILE_LAYERS = {
     terrain: {
@@ -304,18 +300,70 @@
 
     // In-memory cache: `${season}_${sportId}` -> normalized schedule object
     levelCache: new Map(),
-    pendingFetches: new Map()            // `${season}_${sportId}` -> Promise
+    pendingFetches: new Map(),           // `${season}_${sportId}` -> Promise
+
+    // URL deep-link hand-off (consumed once after the first load)
+    pendingUrlDate: null,
+    pendingMapView: null,
+    mapMovedByUser: false,
+
+    // Last marker specs rendered (used for re-layout on zoom/theme change)
+    lastRenderPayload: null,
+
+    // Connectivity / freshness
+    usingStaleData: false,
+    lastUpdatedAt: null
   };
 
-  let map = null;
-  let activeTileLayer = null;
-  let haloLayer = null;
-  let travelLayer = null;
-  let leaderLayer = null;
-  let markerLayer = null;
-  let activeMarkerRecords = [];
   const dom = {};
 
+  function getInitialSeason() {
+    const now = new Date();
+    const year = now.getFullYear();
+    return now.getMonth() >= 10 ? year + 1 : year;
+  }
+
+  function loadSavedTheme() {
+    try {
+      const saved = localStorage.getItem(STORAGE_THEME_KEY);
+      if (saved === 'light' || saved === 'dark') return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    return 'dark';
+  }
+
+  function loadSavedMapStyle() {
+    try {
+      const saved = localStorage.getItem(STORAGE_MAP_STYLE_KEY);
+      if (saved === 'terrain' || saved === 'canvas' || saved === 'satellite') return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    return 'canvas';
+  }
+
+  function loadSavedMarkerSize() {
+    try {
+      const saved = localStorage.getItem(STORAGE_MARKER_SIZE_KEY);
+      if (saved === 'small' || saved === 'normal' || saved === 'large') return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    return 'normal';
+  }
+
+  // Leaflet/map handles shared across modules (replaces former top-level `let`s)
+  const view = {
+    map: null,
+    activeTileLayer: null,
+    haloLayer: null,
+    travelLayer: null,
+    leaderLayer: null,
+    markerLayer: null,
+    activeMarkerRecords: []
+  };
+  // --- src/utils.js ---
   // --------------------------------------------------------------------------
   // 3. Pure Date & Formatting Utilities (Timezone-safe)
   // --------------------------------------------------------------------------
@@ -389,70 +437,6 @@
     }
   }
 
-  function getInitialSeason() {
-    const now = new Date();
-    const year = now.getFullYear();
-    return now.getMonth() >= 10 ? year + 1 : year;
-  }
-
-  function loadSavedTheme() {
-    try {
-      const saved = localStorage.getItem(STORAGE_THEME_KEY);
-      if (saved === 'light' || saved === 'dark') return saved;
-    } catch {
-      // Ignore storage errors
-    }
-    return 'dark';
-  }
-
-  function loadSavedMapStyle() {
-    try {
-      const saved = localStorage.getItem(STORAGE_MAP_STYLE_KEY);
-      if (saved === 'terrain' || saved === 'canvas' || saved === 'satellite') return saved;
-    } catch {
-      // Ignore storage errors
-    }
-    return 'canvas';
-  }
-
-  function loadSavedMarkerSize() {
-    try {
-      const saved = localStorage.getItem(STORAGE_MARKER_SIZE_KEY);
-      if (saved === 'small' || saved === 'normal' || saved === 'large') return saved;
-    } catch {
-      // Ignore storage errors
-    }
-    return 'normal';
-  }
-
-  function getEffectiveMarkerScale() {
-    const base = MARKER_SIZE_SCALES[state.markerSize] || 1.0;
-    const zoom = map ? map.getZoom() : 4;
-    let zoomBoost = 1.0;
-    if (zoom >= 9) zoomBoost = 1.62;
-    else if (zoom >= 8) zoomBoost = 1.48;
-    else if (zoom >= 7) zoomBoost = 1.35;
-    else if (zoom >= 6) zoomBoost = 1.22;
-    else if (zoom >= 5) zoomBoost = 1.1;
-    return Number((base * zoomBoost).toFixed(3));
-  }
-
-  function applyMarkerScale() {
-    const mapEl = document.getElementById('map');
-    if (mapEl) {
-      mapEl.style.setProperty('--marker-scale', String(getEffectiveMarkerScale()));
-    }
-  }
-
-  function escapeHtml(str) {
-    return String(str ?? '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
-
   function teamLogoUrl(teamId) {
     return `https://www.mlbstatic.com/team-logos/${teamId}.svg`;
   }
@@ -484,6 +468,1744 @@
     return LEVEL_BY_ID.get(sportId)?.label || 'MLB';
   }
 
+  // Tiny auto-escaping HTML templating helper.
+  //
+  //   html`<b>${userText}</b>`            -> interpolated values are escaped
+  //   html`<ul>${items.map(i => html`<li>${i}</li>`)}</ul>`   -> nested SafeHtml / arrays are kept as-is
+  //   raw('<svg>…</svg>')                  -> explicit opt-out for trusted static markup
+  //   setHtml(el, html`…`)                 -> the only sanctioned way to write innerHTML
+  //
+  // Anything that is not a SafeHtml is escaped, so forgetting to sanitise an API string
+  // is no longer possible by default.
+
+  class SafeHtml {
+    /** @param {string} value */
+    constructor(value) {
+      this.value = value;
+    }
+    toString() {
+      return this.value;
+    }
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  /** Mark a trusted string as already-safe markup. */
+  function raw(str) {
+    return new SafeHtml(String(str ?? ''));
+  }
+
+  function renderValue(v) {
+    if (v instanceof SafeHtml) return v.value;
+    if (Array.isArray(v)) return v.map(renderValue).join('');
+    if (v === null || v === undefined || v === false) return '';
+    return escapeHtml(v);
+  }
+
+  /** Tagged template: escapes every interpolation unless it is SafeHtml. */
+  function html(strings, ...values) {
+    let out = strings[0];
+    for (let i = 0; i < values.length; i++) {
+      out += renderValue(values[i]) + strings[i + 1];
+    }
+    return new SafeHtml(out);
+  }
+
+  /** Replace an element's content with SafeHtml. Throws on plain strings. */
+  function setHtml(el, safe) {
+    if (!(safe instanceof SafeHtml)) {
+      throw new TypeError('setHtml expects SafeHtml; build it with html`…` or raw()');
+    }
+    el.innerHTML = safe.value;
+  }
+
+  function clearHtml(el) {
+    el.textContent = '';
+  }
+  // --- src/url.js ---
+  // Pure (DOM-free) encode/decode of the shareable URL state. Unit-tested in test/urlcodec.test.js.
+  //
+  //   ?season=2026&date=2026-07-04&levels=1,11&orgs=147,121&team=1_147
+  //   &full=1&travel=1&offday=1&dim=1&map=39.4,-96.2,4
+
+  const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
+  const ALL_ORG_IDS = MLB_TEAMS.map(t => t.id);
+
+  function parseIntList(raw) {
+    return String(raw || '')
+      .split(',')
+      .map(s => Number.parseInt(s, 10))
+      .filter(n => Number.isFinite(n));
+  }
+
+  /**
+   * Parse a query string into a validated partial state. Unknown / malformed values are dropped.
+   * @param {string} search e.g. location.search
+   */
+  function decodeUrlState(search) {
+    const p = new URLSearchParams(search);
+    const out = {};
+
+    const season = Number.parseInt(p.get('season') || '', 10);
+    if (season >= 1990 && season <= 2100) out.season = season;
+
+    const date = p.get('date');
+    if (date && YMD_RE.test(date) && !Number.isNaN(Date.parse(date))) out.date = date;
+
+    const levels = parseIntList(p.get('levels')).filter(id => LEVEL_BY_ID.has(id));
+    if (levels.length > 0) out.levels = Array.from(new Set(levels));
+
+    if (p.has('orgs')) {
+      const orgs = parseIntList(p.get('orgs')).filter(id => ALL_ORG_IDS.includes(id));
+      out.orgs = Array.from(new Set(orgs));
+    }
+
+    const team = p.get('team');
+    if (team && /^\d+_\d+$/.test(team)) out.team = team;
+
+    for (const [param, key] of [['full', 'full'], ['travel', 'travel'], ['offday', 'offday'], ['dim', 'dim']]) {
+      if (p.get(param) === '1') out[key] = true;
+    }
+
+    const map = (p.get('map') || '').split(',').map(Number);
+    if (map.length === 3 && map.every(Number.isFinite) && Math.abs(map[0]) <= 90 && Math.abs(map[1]) <= 180) {
+      out.map = { lat: map[0], lng: map[1], zoom: Math.min(16, Math.max(2, map[2])) };
+    }
+
+    return out;
+  }
+
+  /**
+   * Serialise a snapshot to a query string (no leading "?"). Defaults are omitted to keep URLs short.
+   * @param {object} snap
+   */
+  function encodeUrlState(snap) {
+    const p = new URLSearchParams();
+    if (snap.season) p.set('season', String(snap.season));
+    if (snap.date) p.set('date', snap.date);
+
+    const levels = Array.from(snap.levels || []).sort((a, b) => a - b);
+    if (levels.length > 0 && !(levels.length === 1 && levels[0] === 1)) p.set('levels', levels.join(','));
+
+    const orgs = Array.from(snap.orgs || []);
+    if (orgs.length !== ALL_ORG_IDS.length) p.set('orgs', orgs.sort((a, b) => a - b).join(','));
+
+    if (snap.team) p.set('team', snap.team);
+    if (snap.full) p.set('full', '1');
+    if (snap.travel) p.set('travel', '1');
+    if (snap.offday) p.set('offday', '1');
+    if (snap.dim) p.set('dim', '1');
+
+    if (snap.map) {
+      p.set('map', `${snap.map.lat.toFixed(3)},${snap.map.lng.toFixed(3)},${snap.map.zoom}`);
+    }
+    return p.toString();
+  }
+
+  // --------------------------------------------------------------------------
+  // Shareable URL state (query string). Pure encode/decode helpers + thin glue.
+  //
+  //   ?season=2026&date=2026-07-04&levels=1,11&orgs=147,121&team=1_147
+  //   &full=1&travel=1&offday=1&dim=1&map=39.4,-96.2,4
+  // --------------------------------------------------------------------------
+
+  function snapshotFromState() {
+    const snap = {
+      season: state.season,
+      date: state.selectedDate,
+      levels: state.enabledLevels,
+      orgs: state.selectedOrgs,
+      team: state.fullSeasonRouteTeamKey,
+      full: state.includeFullCalendar,
+      travel: state.showTravelRoutes,
+      offday: state.showOffDayTeams,
+      dim: state.dimUnselected
+    };
+    if (view.map && state.mapMovedByUser) {
+      const c = view.map.getCenter();
+      snap.map = { lat: c.lat, lng: c.lng, zoom: view.map.getZoom() };
+    }
+    return snap;
+  }
+
+  /** Apply a decoded URL state onto app state + form controls. Call once during init, before the first load. */
+  function applyUrlState(search = window.location.search) {
+    const u = decodeUrlState(search);
+
+    if (u.season) state.season = u.season;
+    if (u.levels) state.enabledLevels = new Set(u.levels);
+    if (u.orgs) state.selectedOrgs = new Set(u.orgs);
+    if (u.team) state.fullSeasonRouteTeamKey = u.team;
+    if (u.full) state.includeFullCalendar = true;
+    if (u.travel) state.showTravelRoutes = true;
+    if (u.offday) state.showOffDayTeams = true;
+    if (u.dim) state.dimUnselected = true;
+    if (u.date) state.pendingUrlDate = u.date;
+    if (u.map) {
+      state.pendingMapView = u.map;
+      state.mapMovedByUser = true;
+    }
+
+    if (dom.toggleFullCalendar) dom.toggleFullCalendar.checked = state.includeFullCalendar;
+    if (dom.toggleTravelRoutes) dom.toggleTravelRoutes.checked = state.showTravelRoutes;
+    if (dom.toggleOffDayTeams) dom.toggleOffDayTeams.checked = state.showOffDayTeams;
+    if (dom.toggleDimUnselected) dom.toggleDimUnselected.checked = state.dimUnselected;
+
+    return u;
+  }
+
+  let syncTimer = null;
+
+  /** Debounced history.replaceState so the address bar always reflects the current view. */
+  function scheduleUrlSync() {
+    if (window.location.protocol === 'file:') return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => {
+      try {
+        const qs = encodeUrlState(snapshotFromState());
+        const next = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+        if (next !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
+          window.history.replaceState(null, '', next);
+        }
+      } catch {
+        // history API unavailable (e.g. sandboxed iframe) — non-fatal
+      }
+    }, 250);
+  }
+  // --- src/detail.js ---
+  // --------------------------------------------------------------------------
+  // 8. Right-Docked Ballpark Detail Drawer
+  // --------------------------------------------------------------------------
+  let returnFocusEl = null;
+
+  function openDetailDrawer(group) {
+    const wasOpen = !dom.detailDrawer.classList.contains('hidden');
+    if (!wasOpen) returnFocusEl = document.activeElement;
+    state.activeVenueKey = group.key;
+    renderDetailDrawerContent(group);
+    dom.detailDrawer.classList.remove('hidden');
+    // Move focus into the drawer so keyboard / screen-reader users land on the new content
+    dom.detailDrawer.focus({ preventScroll: true });
+
+    document.querySelectorAll('.mlb-marker.is-selected, .mlb-offday-marker.is-selected')
+      .forEach(el => el.classList.remove('is-selected'));
+    const activeEl = document.querySelector(`[data-venue-key="${CSS.escape(group.key)}"]`);
+    if (activeEl) activeEl.classList.add('is-selected');
+  }
+
+  function closeDetailDrawer() {
+    if (!state.activeVenueKey && dom.detailDrawer.classList.contains('hidden')) return;
+    state.activeVenueKey = null;
+    const hadFocusInside = dom.detailDrawer.contains(document.activeElement) || document.activeElement === dom.detailDrawer;
+    dom.detailDrawer.classList.add('hidden');
+    if (hadFocusInside && returnFocusEl && document.contains(returnFocusEl)) {
+      returnFocusEl.focus({ preventScroll: true });
+    }
+    returnFocusEl = null;
+    document.querySelectorAll('.mlb-marker.is-selected, .mlb-offday-marker.is-selected')
+      .forEach(el => el.classList.remove('is-selected'));
+  }
+
+  function renderDetailDrawerContent(group) {
+    const v = group.venue;
+    dom.detailVenueName.textContent = v.name;
+    const locParts = [v.city, v.state, v.country && v.country !== 'USA' ? v.country : ''].filter(Boolean);
+    dom.detailVenueLocation.textContent = locParts.join(', ');
+
+    if (group.type === 'offday') {
+      const levelText = getLevelLabel(group.team.sportId);
+      const affNote = group.team.sportId !== 1 && group.team.parentOrgAbbr
+        ? ` · ${group.team.parentOrgAbbr} affiliate`
+        : '';
+      setHtml(dom.detailBadges, html`
+        <span class="detail-badge badge-level">${getLevelCode(group.team.sportId)}</span>
+        <span class="detail-badge">Off day</span>
+      `);
+      setHtml(dom.detailBody, html`
+        <div class="offday-card">
+          <div class="matchup-logo-disc">
+            ${buildLogoImgHtml(group.team.id, group.team.abbr, '')}
+          </div>
+          <div>
+            <strong>${group.team.name}</strong>
+            <p>${levelText + affNote}</p>
+            <p>No game scheduled on ${formatDisplayDate(state.selectedDate)}</p>
+          </div>
+        </div>
+      `);
+      return;
+    }
+
+    const games = group.entries.map(e => e.game);
+    const primary = games[0];
+    const badges = [];
+
+    badges.push(html`<span class="detail-badge badge-level">${getLevelCode(primary.sp)}</span>`);
+    if (primary.league && primary.sp !== 1) {
+      badges.push(html`<span class="detail-badge">${primary.league}</span>`);
+    }
+    if (games.length > 1) {
+      badges.push(html`<span class="detail-badge badge-dh">Doubleheader · ${games.length} games</span>`);
+    }
+    if (games.some(isNeutralSiteGame)) {
+      badges.push(html`<span class="detail-badge">Neutral site</span>`);
+    }
+    const primaryType = gameTypeLabel(primary.gt);
+    if (primary.gt !== 'R') {
+      badges.push(html`<span class="detail-badge">${primaryType}</span>`);
+    }
+    setHtml(dom.detailBadges, html`${badges}`);
+
+    setHtml(dom.detailBody, html`${games.map((g, idx) => {
+      const postponed = isPostponedOrCancelled(g);
+      const live = isLiveGame(g);
+      const final = isFinalGame(g);
+      const showScore = (live || final) && g.away.score !== null && g.home.score !== null;
+
+      let statusClass = '';
+      let statusLabel = g.dst || 'Scheduled';
+      if (postponed) statusClass = 'st-postponed';
+      else if (live) {
+        statusClass = 'st-live';
+        statusLabel = g.dst === 'In Progress' ? 'Live' : g.dst;
+      }
+
+      const firstPitch = formatLocalFirstPitch(g.dt, g.tba);
+      const gameHeaderLeft = games.length > 1
+        ? `Game ${g.gnum || idx + 1} · ${firstPitch}`
+        : firstPitch;
+
+      const awayLoser = final && g.home.win && !g.away.win;
+      const homeLoser = final && g.away.win && !g.home.win;
+
+      const awayMetaParts = ['Away'];
+      if (g.sp !== 1 && g.away.parentOrgAbbr) awayMetaParts.push(`${g.away.parentOrgAbbr} affiliate`);
+      if (g.away.rec) awayMetaParts.push(g.away.rec);
+
+      const homeMetaParts = ['Home'];
+      if (g.sp !== 1 && g.home.parentOrgAbbr) homeMetaParts.push(`${g.home.parentOrgAbbr} affiliate`);
+      if (g.home.rec) homeMetaParts.push(g.home.rec);
+
+      const notes = [];
+      if (g.desc && g.desc !== primaryType && !g.desc.toLowerCase().includes('regular season')) {
+        notes.push(g.desc);
+      }
+      if (postponed && g.reason) {
+        notes.push(`Reason: ${g.reason}`);
+      }
+      if (g.rescheduleDate) {
+        notes.push(`Rescheduled to ${formatDisplayDate(g.rescheduleDate.slice(0, 10))}`);
+      } else if (g.rescheduledFrom) {
+        notes.push(`Makeup from ${formatDisplayDate(g.rescheduledFrom.slice(0, 10))}`);
+      }
+
+      const awayRouteKey = `${g.sp}_${g.away.id}`;
+      const homeRouteKey = `${g.sp}_${g.home.id}`;
+      const awayTracing = state.fullSeasonRouteTeamKey === awayRouteKey;
+      const homeTracing = state.fullSeasonRouteTeamKey === homeRouteKey;
+
+      return html`
+        <article class="matchup-card">
+          <div class="matchup-card-top">
+            <span class="matchup-time">${gameHeaderLeft}</span>
+            <span class="game-status-text ${statusClass}">${statusLabel}</span>
+          </div>
+
+          <div class="matchup-teams">
+            <div class="matchup-team-row ${awayLoser ? 'is-loser' : ''}">
+              <div class="matchup-team-left">
+                <span class="matchup-logo-disc">
+                  ${buildLogoImgHtml(g.away.id, g.away.abbr, '')}
+                </span>
+                <div class="matchup-team-info">
+                  <span class="matchup-team-name">${g.away.name}</span>
+                  <span class="matchup-team-meta">${awayMetaParts.join(' · ')}</span>
+                </div>
+              </div>
+              <div class="matchup-team-actions">
+                <button type="button" class="trace-team-btn ${awayTracing ? 'is-active' : ''}" data-trace-key="${awayRouteKey}" title="Toggle full-season route & Home/Away timeline">${awayTracing ? 'Clear' : 'Route'}</button>
+                <span class="matchup-team-score">${showScore ? g.away.score : ''}</span>
+              </div>
+            </div>
+
+            <div class="matchup-team-row ${homeLoser ? 'is-loser' : ''}">
+              <div class="matchup-team-left">
+                <span class="matchup-logo-disc">
+                  ${buildLogoImgHtml(g.home.id, g.home.abbr, '')}
+                </span>
+                <div class="matchup-team-info">
+                  <span class="matchup-team-name">${g.home.name}</span>
+                  <span class="matchup-team-meta">${homeMetaParts.join(' · ')}</span>
+                </div>
+              </div>
+              <div class="matchup-team-actions">
+                <button type="button" class="trace-team-btn ${homeTracing ? 'is-active' : ''}" data-trace-key="${homeRouteKey}" title="Toggle full-season route & Home/Away timeline">${homeTracing ? 'Clear' : 'Route'}</button>
+                <span class="matchup-team-score">${showScore ? g.home.score : ''}</span>
+              </div>
+            </div>
+          </div>
+
+          ${notes.length > 0 ? html`<div class="matchup-note">${notes.join(' · ')}</div>` : ''}
+        </article>
+      `;
+    })}`);
+
+    dom.detailBody.querySelectorAll('.trace-team-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.traceKey;
+        const next = state.fullSeasonRouteTeamKey === key ? '' : key;
+        state.fullSeasonRouteTeamKey = next;
+        if (dom.selectFullSeasonRoute) dom.selectFullSeasonRoute.value = next;
+        renderTimelineDecorations();
+        renderCurrentDate();
+      });
+    });
+  }
+
+  /** Swipe the bottom-sheet handle (mobile) down to dismiss the drawer. */
+  function bindDrawerSwipe() {
+    const grab = dom.detailGrab;
+    if (!grab) return;
+    let startY = null;
+    let dy = 0;
+
+    grab.addEventListener('pointerdown', e => {
+      startY = e.clientY;
+      dy = 0;
+      dom.detailDrawer.style.transition = 'none';
+      grab.setPointerCapture(e.pointerId);
+    });
+    grab.addEventListener('pointermove', e => {
+      if (startY === null) return;
+      dy = Math.max(0, e.clientY - startY);
+      dom.detailDrawer.style.transform = `translateY(${dy}px)`;
+    });
+    const end = () => {
+      if (startY === null) return;
+      startY = null;
+      dom.detailDrawer.style.transition = '';
+      dom.detailDrawer.style.transform = '';
+      if (dy > 80) closeDetailDrawer();
+    };
+    grab.addEventListener('pointerup', end);
+    grab.addEventListener('pointercancel', end);
+  }
+  // --- src/map.js ---
+  function getEffectiveMarkerScale() {
+    const base = MARKER_SIZE_SCALES[state.markerSize] || 1.0;
+    const zoom = view.map ? view.map.getZoom() : 4;
+    let zoomBoost = 1.0;
+    if (zoom >= 9) zoomBoost = 1.62;
+    else if (zoom >= 8) zoomBoost = 1.48;
+    else if (zoom >= 7) zoomBoost = 1.35;
+    else if (zoom >= 6) zoomBoost = 1.22;
+    else if (zoom >= 5) zoomBoost = 1.1;
+    return Number((base * zoomBoost).toFixed(3));
+  }
+
+  function applyMarkerScale() {
+    const mapEl = document.getElementById('map');
+    if (mapEl) {
+      mapEl.style.setProperty('--marker-scale', String(getEffectiveMarkerScale()));
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // 7. Map Initialization & Marker Rendering
+  // --------------------------------------------------------------------------
+  function initMap() {
+    const isNarrow = window.innerWidth < 768;
+    const initial = state.pendingMapView;
+    view.map = L.map('map', {
+      center: initial ? [initial.lat, initial.lng] : DEFAULT_MAP_CENTER,
+      zoom: initial ? initial.zoom : (isNarrow ? 3 : 4),
+      minZoom: 2,
+      maxZoom: 16,
+      zoomSnap: 0.5,
+      zoomDelta: 0.5,
+      wheelPxPerZoomLevel: 120,
+      zoomControl: false,
+      worldCopyJump: true
+    });
+
+    L.control.zoom({ position: 'topright' }).addTo(view.map);
+    view.haloLayer = L.layerGroup().addTo(view.map);
+    view.travelLayer = L.layerGroup().addTo(view.map);
+    view.leaderLayer = L.layerGroup().addTo(view.map);
+    view.markerLayer = L.layerGroup().addTo(view.map);
+
+    applyTheme(state.theme);
+    syncMapStyleUI();
+    syncMarkerSizeUI();
+    applyMarkerScale();
+
+    view.map.on('click', () => closeDetailDrawer());
+    view.map.on('moveend', () => {
+      updateOutOfViewChips();
+      state.mapMovedByUser = true;
+      scheduleUrlSync();
+    });
+
+    let zoomRaf = null;
+    view.map.on('zoom', () => {
+      if (zoomRaf) return;
+      zoomRaf = requestAnimationFrame(() => {
+        zoomRaf = null;
+        applyMarkerScale();
+        repositionExistingMarkers();
+      });
+    });
+
+    view.map.on('zoomend', () => {
+      applyMarkerScale();
+      updateOutOfViewChips();
+      repositionExistingMarkers();
+    });
+  }
+
+  function syncMapStyleUI() {
+    if (dom.selectMapStyle) {
+      dom.selectMapStyle.value = state.mapStyle;
+    }
+  }
+
+  function syncMarkerSizeUI() {
+    document.querySelectorAll('.marker-size-btn').forEach(btn => {
+      const on = btn.dataset.size === state.markerSize;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  function setMarkerSize(size) {
+    if (!MARKER_SIZE_SCALES[size]) return;
+    state.markerSize = size;
+    try {
+      localStorage.setItem(STORAGE_MARKER_SIZE_KEY, size);
+    } catch {
+      // Ignore storage errors
+    }
+    syncMarkerSizeUI();
+    applyMarkerScale();
+    repositionExistingMarkers();
+  }
+
+  function applyBasemapLayers() {
+    if (!view.map) return;
+    if (view.activeTileLayer) view.map.removeLayer(view.activeTileLayer);
+
+    const styleGroup = TILE_LAYERS[state.mapStyle] || TILE_LAYERS.terrain;
+    const cfg = styleGroup[state.theme] || styleGroup.dark;
+
+    const layers = [
+      L.tileLayer(cfg.baseUrl, {
+        attribution: cfg.attribution,
+        className: cfg.className || '',
+        maxZoom: 16,
+        keepBuffer: 8,
+        updateWhenIdle: false,
+        updateWhenZooming: true
+      })
+    ];
+
+    if (cfg.refUrl) {
+      layers.push(
+        L.tileLayer(cfg.refUrl, {
+          maxZoom: 16,
+          pane: 'overlayPane',
+          keepBuffer: 8,
+          updateWhenIdle: false,
+          updateWhenZooming: true
+        })
+      );
+    }
+
+    view.activeTileLayer = L.layerGroup(layers).addTo(view.map);
+  }
+
+  function applyTheme(theme) {
+    state.theme = theme;
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem(STORAGE_THEME_KEY, theme);
+    } catch {
+      // Ignore storage errors
+    }
+
+    applyBasemapLayers();
+    if (state.activeDates.length > 0) {
+      renderTimelineDecorations();
+    }
+    if (state.lastRenderPayload) {
+      repositionExistingMarkers();
+    }
+  }
+
+  function setMapStyle(style) {
+    state.mapStyle = style;
+    try {
+      localStorage.setItem(STORAGE_MAP_STYLE_KEY, style);
+    } catch {
+      // Ignore storage errors
+    }
+    syncMapStyleUI();
+    applyBasemapLayers();
+  }
+
+  function resetMapView() {
+    if (!view.map) return;
+    const isNarrow = window.innerWidth < 768;
+    view.map.flyTo(DEFAULT_MAP_CENTER, isNarrow ? 3 : 4, { duration: 0.6 });
+  }
+  // --- src/sidebar.js ---
+  // --------------------------------------------------------------------------
+  // 9. Collapsible Filter Sidebar (MLB Organizations + Minor League Clubs)
+  // --------------------------------------------------------------------------
+  function syncLevelControlsUI() {
+    document.querySelectorAll('.sidebar-level-cb').forEach(cb => {
+      const id = Number(cb.dataset.sportId);
+      const active = state.enabledLevels.has(id);
+      const loading = state.loadingLevels.has(id);
+      cb.checked = active;
+      const chip = cb.closest('.level-check-chip');
+      if (chip) chip.classList.toggle('is-loading', loading);
+    });
+  }
+
+  function buildOrgSidebarList() {
+    const listHtml = DIVISIONS_ORDER.map(leagueBlock => {
+      const divHtml = leagueBlock.divisions.map(divName => {
+        const teams = MLB_TEAMS.filter(t => t.division === divName);
+        const rows = teams.map(team => html`
+          <label class="team-row" style="--team-color: ${team.color}" data-team-row="${team.id}" data-search="${(team.name + ' ' + team.abbr + ' ' + team.venue.city).toLowerCase()}">
+            <input type="checkbox" class="org-checkbox" data-team-id="${team.id}" data-division="${divName}" data-league="${team.league}" checked />
+            <span class="team-mini-logo-wrap">
+              ${buildLogoImgHtml(team.id, team.abbr, 'team-mini-logo')}
+            </span>
+            <span class="team-row-text">
+              <span class="team-row-name">${team.name}</span>
+            </span>
+            <span class="team-status-tag" data-org-status="${team.id}">Off</span>
+          </label>
+        `);
+
+        return html`
+          <div class="division-block" data-division-block="${divName}">
+            <div class="division-header">
+              <label class="division-toggle-label">
+                <input type="checkbox" class="division-checkbox" data-division="${divName}" checked />
+                <span>${divName}</span>
+              </label>
+              <span class="division-count" data-division-count="${divName}">5/5</span>
+            </div>
+            <div class="division-teams">${rows}</div>
+          </div>
+        `;
+      });
+
+      return html`<div class="league-heading">${leagueBlock.leagueName}</div>${divHtml}`;
+    });
+
+    setHtml(dom.sidebarDivisions, html`${listHtml}`);
+
+    dom.sidebarDivisions.querySelectorAll('.org-checkbox').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const id = Number(cb.dataset.teamId);
+        if (cb.checked) state.selectedOrgs.add(id);
+        else state.selectedOrgs.delete(id);
+        state.milbOverrides.clear();
+        syncFilterUI();
+        renderCurrentDate();
+      });
+    });
+
+    dom.sidebarDivisions.querySelectorAll('.division-checkbox').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const divName = cb.dataset.division;
+        const checked = cb.checked;
+        MLB_TEAMS.filter(t => t.division === divName).forEach(t => {
+          if (checked) state.selectedOrgs.add(t.id);
+          else state.selectedOrgs.delete(t.id);
+        });
+        state.milbOverrides.clear();
+        syncFilterUI();
+        renderCurrentDate();
+      });
+    });
+
+    syncFilterUI();
+  }
+
+  function rebuildMilbSidebarList() {
+    const enabledMilbLevels = LEVELS.filter(l => l.id !== 1 && state.enabledLevels.has(l.id));
+
+    if (enabledMilbLevels.length === 0) {
+      setHtml(dom.sidebarMilbList, html`
+        <div class="empty-sidebar-note">
+          <p>Enable AAA, AA, A+, or A above to browse and filter Minor League clubs.</p>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-enable-aaa-shortcut">Enable Triple-A</button>
+        </div>
+      `);
+      const btn = document.getElementById('btn-enable-aaa-shortcut');
+      if (btn) btn.addEventListener('click', () => toggleLevel(11, true));
+      return;
+    }
+
+    const sections = [];
+
+    for (const lvl of enabledMilbLevels) {
+      const sched = state.levelCache.get(cacheKey(state.season, lvl.id));
+      const clubs = Object.values(sched?.teams || {}).sort((a, b) => a.name.localeCompare(b.name));
+      if (clubs.length === 0) continue;
+
+      // Group by league name inside this level
+      const byLeague = new Map();
+      for (const c of clubs) {
+        const lg = c.leagueName || lvl.label;
+        if (!byLeague.has(lg)) byLeague.set(lg, []);
+        byLeague.get(lg).push(c);
+      }
+
+      const leagueBlocks = Array.from(byLeague.entries())
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([leagueName, list]) => {
+          const rows = list.map(club => {
+            const checked = isTeamSelected(club.id, lvl.id, club.parentOrgId);
+            const color = getTeamAccentColor(club.id, club.parentOrgId);
+            const sub = club.parentOrgAbbr ? `${club.parentOrgAbbr} affiliate` : lvl.code;
+            const searchStr = `${club.name} ${club.abbr} ${club.parentOrgName} ${club.parentOrgAbbr} ${leagueName}`.toLowerCase();
+            return html`
+              <label class="team-row" style="--team-color: ${color}" data-milb-row="${club.id}" data-search="${searchStr}">
+                <input type="checkbox" class="milb-checkbox" data-team-id="${club.id}" data-sport-id="${lvl.id}" ${checked ? 'checked' : ''} />
+                <span class="team-mini-logo-wrap">
+                  ${buildLogoImgHtml(club.id, club.abbr, 'team-mini-logo')}
+                </span>
+                <span class="team-row-text">
+                  <span class="team-row-name">${club.name}</span>
+                  <span class="team-row-sub">${sub}</span>
+                </span>
+                <span class="team-status-tag" data-milb-status="${club.id}">Off</span>
+              </label>
+            `;
+          });
+
+          return html`
+            <div class="division-block" data-milb-league-block="${leagueName}">
+              <div class="division-header">
+                <span class="division-toggle-label">${leagueName}</span>
+                <span class="division-count">${list.length}</span>
+              </div>
+              <div class="division-teams">${rows}</div>
+            </div>
+          `;
+        });
+
+      sections.push(html`<div class="league-heading">${lvl.label} (${lvl.code})</div>${leagueBlocks}`);
+    }
+
+    setHtml(dom.sidebarMilbList, sections.length > 0
+      ? html`${sections}`
+      : html`<div class="empty-sidebar-note"><p>No Minor League clubs found for ${state.season}.</p></div>`);
+
+    dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const id = Number(cb.dataset.teamId);
+        state.milbOverrides.set(id, cb.checked);
+        syncFilterUI();
+        renderCurrentDate();
+      });
+    });
+
+    applySidebarSearch();
+  }
+
+  function applySidebarSearch() {
+    const q = state.searchQuery.trim().toLowerCase();
+    const container = state.sidebarTab === 'orgs' ? dom.sidebarDivisions : dom.sidebarMilbList;
+
+    container.querySelectorAll('.team-row').forEach(row => {
+      const hay = row.dataset.search || '';
+      row.classList.toggle('hidden', Boolean(q) && !hay.includes(q));
+    });
+
+    container.querySelectorAll('.division-block').forEach(block => {
+      const anyVisible = block.querySelector('.team-row:not(.hidden)') !== null;
+      block.classList.toggle('hidden', !anyVisible);
+    });
+  }
+
+  function setSidebarTab(tab) {
+    state.sidebarTab = tab;
+    const isOrgs = tab === 'orgs';
+    dom.tabOrgsBtn.classList.toggle('active', isOrgs);
+    dom.tabOrgsBtn.setAttribute('aria-selected', String(isOrgs));
+    dom.tabOrgsBtn.tabIndex = isOrgs ? 0 : -1;
+    dom.tabMilbBtn.classList.toggle('active', !isOrgs);
+    dom.tabMilbBtn.setAttribute('aria-selected', String(!isOrgs));
+    dom.tabMilbBtn.tabIndex = isOrgs ? -1 : 0;
+
+    dom.sidebarDivisions.classList.toggle('hidden', !isOrgs);
+    dom.sidebarMilbList.classList.toggle('hidden', isOrgs);
+    dom.orgQuickActions.classList.toggle('hidden', !isOrgs);
+    dom.milbQuickActions.classList.toggle('hidden', isOrgs);
+
+    applySidebarSearch();
+  }
+
+  function syncFilterUI() {
+    const orgCount = state.selectedOrgs.size;
+    const hasOverrides = state.milbOverrides.size > 0;
+    const isFiltered = orgCount < MLB_TEAMS.length || hasOverrides;
+
+    dom.filterCountBadge.textContent = hasOverrides ? `${orgCount}*` : String(orgCount);
+    dom.btnSidebarToggle.classList.toggle('is-filtered', isFiltered);
+
+    const levelsStr = Array.from(state.enabledLevels).map(getLevelCode).join(', ');
+    if (orgCount === MLB_TEAMS.length && !hasOverrides) {
+      dom.sidebarSelectionSummary.textContent = `All 30 orgs · ${levelsStr}`;
+    } else if (orgCount === 0 && !hasOverrides) {
+      dom.sidebarSelectionSummary.textContent = `0 orgs · ${levelsStr}`;
+    } else {
+      dom.sidebarSelectionSummary.textContent = `${orgCount} of 30 orgs · ${levelsStr}`;
+    }
+
+    dom.sidebarDivisions.querySelectorAll('.org-checkbox').forEach(cb => {
+      cb.checked = state.selectedOrgs.has(Number(cb.dataset.teamId));
+    });
+
+    dom.sidebarDivisions.querySelectorAll('.division-checkbox').forEach(cb => {
+      const divName = cb.dataset.division;
+      const divTeams = MLB_TEAMS.filter(t => t.division === divName);
+      const checkedCount = divTeams.filter(t => state.selectedOrgs.has(t.id)).length;
+      cb.checked = checkedCount === divTeams.length;
+      cb.indeterminate = checkedCount > 0 && checkedCount < divTeams.length;
+      const countEl = dom.sidebarDivisions.querySelector(`[data-division-count="${CSS.escape(divName)}"]`);
+      if (countEl) countEl.textContent = `${checkedCount}/${divTeams.length}`;
+    });
+
+    dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
+      const id = Number(cb.dataset.teamId);
+      const sp = Number(cb.dataset.sportId);
+      const sched = state.levelCache.get(cacheKey(state.season, sp));
+      const club = sched?.teams?.[id];
+      cb.checked = isTeamSelected(id, sp, club?.parentOrgId);
+    });
+
+    ['AL', 'NL'].forEach(league => {
+      const leagueTeams = MLB_TEAMS.filter(t => t.league === league);
+      const allIn = leagueTeams.every(t => state.selectedOrgs.has(t.id));
+      const btn = league === 'AL' ? dom.btnToggleAL : dom.btnToggleNL;
+      btn.classList.toggle('is-active', allIn);
+    });
+
+    if (state.activeDates.length > 0) {
+      renderTimelineDecorations();
+    }
+  }
+
+  function updateSidebarDailyStatuses(dayGames) {
+    const statusMap = new Map();
+    const setStatus = (teamId, next) => {
+      const cur = statusMap.get(teamId);
+      if (cur && cur.cls !== 'status-ppd' && next.cls === 'status-ppd') return;
+      statusMap.set(teamId, next);
+    };
+
+    for (const g of dayGames) {
+      const ppd = isPostponedOrCancelled(g);
+      setStatus(g.home.id, ppd ? { text: 'PPD', cls: 'status-ppd' } : { text: 'Home', cls: 'status-home' });
+      setStatus(g.away.id, ppd ? { text: 'PPD', cls: 'status-ppd' } : { text: 'Away', cls: 'status-away' });
+    }
+
+    for (const team of MLB_TEAMS) {
+      const el = dom.sidebarDivisions.querySelector(`[data-org-status="${team.id}"]`);
+      if (!el) continue;
+      const st = statusMap.get(team.id) || { text: 'Off', cls: '' };
+      el.textContent = st.text;
+      el.className = `team-status-tag ${st.cls}`.trim();
+    }
+
+    dom.sidebarMilbList.querySelectorAll('[data-milb-status]').forEach(el => {
+      const id = Number(el.dataset.milbStatus);
+      const st = statusMap.get(id) || { text: 'Off', cls: '' };
+      el.textContent = st.text;
+      el.className = `team-status-tag ${st.cls}`.trim();
+    });
+  }
+
+  function setSidebarOpen(open) {
+    state.sidebarOpen = open;
+    dom.teamSidebar.classList.toggle('is-open', open);
+    if (!open && dom.teamSidebar.contains(document.activeElement)) dom.btnSidebarToggle.focus();
+    dom.teamSidebar.toggleAttribute('inert', !open);
+    dom.btnSidebarToggle.setAttribute('aria-expanded', String(open));
+    dom.sidebarBackdrop.classList.toggle('hidden', !open || window.innerWidth > 880);
+
+    // Keyboard users: move focus into the panel on open, and back to the toggle on close
+    if (open) {
+      setTimeout(() => dom.teamSearchInput?.focus({ preventScroll: true }), 60);
+    }
+
+    // Resize Leaflet cleanly after desktop docked sidebar transition
+    if (view.map && window.innerWidth > 880) {
+      setTimeout(() => view.map.invalidateSize(), 240);
+    }
+  }
+  // --- src/markers.js ---
+  function buildLogoImgHtml(teamId, abbr, sizeClass = 'marker-logo-img') {
+    const label = abbr || 'TM';
+    // Broken images are swapped for the text fallback by a delegated listener (see installLogoFallback).
+    return html`
+      <img
+        class="${sizeClass}"
+        data-team-logo
+        src="${teamLogoUrl(teamId)}"
+        alt="${label}"
+        loading="lazy"
+      /><span class="marker-logo-fallback" style="display:none;">${label}</span>
+    `;
+  }
+
+  function formatVenueCityLine(venue) {
+    if (!venue) return '';
+    const locParts = [
+      venue.city,
+      venue.state,
+      venue.country && venue.country !== 'USA' ? venue.country : ''
+    ].filter(Boolean);
+    const cityStr = locParts.join(', ');
+    if (venue.name && cityStr) return `${venue.name} · ${cityStr}`;
+    return venue.name || cityStr || '';
+  }
+
+  function computeDeoverlappedPositions(items) {
+    if (!view.map || items.length === 0) return [];
+
+    const zoom = view.map.getZoom();
+
+    // Scale separation & displacement cap by zoom level:
+    // - Far zoom (<= 4): allow natural city overlap; only nudge coincident parks into a tight stack
+    // - Mid zoom (5-6): moderate fan-out capped tightly to land
+    // - Close zoom (>= 7): full separation for dense metro / Spring Training clusters
+    let boxScale = 1.0;
+    let pad = 6;
+    let maxDisp = 120;
+    const leaderThreshold = 2;
+
+    if (zoom <= 4) {
+      boxScale = 0.28;
+      pad = 2;
+      maxDisp = 20;
+    } else if (zoom <= 6) {
+      boxScale = 0.56;
+      pad = 4;
+      maxDisp = 44;
+    }
+
+    const nodes = items.map((item, idx) => {
+      const origin = view.map.latLngToLayerPoint([item.lat, item.lng]);
+      const scale = getEffectiveMarkerScale();
+      return {
+        idx,
+        ox: origin.x,
+        oy: origin.y,
+        x: origin.x,
+        y: origin.y,
+        w: item.w * boxScale * scale,
+        h: item.h * boxScale * scale
+      };
+    });
+
+    const ITERATIONS = zoom <= 4 ? 18 : 34;
+
+    for (let iter = 0; iter < ITERATIONS; iter++) {
+      for (const n of nodes) {
+        n.x += (n.ox - n.x) * 0.1;
+        n.y += (n.oy - n.y) * 0.1;
+      }
+
+      for (let i = 0; i < nodes.length; i++) {
+        const a = nodes[i];
+        for (let j = i + 1; j < nodes.length; j++) {
+          const b = nodes[j];
+          const minDx = (a.w + b.w) * 0.5 + pad;
+          const minDy = (a.h + b.h) * 0.5 + pad;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const absDx = Math.abs(dx);
+          const absDy = Math.abs(dy);
+
+          if (absDx < minDx && absDy < minDy) {
+            const overlapX = minDx - absDx;
+            const overlapY = minDy - absDy;
+
+            let pushX = 0;
+            let pushY = 0;
+
+            if (absDx < 0.01 && absDy < 0.01) {
+              // Coincident coordinates: deterministic compact stack offset
+              const angle = (i * 2.39996) + (j * 1.15);
+              pushX = Math.cos(angle) * minDx * 0.55;
+              pushY = Math.sin(angle) * minDy * 0.55;
+            } else if (overlapX < overlapY) {
+              pushX = (dx >= 0 ? 1 : -1) * overlapX * 0.52;
+            } else {
+              pushY = (dy >= 0 ? 1 : -1) * overlapY * 0.52;
+            }
+
+            a.x -= pushX;
+            a.y -= pushY;
+            b.x += pushX;
+            b.y += pushY;
+          }
+        }
+      }
+
+      // Clamp max pixel displacement so markers never drift into the ocean
+      for (const n of nodes) {
+        const vx = n.x - n.ox;
+        const vy = n.y - n.oy;
+        const dist = Math.hypot(vx, vy);
+        if (dist > maxDisp) {
+          const ratio = maxDisp / dist;
+          n.x = n.ox + vx * ratio;
+          n.y = n.oy + vy * ratio;
+        }
+      }
+    }
+
+    return nodes.map(n => {
+      const dist = Math.hypot(n.x - n.ox, n.y - n.oy);
+      const displaced = dist > leaderThreshold;
+      const latLng = displaced
+        ? view.map.layerPointToLatLng(L.point(n.x, n.y))
+        : L.latLng(items[n.idx].lat, items[n.idx].lng);
+      return {
+        lat: latLng.lat,
+        lng: latLng.lng,
+        showLeader: displaced
+      };
+    });
+  }
+
+  function haversineMiles(lat1, lng1, lat2, lng2) {
+    const toRad = d => (d * Math.PI) / 180;
+    const R = 3958.8;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function renderFullSeasonSingleTeamRoute(teamKey) {
+    const [spStr, idStr] = teamKey.split('_');
+    const sportId = Number(spStr);
+    const teamId = Number(idStr);
+    const sched = state.levelCache.get(cacheKey(state.season, sportId));
+    if (!sched || state.activeDates.length === 0) {
+      dom.fullRouteMeta.classList.add('hidden');
+      return;
+    }
+
+    const teamInfo = sched.teams?.[teamId] || TEAM_BY_ID.get(teamId);
+    const color = getTeamAccentColor(teamId, teamInfo?.parentOrgId);
+    const stops = [];
+
+    for (const d of state.activeDates) {
+      const games = sched.gamesByDate?.[d] || [];
+      for (const g of games) {
+        if (!state.includeFullCalendar && !REGULAR_GAME_TYPES.has(g.gt)) continue;
+        if (isPostponedOrCancelled(g)) continue;
+        if (g.away.id !== teamId && g.home.id !== teamId) continue;
+
+        const last = stops[stops.length - 1];
+        if (!last || String(last.venueId) !== String(g.venue.id)) {
+          stops.push({
+            date: d,
+            venueId: g.venue.id,
+            lat: g.venue.lat,
+            lng: g.venue.lng
+          });
+        }
+        break;
+      }
+    }
+
+    if (stops.length < 2) {
+      dom.fullRouteMeta.textContent = 'Not enough games to trace route';
+      dom.fullRouteMeta.classList.remove('hidden');
+      return;
+    }
+
+    let totalMiles = 0;
+    for (let k = 0; k < stops.length - 1; k++) {
+      const a = stops[k];
+      const b = stops[k + 1];
+      totalMiles += haversineMiles(a.lat, a.lng, b.lat, b.lng);
+      const isCompleted = b.date <= state.selectedDate;
+
+      L.polyline(
+        [[a.lat, a.lng], [b.lat, b.lng]],
+        {
+          color,
+          weight: isCompleted ? 2.2 : 1.3,
+          opacity: isCompleted ? 0.65 : 0.22,
+          dashArray: isCompleted ? null : '4 6',
+          interactive: false
+        }
+      ).addTo(view.travelLayer);
+
+      L.circleMarker([a.lat, a.lng], {
+        radius: 2.5,
+        color,
+        weight: 1,
+        opacity: isCompleted ? 0.75 : 0.3,
+        fillColor: color,
+        fillOpacity: isCompleted ? 0.65 : 0.25,
+        interactive: false
+      }).addTo(view.travelLayer);
+    }
+
+    const trips = stops.length - 1;
+    dom.fullRouteMeta.textContent = `${trips} ${trips === 1 ? 'trip' : 'trips'} · ~${Math.round(totalMiles).toLocaleString()} mi`;
+    dom.fullRouteMeta.classList.remove('hidden');
+  }
+
+  function renderTravelRoutes() {
+    if (!view.travelLayer) return;
+    view.travelLayer.clearLayers();
+
+    if (state.fullSeasonRouteTeamKey) {
+      if (!state.selectedDate || state.activeDates.length === 0) return;
+      renderFullSeasonSingleTeamRoute(state.fullSeasonRouteTeamKey);
+      return;
+    }
+
+    if (dom.fullRouteMeta) dom.fullRouteMeta.classList.add('hidden');
+    if (!state.showTravelRoutes || !state.selectedDate || state.activeDates.length === 0) return;
+
+    const endIdx = state.selectedDateIndex;
+    const startIdx = Math.max(0, endIdx - 28);
+    const schedules = getLoadedSchedulesForEnabledLevels();
+    if (schedules.length === 0) return;
+
+    // Collect chronological venue stops per active team up to selectedDate
+    const teamTrails = new Map(); // `${sportId}_${teamId}` -> { color, stops: [{ lat, lng, venueId }] }
+
+    for (let i = startIdx; i <= endIdx; i++) {
+      const d = state.activeDates[i];
+      for (const sched of schedules) {
+        const games = sched.gamesByDate?.[d] || [];
+        for (const g of games) {
+          if (!state.includeFullCalendar && !REGULAR_GAME_TYPES.has(g.gt)) continue;
+          if (isPostponedOrCancelled(g)) continue;
+
+          for (const side of [g.away, g.home]) {
+            if (!isTeamSelected(side.id, g.sp, side.parentOrgId)) continue;
+            const key = `${g.sp}_${side.id}`;
+            if (!teamTrails.has(key)) {
+              teamTrails.set(key, {
+                color: getTeamAccentColor(side.id, side.parentOrgId),
+                stops: []
+              });
+            }
+            const trail = teamTrails.get(key);
+            const last = trail.stops[trail.stops.length - 1];
+            // Record whenever the team travels to a different ballpark
+            if (!last || String(last.venueId) !== String(g.venue.id)) {
+              trail.stops.push({
+                venueId: g.venue.id,
+                lat: g.venue.lat,
+                lng: g.venue.lng
+              });
+            }
+          }
+        }
+      }
+    }
+
+    const activeTrailCount = Array.from(teamTrails.values()).filter(t => t.stops.length > 1).length;
+    if (activeTrailCount === 0) return;
+
+    // Keep paths subtle when many teams are shown, richer when focused on 1-8 teams
+    const maxOpacity = activeTrailCount <= 4 ? 0.62 : (activeTrailCount <= 10 ? 0.42 : 0.22);
+    const minOpacity = activeTrailCount <= 4 ? 0.14 : 0.07;
+    const weight = activeTrailCount <= 6 ? 2 : 1.35;
+
+    for (const trail of teamTrails.values()) {
+      const recent = trail.stops.slice(-8); // Last 8 ballpark stops
+      if (recent.length < 2) continue;
+
+      const legCount = recent.length - 1;
+      for (let k = 0; k < legCount; k++) {
+        const a = recent[k];
+        const b = recent[k + 1];
+        const progress = (k + 1) / legCount; // 0..1 (newest leg = 1)
+        const opacity = minOpacity + (maxOpacity - minOpacity) * progress;
+
+        L.polyline(
+          [[a.lat, a.lng], [b.lat, b.lng]],
+          {
+            color: trail.color,
+            weight,
+            opacity,
+            dashArray: k === legCount - 1 ? null : '3 5',
+            interactive: false
+          }
+        ).addTo(view.travelLayer);
+
+        // Faint breadcrumb dot at previous ballpark stops
+        if (activeTrailCount <= 10) {
+          L.circleMarker([a.lat, a.lng], {
+            radius: 2.5,
+            color: trail.color,
+            weight: 1,
+            opacity: opacity * 0.9,
+            fillColor: trail.color,
+            fillOpacity: opacity * 0.7,
+            interactive: false
+          }).addTo(view.travelLayer);
+        }
+      }
+    }
+  }
+
+  function renderCurrentDate() {
+    if (!state.selectedDate) return;
+
+    const ymd = state.selectedDate;
+    const allDayGames = getVisibleGamesForDate(ymd);
+
+    // Sync scrubber UI
+    dom.dateSlider.value = String(state.selectedDateIndex);
+    dom.datePicker.value = ymd;
+    dom.selectedDateLabel.textContent = formatDisplayDate(ymd);
+    dom.btnPrevDay.disabled = state.selectedDateIndex <= 0;
+    dom.btnNextDay.disabled = state.selectedDateIndex >= state.activeDates.length - 1;
+
+    // Phase & special-day label
+    const phase = detectDayPhase(ymd, allDayGames);
+    dom.phaseBadge.textContent = phase.label;
+    dom.phaseBadge.className = `phase-tag ${phase.className}`.trim();
+
+    const special = state.specialDatesMap.get(ymd);
+    if (special) {
+      dom.specialDayTag.textContent = special.label;
+      dom.specialDayTag.classList.remove('hidden');
+    } else {
+      dom.specialDayTag.classList.add('hidden');
+    }
+
+    // Filter games
+    const allUnfiltered =
+      state.selectedOrgs.size === MLB_TEAMS.length &&
+      state.milbOverrides.size === 0;
+
+    const matchedGames = [];
+    const displayEntries = [];
+
+    for (const game of allDayGames) {
+      if (isGameMatchingFilter(game)) {
+        matchedGames.push(game);
+        displayEntries.push({ game, dimmed: false });
+      } else if (state.dimUnselected && !state.fullSeasonRouteTeamKey) {
+        displayEntries.push({ game, dimmed: true });
+      }
+    }
+
+    // Quiet mono count readout
+    const totalCount = allDayGames.length;
+    const matchedCount = matchedGames.length;
+    const ppdCount = allDayGames.filter(isPostponedOrCancelled).length;
+    const levelNote = state.enabledLevels.size > 1
+      ? ` · ${Array.from(state.enabledLevels).map(getLevelCode).join('+')}`
+      : '';
+
+    let countText = '';
+    if (totalCount === 0) {
+      countText = '0 games';
+    } else if (allUnfiltered) {
+      countText = `${totalCount} ${totalCount === 1 ? 'game' : 'games'}`;
+    } else {
+      countText = `${matchedCount} of ${totalCount} ${totalCount === 1 ? 'game' : 'games'}`;
+    }
+    if (ppdCount > 0 && allUnfiltered) {
+      countText += ` · ${ppdCount} PPD`;
+    }
+    dom.gamesCountLabel.textContent = countText + levelNote;
+
+    // Empty / All-Star break banner
+    if (totalCount === 0) {
+      dom.statusEmptyText.textContent = phase.label === 'All-Star break'
+        ? 'All-Star break — no games scheduled today'
+        : 'No games scheduled on this date';
+      dom.btnJumpNextGame.classList.remove('hidden');
+      dom.statusEmpty.classList.remove('hidden');
+    } else if (matchedCount === 0 && !state.dimUnselected) {
+      const noSelection = state.selectedOrgs.size === 0 && !Array.from(state.milbOverrides.values()).some(Boolean);
+      dom.statusEmptyText.textContent = noSelection
+        ? 'No teams selected in filter'
+        : 'No selected teams play on this date';
+      dom.btnJumpNextGame.classList.toggle('hidden', noSelection);
+      dom.statusEmpty.classList.remove('hidden');
+    } else {
+      dom.statusEmpty.classList.add('hidden');
+    }
+
+    // Assistive tech: slider reads a real date; count changes are announced politely (debounced)
+    dom.dateSlider.setAttribute('aria-valuetext', formatDisplayDate(ymd));
+    if (!state.isPlaying) announce(`${formatDisplayDate(ymd)}: ${countText}`);
+
+    // Update sidebar status tags & cumulative single-team progress
+    updateSidebarDailyStatuses(allDayGames);
+    updateFocusedTeamLegend();
+
+    // Group games by venue (handles doubleheaders & shared venues)
+    const venueGroups = new Map();
+    const occupiedVenueIds = new Set();
+    const activeTeamIdsToday = new Set();
+
+    for (const g of allDayGames) {
+      activeTeamIdsToday.add(g.away.id);
+      activeTeamIdsToday.add(g.home.id);
+    }
+
+    for (const entry of displayEntries) {
+      const v = entry.game.venue;
+      const venueKey = `v-${v.id}-${v.lat.toFixed(3)}-${v.lng.toFixed(3)}`;
+      occupiedVenueIds.add(String(v.id));
+
+      if (!venueGroups.has(venueKey)) {
+        venueGroups.set(venueKey, {
+          key: venueKey,
+          type: 'game',
+          venue: v,
+          entries: [],
+          allDimmed: true
+        });
+      }
+      const grp = venueGroups.get(venueKey);
+      grp.entries.push(entry);
+      if (!entry.dimmed) grp.allDimmed = false;
+    }
+
+    // Build marker items for de-overlapping layout
+    state.currentRenderedVenues = [];
+    const markerSpecs = [];
+    let activeDrawerGroup = null;
+
+    // 1. Off-day teams at home parks (for all enabled levels)
+    if (state.showOffDayTeams || state.fullSeasonRouteTeamKey) {
+      const routeParts = state.fullSeasonRouteTeamKey
+        ? state.fullSeasonRouteTeamKey.split('_').map(Number)
+        : null;
+      for (const sched of getLoadedSchedulesForEnabledLevels()) {
+        if (routeParts && sched.sportId !== routeParts[0]) continue;
+        const candidates = sched.sportId === 1
+          ? MLB_TEAMS.map(t => ({
+              id: t.id,
+              name: t.name,
+              abbr: t.abbr,
+              sportId: 1,
+              parentOrgId: t.id,
+              parentOrgAbbr: t.abbr,
+              color: t.color,
+              venue: sched.homeVenues?.[t.id] || { id: `fallback-${t.id}`, ...t.venue }
+            }))
+          : Object.values(sched.teams || {}).map(t => ({
+              id: t.id,
+              name: t.name,
+              abbr: t.abbr,
+              sportId: sched.sportId,
+              parentOrgId: t.parentOrgId,
+              parentOrgAbbr: t.parentOrgAbbr,
+              color: getTeamAccentColor(t.id, t.parentOrgId),
+              venue: sched.homeVenues?.[t.id] || null
+            }));
+
+        for (const team of candidates) {
+          if (routeParts && team.id !== routeParts[1]) continue;
+          if (!team.venue) continue;
+          if (!routeParts && !isTeamSelected(team.id, team.sportId, team.parentOrgId)) continue;
+          if (activeTeamIdsToday.has(team.id)) continue;
+          if (occupiedVenueIds.has(String(team.venue.id))) continue;
+
+          const offKey = `off-${team.sportId}-${team.id}`;
+          const offGroup = {
+            key: offKey,
+            type: 'offday',
+            team,
+            venue: team.venue
+          };
+
+          if (state.activeVenueKey === offKey) activeDrawerGroup = offGroup;
+
+          markerSpecs.push({
+            kind: 'offday',
+            group: offGroup,
+            lat: team.venue.lat,
+            lng: team.venue.lng,
+            w: 38,
+            h: 38
+          });
+        }
+      }
+    }
+
+    // 2. Active Game Markers
+    const showLevelTagOnMarkers = Array.from(state.enabledLevels).some(id => id !== 1);
+
+    for (const grp of venueGroups.values()) {
+      const games = grp.entries.map(e => e.game);
+      games.sort((a, b) => (a.sp - b.sp) || (a.gnum - b.gnum) || a.dt.localeCompare(b.dt));
+      const isMilb = games[0].sp !== 1;
+
+      if (state.activeVenueKey === grp.key) activeDrawerGroup = grp;
+      if (!grp.allDimmed) state.currentRenderedVenues.push(grp);
+
+      markerSpecs.push({
+        kind: 'game',
+        group: grp,
+        games,
+        isMilb,
+        showLevelTagOnMarkers,
+        lat: grp.venue.lat,
+        lng: grp.venue.lng,
+        w: isMilb ? 56 : 68,
+        h: isMilb ? 34 : 38
+      });
+    }
+
+    state.lastRenderPayload = markerSpecs;
+    renderTravelRoutes();
+    renderMapMarkers(markerSpecs, { animate: true });
+
+    if (state.activeVenueKey) {
+      if (activeDrawerGroup) renderDetailDrawerContent(activeDrawerGroup);
+      else closeDetailDrawer();
+    }
+
+    updateOutOfViewChips();
+    scheduleUrlSync();
+  }
+
+  function getLeaderColor(spec, defaultColor) {
+    if (spec.kind === 'game' && !spec.group.allDimmed && spec.games?.[0]) {
+      const primary = spec.games[0];
+      return getTeamAccentColor(primary.home.id, primary.home.parentOrgId);
+    }
+    return defaultColor;
+  }
+
+  function createLeaderForRecord(spec, pos, defaultColor) {
+    if (!pos.showLeader) return { leaderLine: null, anchorDot: null };
+    const color = getLeaderColor(spec, defaultColor);
+    const dimmed = spec.kind === 'offday' || spec.group?.allDimmed;
+
+    const leaderLine = L.polyline(
+      [[spec.lat, spec.lng], [pos.lat, pos.lng]],
+      {
+        color,
+        weight: dimmed ? 1 : 1.5,
+        opacity: dimmed ? 0.35 : 0.72,
+        interactive: false
+      }
+    ).addTo(view.leaderLayer);
+
+    const anchorDot = L.circleMarker([spec.lat, spec.lng], {
+      radius: dimmed ? 2.5 : 3.2,
+      color,
+      weight: 1.25,
+      fillColor: state.theme === 'dark' ? '#09090b' : '#ffffff',
+      fillOpacity: 0.95,
+      interactive: false
+    }).addTo(view.leaderLayer);
+
+    return { leaderLine, anchorDot };
+  }
+
+  function repositionExistingMarkers() {
+    if (!view.map || !view.leaderLayer || view.activeMarkerRecords.length === 0) return;
+    const specs = view.activeMarkerRecords.map(r => r.spec);
+    const positions = computeDeoverlappedPositions(specs);
+    const defaultColor = state.theme === 'dark' ? '#71717a' : '#a1a1aa';
+
+    view.activeMarkerRecords.forEach((record, idx) => {
+      const pos = positions[idx] || { lat: record.spec.lat, lng: record.spec.lng, showLeader: false };
+      record.marker.setLatLng([pos.lat, pos.lng]);
+
+      if (pos.showLeader) {
+        if (record.leaderLine && record.anchorDot) {
+          record.leaderLine.setLatLngs([[record.spec.lat, record.spec.lng], [pos.lat, pos.lng]]);
+        } else {
+          const created = createLeaderForRecord(record.spec, pos, defaultColor);
+          record.leaderLine = created.leaderLine;
+          record.anchorDot = created.anchorDot;
+        }
+      } else {
+        if (record.leaderLine) {
+          view.leaderLayer.removeLayer(record.leaderLine);
+          record.leaderLine = null;
+        }
+        if (record.anchorDot) {
+          view.leaderLayer.removeLayer(record.anchorDot);
+          record.anchorDot = null;
+        }
+      }
+    });
+  }
+
+  function wireMarkerInteractions(marker, group, ariaLabel) {
+    marker.on('click', e => {
+      L.DomEvent.stopPropagation(e);
+      openDetailDrawer(group);
+    });
+
+    marker.addTo(view.markerLayer);
+    const el = marker.getElement();
+    if (!el) return;
+    el.setAttribute('aria-label', ariaLabel);
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        e.stopPropagation();
+        openDetailDrawer(group);
+      }
+    });
+  }
+
+  function renderMapMarkers(markerSpecs, { animate = true } = {}) {
+    if (!view.map || !view.markerLayer || !view.leaderLayer) return;
+
+    if (view.haloLayer) view.haloLayer.clearLayers();
+    view.leaderLayer.clearLayers();
+    view.markerLayer.clearLayers();
+    view.activeMarkerRecords = [];
+
+    if (!markerSpecs || markerSpecs.length === 0) return;
+
+    const positions = computeDeoverlappedPositions(markerSpecs);
+    const lineColor = state.theme === 'dark' ? '#71717a' : '#a1a1aa';
+
+    // Compute longitude bounds for a subtle west-to-east bounce stagger
+    let minLng = Infinity;
+    let maxLng = -Infinity;
+    for (const s of markerSpecs) {
+      if (s.lng < minLng) minLng = s.lng;
+      if (s.lng > maxLng) maxLng = s.lng;
+    }
+    const lngSpan = Math.max(1, maxLng - minLng);
+
+    markerSpecs.forEach((spec, idx) => {
+      const pos = positions[idx] || { lat: spec.lat, lng: spec.lng, showLeader: false };
+      const enterDelayMs = animate
+        ? Math.round(((spec.lng - minLng) / lngSpan) * 110)
+        : 0;
+
+      const leaderRefs = createLeaderForRecord(spec, pos, lineColor);
+
+      if (spec.kind === 'offday') {
+        const offGroup = spec.group;
+        const team = offGroup.team;
+        const isSelected = state.activeVenueKey === offGroup.key;
+        const enterCls = animate ? 'is-entering' : '';
+
+        const iconHtml = html`
+          <div class="mlb-offday-marker ${isSelected ? 'is-selected' : ''} ${enterCls}" style="--enter-delay: ${enterDelayMs}ms" data-venue-key="${offGroup.key}">
+            <div class="offday-logo-disc">
+              ${buildLogoImgHtml(team.id, team.abbr)}
+            </div>
+            <span class="offday-tag">${team.sportId === 1 ? 'OFF' : `${getLevelCode(team.sportId)} OFF`}</span>
+          </div>
+        `;
+
+        const marker = L.marker([pos.lat, pos.lng], {
+          icon: L.divIcon({
+            className: 'mlb-div-icon',
+            html: iconHtml.value,
+            iconSize: [0, 0],
+            iconAnchor: [0, 0]
+          }),
+          zIndexOffset: isSelected ? 500 : -200
+        });
+
+        marker.bindTooltip(
+          html`<div class="mlb-tooltip-title">${team.name} · Off day</div>
+           <div class="mlb-tooltip-sub">${formatVenueCityLine(team.venue)}</div>`.value,
+          { direction: 'top', offset: [0, -38], className: 'mlb-tooltip' }
+        );
+
+        wireMarkerInteractions(
+          marker,
+          offGroup,
+          `${team.name}, off day, ${formatVenueCityLine(team.venue)}`
+        );
+        view.activeMarkerRecords.push({
+          spec,
+          marker,
+          leaderLine: leaderRefs.leaderLine,
+          anchorDot: leaderRefs.anchorDot
+        });
+        return;
+      }
+
+      // Game marker
+      const { group: grp, games, isMilb, showLevelTagOnMarkers } = spec;
+      const primary = games[0];
+      const isDoubleheader = games.length > 1;
+      const allPostponed = games.every(isPostponedOrCancelled);
+      const anyLive = games.some(isLiveGame);
+      const isSelected = state.activeVenueKey === grp.key;
+
+      const homeColor = getTeamAccentColor(primary.home.id, primary.home.parentOrgId);
+      const classes = ['mlb-marker'];
+      if (isMilb) classes.push('is-milb');
+      if (grp.allDimmed) classes.push('is-dimmed');
+      if (allPostponed) classes.push('is-postponed');
+      if (isSelected) classes.push('is-selected');
+      if (animate) classes.push('is-entering');
+
+      const badgeHtml = [];
+      if (isDoubleheader) {
+        badgeHtml.push(html`<span class="marker-badge marker-badge-dh" title="Doubleheader (${games.length} games)">${games.length}x</span>`);
+      } else if (allPostponed) {
+        badgeHtml.push(html`<span class="marker-badge marker-badge-ppd" title="Postponed">PPD</span>`);
+      }
+      if (showLevelTagOnMarkers && isMilb) {
+        badgeHtml.push(html`<span class="marker-badge marker-badge-level">${getLevelCode(primary.sp)}</span>`);
+      }
+      if (anyLive) {
+        badgeHtml.push(html`<span class="marker-live-dot" title="Game in progress"></span>`);
+      }
+
+      const iconHtml = html`
+        <div class="${classes.join(' ')}" style="--home-color: ${homeColor}; --enter-delay: ${enterDelayMs}ms" data-venue-key="${grp.key}">
+          <span class="marker-logo-disc">
+            ${buildLogoImgHtml(primary.away.id, primary.away.abbr)}
+          </span>
+          <span class="marker-at">@</span>
+          <span class="marker-logo-disc">
+            ${buildLogoImgHtml(primary.home.id, primary.home.abbr)}
+          </span>
+          ${badgeHtml}
+        </div>
+      `;
+
+      const baseZ = isMilb ? 100 : 250;
+      const zOffset = isSelected ? 1000 : (grp.allDimmed ? 10 : (anyLive ? baseZ + 200 : baseZ));
+
+      // Subtle stadium ground halo on the field at the ballpark coordinates
+      if (view.haloLayer && !grp.allDimmed) {
+        L.circleMarker([grp.venue.lat, grp.venue.lng], {
+          radius: isMilb ? 7 : 10,
+          color: anyLive ? '#22c55e' : homeColor,
+          weight: anyLive ? 1.5 : 1,
+          opacity: anyLive ? 0.65 : 0.3,
+          fillColor: anyLive ? '#22c55e' : homeColor,
+          fillOpacity: anyLive ? 0.16 : 0.08,
+          interactive: false
+        }).addTo(view.haloLayer);
+      }
+
+      const marker = L.marker([pos.lat, pos.lng], {
+        icon: L.divIcon({
+          className: 'mlb-div-icon',
+          html: iconHtml.value,
+          iconSize: [0, 0],
+          iconAnchor: [0, 0]
+        }),
+        zIndexOffset: zOffset
+      });
+
+      const tooltipLines = games.map(g => {
+        const prefix = showLevelTagOnMarkers ? `[${getLevelCode(g.sp)}] ` : '';
+        const scorePart = (isFinalGame(g) || isLiveGame(g)) && g.away.score !== null && g.home.score !== null
+          ? `${g.away.abbr} ${g.away.score}-${g.home.score} ${g.home.abbr}`
+          : `${g.away.abbr} @ ${g.home.abbr}`;
+        const statusPart = isPostponedOrCancelled(g)
+          ? g.dst
+          : isFinalGame(g)
+            ? 'Final'
+            : isLiveGame(g)
+              ? 'Live'
+              : formatLocalFirstPitch(g.dt, g.tba);
+        return html`<div class="mlb-tooltip-title">${prefix + scorePart} · ${statusPart}</div>`;
+      });
+
+      marker.bindTooltip(
+        html`${tooltipLines}<div class="mlb-tooltip-sub">${formatVenueCityLine(grp.venue)}</div>`.value,
+        { direction: 'top', offset: [0, -38], className: 'mlb-tooltip' }
+      );
+
+      wireMarkerInteractions(
+        marker,
+        grp,
+        `${primary.away.name} at ${primary.home.name}${games.length > 1 ? `, ${games.length} games` : ''}, ${formatVenueCityLine(grp.venue)}`
+      );
+      view.activeMarkerRecords.push({
+        spec,
+        marker,
+        leaderLine: leaderRefs.leaderLine,
+        anchorDot: leaderRefs.anchorDot
+      });
+    });
+  }
+
+  function updateOutOfViewChips() {
+    if (!view.map || state.currentRenderedVenues.length === 0) {
+      dom.outOfViewBar.classList.add('hidden');
+      clearHtml(dom.outOfViewBar);
+      return;
+    }
+
+    const bounds = view.map.getBounds();
+    const remoteOffscreen = state.currentRenderedVenues.filter(grp => {
+      const { lat, lng } = grp.venue;
+      return isRemoteInternationalCoords(lat, lng) && !bounds.contains([lat, lng]);
+    });
+
+    if (remoteOffscreen.length === 0) {
+      dom.outOfViewBar.classList.add('hidden');
+      clearHtml(dom.outOfViewBar);
+      return;
+    }
+
+    const pinSvg = raw(`<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`);
+
+    setHtml(dom.outOfViewBar, html`${remoteOffscreen.map(grp => {
+      const g = grp.entries[0].game;
+      const city = grp.venue.city || grp.venue.name;
+      return html`
+        <button type="button" class="out-of-view-chip" data-lat="${grp.venue.lat}" data-lng="${grp.venue.lng}" data-key="${grp.key}">
+          ${pinSvg}
+          <span>${g.away.abbr} @ ${g.home.abbr} in ${city}</span>
+        </button>
+      `;
+    })}`);
+
+    dom.outOfViewBar.classList.remove('hidden');
+
+    dom.outOfViewBar.querySelectorAll('.out-of-view-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const lat = Number(btn.dataset.lat);
+        const lng = Number(btn.dataset.lng);
+        const key = btn.dataset.key;
+        view.map.flyTo([lat, lng], 6, { duration: 0.8 });
+        const found = state.currentRenderedVenues.find(v => v.key === key);
+        if (found) openDetailDrawer(found);
+      });
+    });
+  }
+  // --- src/api.js ---
   // --------------------------------------------------------------------------
   // 4. Caching & Multi-Level MLB Stats API Fetching (Zero API Keys)
   // --------------------------------------------------------------------------
@@ -498,13 +2220,13 @@
     return 12 * 60 * 60 * 1000;
   }
 
-  function readLocalCache(season, sportId) {
+  function readLocalCache(season, sportId, { allowStale = false } = {}) {
     try {
       const raw = localStorage.getItem(CACHE_PREFIX + cacheKey(season, sportId));
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (!parsed || parsed.v !== 2 || !parsed.gamesByDate) return null;
-      if (Date.now() - (parsed.fetchedAt || 0) > getCacheTTLMs(season)) return null;
+      if (!allowStale && Date.now() - (parsed.fetchedAt || 0) > getCacheTTLMs(season)) return null;
       return parsed;
     } catch {
       return null;
@@ -598,9 +2320,7 @@
       const chunk = unique.slice(i, i + 40);
       try {
         const url = `https://statsapi.mlb.com/api/v1/venues?venueIds=${chunk.join(',')}&hydrate=location`;
-        const res = await fetch(url);
-        if (!res.ok) continue;
-        const json = await res.json();
+        const json = await fetchJsonWithRetry(url, { retries: 1 });
         for (const v of (json?.venues || [])) {
           const c = v.location?.defaultCoordinates;
           if (c && typeof c.latitude === 'number' && typeof c.longitude === 'number') {
@@ -778,6 +2498,31 @@
     };
   }
 
+  const FETCH_TIMEOUT_MS = 25000;
+  const FETCH_RETRIES = 2;
+
+  /** fetch() with a timeout and bounded retry on network errors, timeouts, 5xx and 429. */
+  async function fetchJsonWithRetry(url, { retries = FETCH_RETRIES, timeoutMs = FETCH_TIMEOUT_MS } = {}) {
+    let lastErr;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        const response = await fetch(url, { signal: ctrl.signal });
+        if (response.ok) return await response.json();
+        lastErr = Object.assign(new Error(`MLB Stats API HTTP ${response.status}`), { status: response.status });
+      } catch (err) {
+        lastErr = err.name === 'AbortError' ? new Error('request timed out') : err;
+      } finally {
+        clearTimeout(timer);
+      }
+      const permanent = lastErr.status >= 400 && lastErr.status < 500 && lastErr.status !== 429;
+      if (permanent || attempt === retries) break;
+      await new Promise(r => setTimeout(r, 600 * 2 ** attempt));
+    }
+    throw lastErr;
+  }
+
   async function fetchLevelSchedule(season, sportId, { forceRefresh = false } = {}) {
     const key = cacheKey(season, sportId);
     if (!forceRefresh && state.levelCache.has(key)) {
@@ -798,15 +2543,23 @@
 
     const promise = (async () => {
       const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}&season=${encodeURIComponent(season)}&hydrate=team,venue(location)`;
-      const response = await fetch(url);
-      if (!response.ok) {
-        throw new Error(`MLB Stats API HTTP ${response.status}`);
+      try {
+        const json = await fetchJsonWithRetry(url);
+        const normalized = await normalizeSchedulePayload(season, sportId, json);
+        state.levelCache.set(key, normalized);
+        writeLocalCache(season, sportId, normalized);
+        state.lastUpdatedAt = normalized.fetchedAt;
+        return normalized;
+      } catch (err) {
+        // Offline / API down: fall back to whatever we saved last time, however old.
+        const stale = readLocalCache(season, sportId, { allowStale: true }) || state.levelCache.get(key);
+        if (stale) {
+          state.levelCache.set(key, stale);
+          state.usingStaleData = true;
+          return stale;
+        }
+        throw err;
       }
-      const json = await response.json();
-      const normalized = await normalizeSchedulePayload(season, sportId, json);
-      state.levelCache.set(key, normalized);
-      writeLocalCache(season, sportId, normalized);
-      return normalized;
     })();
 
     state.pendingFetches.set(key, promise);
@@ -817,509 +2570,313 @@
     }
   }
 
-  function getLoadedSchedulesForEnabledLevels() {
-    const list = [];
-    for (const sportId of state.enabledLevels) {
-      const sched = state.levelCache.get(cacheKey(state.season, sportId));
-      if (sched) list.push(sched);
-    }
-    return list;
+  /**
+   * Re-fetch a single day and splice it into the cached schedule (cheap alternative to a full-season refresh).
+   * Used by live updates.
+   */
+  async function refreshScheduleDate(season, sportId, ymd) {
+    const key = cacheKey(season, sportId);
+    const cached = state.levelCache.get(key);
+    if (!cached) return null;
+
+    const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}&startDate=${ymd}&endDate=${ymd}&hydrate=team,venue(location)`;
+    const json = await fetchJsonWithRetry(url, { retries: 1 });
+    const fresh = await normalizeSchedulePayload(season, sportId, json);
+
+    const next = {
+      ...cached,
+      gamesByDate: { ...cached.gamesByDate },
+      teams: { ...fresh.teams, ...cached.teams }
+    };
+    if (fresh.gamesByDate[ymd]) next.gamesByDate[ymd] = fresh.gamesByDate[ymd];
+    else delete next.gamesByDate[ymd];
+
+    state.levelCache.set(key, next);
+    state.lastUpdatedAt = fresh.fetchedAt; // season-level fetchedAt (cache TTL) is intentionally unchanged
+    writeLocalCache(season, sportId, next);
+    return next;
   }
 
   // --------------------------------------------------------------------------
-  // 5. Loading Levels, Season Switching & Combined Date Range
+  // Live refresh: while viewing *today*, re-pull only today's games every minute
+  // (scores, live dots, postponements) without a loading spinner. Paused when the tab is hidden.
   // --------------------------------------------------------------------------
-  function getVisibleGamesForDate(ymd) {
-    const games = [];
-    for (const sched of getLoadedSchedulesForEnabledLevels()) {
-      const list = sched.gamesByDate?.[ymd] || [];
-      for (const g of list) {
-        if (state.includeFullCalendar || REGULAR_GAME_TYPES.has(g.gt)) {
-          games.push(g);
-        }
-      }
-    }
-    return games;
+  const LIVE_INTERVAL_MS = 60 * 1000;
+  let timerId = null;
+  let inFlight = false;
+
+  function shouldLiveRefresh() {
+    if (state.isPlaying || !state.selectedDate) return false;
+    if (state.selectedDate !== getTodayYMD()) return false;
+    const games = getVisibleGamesForDate(state.selectedDate);
+    if (games.length === 0) return false;
+    // Nothing left to change once every game is final or off
+    return games.some(g => !isFinalGame(g) && !isPostponedOrCancelled(g)) || games.some(isLiveGame);
   }
 
-  function computeCombinedActiveDates() {
-    const schedules = getLoadedSchedulesForEnabledLevels();
-    if (schedules.length === 0) return [];
-
-    let minDate = null;
-    let maxDate = null;
-    let minRegDate = null;
-    let maxRegDate = null;
-
-    for (const sched of schedules) {
-      for (const [d, list] of Object.entries(sched.gamesByDate)) {
-        if (!minDate || d < minDate) minDate = d;
-        if (!maxDate || d > maxDate) maxDate = d;
-
-        if (list.some(g => g.gt === 'R')) {
-          if (!minRegDate || d < minRegDate) minRegDate = d;
-          if (!maxRegDate || d > maxRegDate) maxRegDate = d;
-        }
-      }
-    }
-
-    if (state.includeFullCalendar) {
-      return minDate && maxDate ? buildDateRange(minDate, maxDate) : [];
-    }
-
-    if (minRegDate && maxRegDate) {
-      return buildDateRange(minRegDate, maxRegDate);
-    }
-    return minDate && maxDate ? buildDateRange(minDate, maxDate) : [];
-  }
-
-  function pickDefaultDate(activeDates) {
-    if (activeDates.length === 0) return null;
-
-    const today = getTodayYMD();
-    if (activeDates.includes(today)) return today;
-
-    // Prefer Traditional Opening Day (first Regular Season date with >= 5 games across enabled levels)
-    for (const d of activeDates) {
-      const games = getVisibleGamesForDate(d).filter(g => g.gt === 'R');
-      if (games.length >= 5) return d;
-    }
-
-    for (const d of activeDates) {
-      if (getVisibleGamesForDate(d).some(g => g.gt === 'R')) return d;
-    }
-
-    return activeDates[0];
-  }
-
-  async function loadEnabledLevels({ forceRefresh = false, allowSeasonFallback = false, preferResetDate = false } = {}) {
-    stopTimelapse();
-    hideError();
-
-    const targetLevels = Array.from(state.enabledLevels);
-    targetLevels.forEach(id => state.loadingLevels.add(id));
-    syncLevelControlsUI();
-
-    const levelLabels = targetLevels.map(getLevelCode).join(', ');
-    showLoading(`Loading ${state.season} ${levelLabels} schedule`);
-
-    if (forceRefresh) {
-      dom.btnRefreshData.classList.add('is-spinning');
-    }
-
+  async function liveRefreshTick({ force = false } = {}) {
+    if (inFlight || document.hidden) return;
+    if (!force && !shouldLiveRefresh()) return;
+    inFlight = true;
     try {
-      const results = await Promise.all(
-        targetLevels.map(sportId => fetchLevelSchedule(state.season, sportId, { forceRefresh }))
-      );
-
-      // If upcoming season has zero games published yet, fall back to previous year
-      const totalDates = results.reduce((sum, s) => sum + Object.keys(s.gamesByDate).length, 0);
-      if (totalDates === 0 && allowSeasonFallback && state.season > 2025) {
-        targetLevels.forEach(id => state.loadingLevels.delete(id));
-        state.season = state.season - 1;
-        dom.seasonSelect.value = String(state.season);
-        return await loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: false, preferResetDate: true });
+      const ymd = state.selectedDate;
+      const season = state.season;
+      await Promise.all(Array.from(state.enabledLevels).map(id => refreshScheduleDate(season, id, ymd)));
+      if (state.selectedDate === ymd && state.season === season) {
+        state.usingStaleData = false;
+        renderCurrentDate();
       }
-
-      targetLevels.forEach(id => state.loadingLevels.delete(id));
-      syncLevelControlsUI();
-      rebuildMilbSidebarList();
-      populateFullSeasonRouteSelect();
-      rebuildActiveDateRange({ preferResetDate });
-      hideLoading();
-      renderCurrentDate();
-    } catch (err) {
-      targetLevels.forEach(id => state.loadingLevels.delete(id));
-      syncLevelControlsUI();
-      hideLoading();
-      showError(`Could not load ${state.season} schedule (${err.message})`);
+      updateStaleBanner();
+      updateFreshnessLabel();
+    } catch {
+      // Keep showing what we have; the next tick will try again.
     } finally {
-      dom.btnRefreshData.classList.remove('is-spinning');
+      inFlight = false;
     }
   }
 
-  async function toggleLevel(sportId, explicitState) {
-    const id = Number(sportId);
-    const shouldEnable = typeof explicitState === 'boolean'
-      ? explicitState
-      : !state.enabledLevels.has(id);
-
-    if (!shouldEnable && state.enabledLevels.size <= 1 && state.enabledLevels.has(id)) {
-      // Always keep at least one level selected
-      syncLevelControlsUI();
-      return;
-    }
-
-    if (shouldEnable) {
-      state.enabledLevels.add(id);
-    } else {
-      state.enabledLevels.delete(id);
-    }
-
-    syncLevelControlsUI();
-
-    if (shouldEnable && !state.levelCache.has(cacheKey(state.season, id))) {
-      state.loadingLevels.add(id);
-      syncLevelControlsUI();
-      showLoading(`Loading ${state.season} ${getLevelLabel(id)} schedule`);
-      hideError();
-      try {
-        await fetchLevelSchedule(state.season, id, { forceRefresh: false });
-      } catch (err) {
-        state.enabledLevels.delete(id);
-        showError(`Could not load ${getLevelLabel(id)} schedule (${err.message})`);
-      } finally {
-        state.loadingLevels.delete(id);
-        syncLevelControlsUI();
-        hideLoading();
-      }
-    }
-
-    rebuildMilbSidebarList();
-    populateFullSeasonRouteSelect();
-    rebuildActiveDateRange({ preferResetDate: false });
-    renderCurrentDate();
+  function startLiveRefresh() {
+    stopLiveRefresh();
+    timerId = setInterval(() => liveRefreshTick(), LIVE_INTERVAL_MS);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) liveRefreshTick();
+    });
+    window.addEventListener('online', () => liveRefreshTick({ force: true }));
   }
 
-  async function setLevelsPreset(sportIds) {
-    state.enabledLevels = new Set(sportIds);
-    syncLevelControlsUI();
-    await loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: false, preferResetDate: false });
+  function stopLiveRefresh() {
+    clearInterval(timerId);
+    timerId = null;
+  }
+  // --- src/events.js ---
+  // --------------------------------------------------------------------------
+  // 12. Season Dropdown & Event Wiring
+  // --------------------------------------------------------------------------
+  function populateSeasonSelect() {
+    const nowYear = new Date().getFullYear();
+    const seasons = new Set([2025, 2026, 2027, nowYear, nowYear + 1, state.season]);
+    const sorted = Array.from(seasons).sort((a, b) => a - b);
+
+    setHtml(dom.seasonSelect, html`${sorted.map(yr => html`<option value="${yr}">${yr}</option>`)}`);
+    dom.seasonSelect.value = String(state.season);
   }
 
-  function rebuildActiveDateRange({ preferResetDate = false } = {}) {
-    const prevDate = state.selectedDate;
-    state.activeDates = computeCombinedActiveDates();
+  function populateFullSeasonRouteSelect() {
+    if (!dom.selectFullSeasonRoute) return;
+    const prev = state.fullSeasonRouteTeamKey;
 
-    if (state.activeDates.length === 0) {
-      state.selectedDate = null;
-      state.selectedDateIndex = 0;
-      dom.dateSlider.min = '0';
-      dom.dateSlider.max = '0';
-      dom.dateSlider.value = '0';
-      dom.rangeStartLabel.textContent = '—';
-      dom.rangeEndLabel.textContent = '—';
-      return;
+    const mlbOpts = MLB_TEAMS
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(t => html`<option value="1_${t.id}">${t.name}</option>`);
+
+    const milbGroups = [];
+    for (const lvl of LEVELS) {
+      if (lvl.id === 1 || !state.enabledLevels.has(lvl.id)) continue;
+      const sched = state.levelCache.get(cacheKey(state.season, lvl.id));
+      const clubs = Object.values(sched?.teams || {}).sort((a, b) => a.name.localeCompare(b.name));
+      if (clubs.length === 0) continue;
+      const opts = clubs
+        .map(c => html`<option value="${lvl.id}_${c.id}">${c.name} (${lvl.code})</option>`);
+      milbGroups.push(html`<optgroup label="${`${lvl.label} (${lvl.code})`}">${opts}</optgroup>`);
     }
 
-    const first = state.activeDates[0];
-    const last = state.activeDates[state.activeDates.length - 1];
+    setHtml(dom.selectFullSeasonRoute, html`
+      <option value="">Off (recent trail only)</option>
+      <optgroup label="MLB">${mlbOpts}</optgroup>
+      ${milbGroups}
+    `);
 
-    dom.dateSlider.min = '0';
-    dom.dateSlider.max = String(state.activeDates.length - 1);
-    dom.datePicker.min = first;
-    dom.datePicker.max = last;
-    dom.rangeStartLabel.textContent = formatShortDate(first);
-    dom.rangeEndLabel.textContent = formatShortDate(last);
-
-    let targetDate = null;
-    if (!preferResetDate && prevDate) {
-      if (state.activeDates.includes(prevDate)) targetDate = prevDate;
-      else if (prevDate < first) targetDate = first;
-      else targetDate = last;
-    } else {
-      targetDate = pickDefaultDate(state.activeDates);
-    }
-
-    const idx = Math.max(0, state.activeDates.indexOf(targetDate));
-    state.selectedDateIndex = idx;
-    state.selectedDate = state.activeDates[idx];
-
-    const todayInRange = state.activeDates.includes(getTodayYMD());
-    dom.btnJumpAnchor.textContent = todayInRange ? 'Today' : 'Opening Day';
-    dom.btnJumpAnchor.title = todayInRange ? 'Jump to today' : 'Jump to Opening Day';
-
-    renderTimelineDecorations();
+    const hasPrev = Array.from(dom.selectFullSeasonRoute.options).some(o => o.value === prev);
+    state.fullSeasonRouteTeamKey = hasPrev ? prev : '';
+    dom.selectFullSeasonRoute.value = state.fullSeasonRouteTeamKey;
   }
 
-  function computeSpecialDates(dates) {
-    const mapSpecial = new Map();
-    if (!dates || dates.length === 0) return mapSpecial;
+  function bindEvents() {
+    dom.btnSidebarToggle.addEventListener('click', () => setSidebarOpen(!state.sidebarOpen));
+    dom.btnSidebarClose.addEventListener('click', () => setSidebarOpen(false));
+    dom.sidebarBackdrop.addEventListener('click', () => setSidebarOpen(false));
 
-    const addSpecial = (ymd, label, kind) => {
-      if (!ymd || !dates.includes(ymd)) return;
-      const existing = mapSpecial.get(ymd);
-      if (existing) {
-        if (!existing.label.includes(label)) {
-          existing.label = `${existing.label} · ${label}`;
-        }
-      } else {
-        mapSpecial.set(ymd, { label, kind });
-      }
+    // Sidebar level checkboxes
+    document.querySelectorAll('.sidebar-level-cb').forEach(cb => {
+      cb.addEventListener('change', () => toggleLevel(Number(cb.dataset.sportId), cb.checked));
+    });
+
+    dom.btnLevelsMlb.addEventListener('click', () => setLevelsPreset([1]));
+    dom.btnLevelsMilb.addEventListener('click', () => setLevelsPreset([11, 12, 13, 14]));
+    dom.btnLevelsAll.addEventListener('click', () => setLevelsPreset([1, 11, 12, 13, 14]));
+
+    // Sidebar sub-tabs
+    dom.tabOrgsBtn.addEventListener('click', () => setSidebarTab('orgs'));
+    document.getElementById('sidebar-tablist').addEventListener('keydown', e => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+      const next = e.key === 'ArrowLeft' || e.key === 'Home' ? 'orgs' : 'milb';
+      // two tabs: left/home -> first, right/end -> last
+      setSidebarTab(next);
+      (next === 'orgs' ? dom.tabOrgsBtn : dom.tabMilbBtn).focus();
+      e.preventDefault();
+    });
+    dom.tabMilbBtn.addEventListener('click', () => setSidebarTab('milb'));
+
+    dom.teamSearchInput.addEventListener('input', () => {
+      state.searchQuery = dom.teamSearchInput.value;
+      applySidebarSearch();
+    });
+
+    dom.seasonSelect.addEventListener('change', () => {
+      closeDetailDrawer();
+      state.season = Number(dom.seasonSelect.value);
+      loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: false, preferResetDate: true });
+    });
+
+    dom.toggleFullCalendar.addEventListener('change', () => {
+      stopTimelapse();
+      state.includeFullCalendar = dom.toggleFullCalendar.checked;
+      rebuildActiveDateRange({ preferResetDate: false });
+      renderCurrentDate();
+    });
+
+    dom.selectMapStyle.addEventListener('change', () => {
+      setMapStyle(dom.selectMapStyle.value);
+    });
+
+    document.querySelectorAll('.marker-size-btn').forEach(btn => {
+      btn.addEventListener('click', () => setMarkerSize(btn.dataset.size));
+    });
+
+    dom.btnResetView.addEventListener('click', resetMapView);
+
+    dom.btnRefreshData.addEventListener('click', () => {
+      loadEnabledLevels({ forceRefresh: true, allowSeasonFallback: false, preferResetDate: false });
+    });
+
+    dom.btnThemeToggle.addEventListener('click', () => {
+      applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+    });
+
+    dom.btnShortcuts.addEventListener('click', openShortcutsHelp);
+    dom.btnRetryStale.addEventListener('click', () => {
+      loadEnabledLevels({ forceRefresh: true, allowSeasonFallback: false, preferResetDate: false });
+    });
+
+    dom.btnRetryFetch.addEventListener('click', () => {
+      loadEnabledLevels({ forceRefresh: true, allowSeasonFallback: false, preferResetDate: false });
+    });
+
+    dom.btnJumpNextGame.addEventListener('click', jumpToNextGameDay);
+    dom.btnDetailClose.addEventListener('click', closeDetailDrawer);
+
+    // Org quick actions
+    dom.btnSelectAll.addEventListener('click', () => {
+      MLB_TEAMS.forEach(t => state.selectedOrgs.add(t.id));
+      state.milbOverrides.clear();
+      syncFilterUI();
+      renderCurrentDate();
+    });
+
+    dom.btnClearAll.addEventListener('click', () => {
+      state.selectedOrgs.clear();
+      state.milbOverrides.clear();
+      syncFilterUI();
+      renderCurrentDate();
+    });
+
+    const toggleLeague = league => {
+      const leagueTeams = MLB_TEAMS.filter(t => t.league === league);
+      const allIn = leagueTeams.every(t => state.selectedOrgs.has(t.id));
+      leagueTeams.forEach(t => {
+        if (allIn) state.selectedOrgs.delete(t.id);
+        else state.selectedOrgs.add(t.id);
+      });
+      state.milbOverrides.clear();
+      syncFilterUI();
+      renderCurrentDate();
     };
 
-    // Calendar & baseball holidays
-    for (const ymd of dates) {
-      const d = parseYMD(ymd);
-      const m = d.getMonth();
-      const day = d.getDate();
-      const dow = d.getDay();
+    dom.btnToggleAL.addEventListener('click', () => toggleLeague('AL'));
+    dom.btnToggleNL.addEventListener('click', () => toggleLeague('NL'));
 
-      if (m === 3 && day === 15) addSpecial(ymd, 'Jackie Robinson Day', 'holiday');
-      if (m === 4 && day >= 25 && dow === 1) addSpecial(ymd, 'Memorial Day', 'holiday');
-      if (m === 6 && day === 4) addSpecial(ymd, 'Independence Day', 'holiday');
-      if (m === 8 && day <= 7 && dow === 1) addSpecial(ymd, 'Labor Day', 'holiday');
-    }
-
-    // Schedule-driven milestones (Opening Day, All-Star Game, Postseason, Peak Day)
-    let openingDay = null;
-    let firstPostseason = null;
-    let firstWorldSeries = null;
-    let peakDate = null;
-    let peakCount = 0;
-
-    for (const ymd of dates) {
-      const games = getVisibleGamesForDate(ymd);
-      const regCount = games.filter(g => g.gt === 'R').length;
-      if (!openingDay && regCount >= 5) openingDay = ymd;
-      if (games.some(g => g.gt === 'A')) addSpecial(ymd, 'All-Star Game', 'peak');
-      if (!firstPostseason && games.some(g => POSTSEASON_TYPES.has(g.gt))) firstPostseason = ymd;
-      if (!firstWorldSeries && games.some(g => g.gt === 'W')) firstWorldSeries = ymd;
-
-      const matched = games.filter(isGameMatchingFilter).length;
-      if (matched > peakCount) {
-        peakCount = matched;
-        peakDate = ymd;
-      }
-    }
-
-    if (openingDay) addSpecial(openingDay, 'Opening Day', 'holiday');
-    if (firstPostseason) addSpecial(firstPostseason, 'Postseason starts', 'postseason');
-    if (firstWorldSeries) addSpecial(firstWorldSeries, 'World Series Game 1', 'postseason');
-    if (peakDate && peakCount > 0) {
-      addSpecial(peakDate, `Busiest day (${peakCount} games)`, 'peak');
-    }
-
-    return mapSpecial;
-  }
-
-  function getSingleFocusedTeam() {
-    if (state.fullSeasonRouteTeamKey) {
-      const [spStr, idStr] = state.fullSeasonRouteTeamKey.split('_');
-      return { sportId: Number(spStr), teamId: Number(idStr) };
-    }
-    if (state.selectedOrgs.size === 1 && state.milbOverrides.size === 0 && state.enabledLevels.has(1)) {
-      const onlyId = Array.from(state.selectedOrgs)[0];
-      return { sportId: 1, teamId: onlyId };
-    }
-    return null;
-  }
-
-  function renderTimelineDecorations() {
-    if (!dom.scrubberHistogram || !dom.scrubberTicks) return;
-
-    const dates = state.activeDates;
-    const canvas = dom.scrubberHistogram;
-    const ctx = canvas.getContext('2d');
-
-    if (!dates || dates.length <= 1) {
-      if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
-      dom.scrubberTicks.innerHTML = '';
-      if (dom.timelineLegend) dom.timelineLegend.classList.add('hidden');
-      state.specialDatesMap = new Map();
-      return;
-    }
-
-    const focused = getSingleFocusedTeam();
-    const isDark = state.theme === 'dark';
-
-    // Draw crisp DPR-scaled bar histogram aligned with the 20px baseball thumb track
-    const rect = canvas.getBoundingClientRect();
-    const cssWidth = Math.max(120, Math.round(rect.width || canvas.parentElement?.clientWidth || 400));
-    const cssHeight = 16;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-    canvas.width = cssWidth * dpr;
-    canvas.height = cssHeight * dpr;
-
-    const inset = 10;
-    const usableW = Math.max(10, cssWidth - inset * 2);
-    const step = usableW / (dates.length - 1);
-    const barW = Math.max(1.5, Math.min(5, step * 0.72));
-
-    if (focused && ctx) {
-      // Single-team Home (primary team color) / Away (secondary team color) / Off (blank) shading
-      const sched = state.levelCache.get(cacheKey(state.season, focused.sportId));
-      const teamMeta = sched?.teams?.[focused.teamId] || TEAM_BY_ID.get(focused.teamId);
-      const colors = getTeamHomeAwayColors(focused.teamId, teamMeta?.parentOrgId);
-
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, cssWidth, cssHeight);
-
-      for (let idx = 0; idx < dates.length; idx++) {
-        const d = dates[idx];
-        const games = (sched?.gamesByDate?.[d] || []).filter(g =>
-          (state.includeFullCalendar || REGULAR_GAME_TYPES.has(g.gt)) &&
-          !isPostponedOrCancelled(g) &&
-          (g.home.id === focused.teamId || g.away.id === focused.teamId)
-        );
-        if (games.length === 0) continue; // Off-day = blank
-
-        const isHome = games.some(g => g.home.id === focused.teamId);
-        const barH = games.length > 1 ? cssHeight : 11;
-        const x = inset + idx * step - barW * 0.5;
-        const y = cssHeight - barH;
-
-        ctx.fillStyle = isHome ? colors.home : colors.away;
-        ctx.fillRect(x, y, barW, barH);
-      }
-
-      if (dom.legendSwatchHome) dom.legendSwatchHome.style.backgroundColor = colors.home;
-      if (dom.legendSwatchAway) dom.legendSwatchAway.style.backgroundColor = colors.away;
-      updateFocusedTeamLegend(focused);
-    } else {
-      if (dom.timelineLegend) dom.timelineLegend.classList.add('hidden');
-
-      const counts = dates.map(d => getVisibleGamesForDate(d).filter(isGameMatchingFilter).length);
-      const maxCount = Math.max(1, ...counts);
-      const nonZero = counts.filter(c => c > 0);
-      const minNonZero = nonZero.length > 0 ? Math.min(...nonZero) : 0;
-
-      if (ctx) {
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, cssWidth, cssHeight);
-
-        for (let idx = 0; idx < counts.length; idx++) {
-          const count = counts[idx];
-          const x = inset + idx * step - barW * 0.5;
-
-          if (count === 0) {
-            ctx.fillStyle = isDark ? 'rgba(63, 63, 70, 0.55)' : 'rgba(212, 212, 216, 0.8)';
-            ctx.fillRect(x, cssHeight - 1.5, barW, 1.5);
-            continue;
-          }
-
-          const norm = maxCount > minNonZero
-            ? (count - minNonZero) / (maxCount - minNonZero)
-            : count / maxCount;
-          const curved = Math.pow(Math.max(0, Math.min(1, norm)), 1.35);
-          const barH = Math.max(3, Math.round(3 + curved * (cssHeight - 3)));
-          const y = cssHeight - barH;
-
-          if (norm >= 0.88) {
-            ctx.fillStyle = isDark ? '#4ade80' : '#15803d';
-          } else if (norm >= 0.55) {
-            ctx.fillStyle = isDark ? 'rgba(34, 197, 94, 0.72)' : 'rgba(22, 163, 74, 0.72)';
-          } else if (norm >= 0.25) {
-            ctx.fillStyle = isDark ? 'rgba(34, 197, 94, 0.38)' : 'rgba(22, 163, 74, 0.4)';
-          } else {
-            ctx.fillStyle = isDark ? 'rgba(161, 161, 170, 0.42)' : 'rgba(113, 113, 122, 0.38)';
-          }
-
-          ctx.fillRect(x, y, barW, barH);
-        }
-      }
-    }
-
-    // Render clickable special-day tick marks aligned with the 20px baseball thumb
-    state.specialDatesMap = computeSpecialDates(dates);
-    const maxIdx = dates.length - 1;
-    const ticksHtml = [];
-
-    for (const [ymd, info] of state.specialDatesMap.entries()) {
-      const idx = dates.indexOf(ymd);
-      if (idx === -1) continue;
-      const frac = idx / maxIdx;
-      const leftExpr = `calc(10px + (100% - 20px) * ${frac.toFixed(5)})`;
-      const cls = info.kind === 'peak'
-        ? 'tick-peak'
-        : (info.kind === 'postseason' ? 'tick-postseason' : 'tick-holiday');
-
-      ticksHtml.push(
-        `<button type="button" class="scrubber-tick ${cls}" style="left: ${leftExpr}" data-date="${ymd}" title="${escapeHtml(`${formatShortDate(ymd)} · ${info.label}`)}" aria-label="${escapeHtml(`${formatShortDate(ymd)}: ${info.label}`)}"></button>`
-      );
-    }
-
-    dom.scrubberTicks.innerHTML = ticksHtml.join('');
-    dom.scrubberTicks.querySelectorAll('.scrubber-tick').forEach(btn => {
-      btn.addEventListener('click', () => {
-        stopTimelapse();
-        setDateByYMD(btn.dataset.date);
+    // MiLB club quick actions
+    dom.btnMilbSelectAll.addEventListener('click', () => {
+      dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
+        state.milbOverrides.set(Number(cb.dataset.teamId), true);
       });
+      syncFilterUI();
+      renderCurrentDate();
+    });
+
+    dom.btnMilbClearAll.addEventListener('click', () => {
+      dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
+        state.milbOverrides.set(Number(cb.dataset.teamId), false);
+      });
+      syncFilterUI();
+      renderCurrentDate();
+    });
+
+    dom.toggleTravelRoutes.addEventListener('change', () => {
+      state.showTravelRoutes = dom.toggleTravelRoutes.checked;
+      renderTravelRoutes();
+    });
+
+    dom.selectFullSeasonRoute.addEventListener('change', () => {
+      state.fullSeasonRouteTeamKey = dom.selectFullSeasonRoute.value;
+      renderTimelineDecorations();
+      renderCurrentDate();
+    });
+
+    dom.toggleOffDayTeams.addEventListener('change', () => {
+      state.showOffDayTeams = dom.toggleOffDayTeams.checked;
+      renderCurrentDate();
+    });
+
+    dom.toggleDimUnselected.addEventListener('change', () => {
+      state.dimUnselected = dom.toggleDimUnselected.checked;
+      renderCurrentDate();
+    });
+
+    // Scrubber & transport
+    dom.dateSlider.addEventListener('input', () => {
+      stopTimelapse();
+      setDateByIndex(Number(dom.dateSlider.value));
+    });
+
+    dom.datePicker.addEventListener('change', () => {
+      stopTimelapse();
+      if (dom.datePicker.value) setDateByYMD(dom.datePicker.value);
+    });
+
+    dom.btnPrevDay.addEventListener('click', () => {
+      stopTimelapse();
+      setDateByIndex(state.selectedDateIndex - 1);
+    });
+
+    dom.btnNextDay.addEventListener('click', () => {
+      stopTimelapse();
+      setDateByIndex(state.selectedDateIndex + 1);
+    });
+
+    dom.btnPlayPause.addEventListener('click', toggleTimelapse);
+
+    dom.speedBtns.forEach(btn => {
+      btn.addEventListener('click', () => setPlaySpeed(Number(btn.dataset.speed)));
+    });
+
+    dom.btnJumpAnchor.addEventListener('click', () => {
+      stopTimelapse();
+      if (state.activeDates.length === 0) return;
+      const target = pickDefaultDate(state.activeDates);
+      if (target) setDateByYMD(target);
+    });
+
+    window.addEventListener('resize', () => {
+      if (state.sidebarOpen) {
+        dom.sidebarBackdrop.classList.toggle('hidden', window.innerWidth > 880);
+      }
+      if (view.map) view.map.invalidateSize();
+      if (state.activeDates.length > 0) renderTimelineDecorations();
     });
   }
-
-  function updateFocusedTeamLegend(focusedOverride) {
-    if (!dom.timelineLegend) return;
-    const focused = focusedOverride || getSingleFocusedTeam();
-    if (!focused || !state.selectedDate) {
-      dom.timelineLegend.classList.add('hidden');
-      return;
-    }
-
-    const sched = state.levelCache.get(cacheKey(state.season, focused.sportId));
-    if (!sched) {
-      dom.timelineLegend.classList.add('hidden');
-      return;
-    }
-
-    let homeSoFar = 0;
-    let awaySoFar = 0;
-    let totalRegGames = 0;
-    let playedToday = false;
-    let latestRecord = '';
-
-    for (const d of state.activeDates) {
-      const games = (sched.gamesByDate?.[d] || []).filter(g =>
-        !isPostponedOrCancelled(g) &&
-        (g.home.id === focused.teamId || g.away.id === focused.teamId)
-      );
-      for (const g of games) {
-        if (g.gt === 'R') totalRegGames += 1;
-        if (d <= state.selectedDate && (state.includeFullCalendar || REGULAR_GAME_TYPES.has(g.gt))) {
-          const isHome = g.home.id === focused.teamId;
-          if (isHome) homeSoFar += 1;
-          else awaySoFar += 1;
-          if (d === state.selectedDate) playedToday = true;
-          const rec = isHome ? g.home.rec : g.away.rec;
-          if (rec) latestRecord = rec;
-        }
-      }
-    }
-
-    const totalSoFar = homeSoFar + awaySoFar;
-    const denom = totalRegGames > 0 ? totalRegGames : 162;
-
-    if (dom.legendHomeCount) dom.legendHomeCount.textContent = `Home (${homeSoFar})`;
-    if (dom.legendAwayCount) dom.legendAwayCount.textContent = `Away (${awaySoFar})`;
-    if (dom.legendGameProgress) {
-      let progressText = '';
-      if (totalSoFar === 0) {
-        progressText = `0 of ${denom}`;
-      } else if (playedToday) {
-        progressText = `Game ${totalSoFar} of ${denom}`;
-      } else {
-        progressText = `${totalSoFar} of ${denom} played`;
-      }
-      if (latestRecord) {
-        const parts = latestRecord.split('-');
-        const formattedRec = parts.length === 2 ? `${parts[0]}W-${parts[1]}L` : latestRecord;
-        progressText += ` · Record: ${formattedRec}`;
-      }
-      dom.legendGameProgress.textContent = progressText;
-    }
-    dom.timelineLegend.classList.remove('hidden');
-  }
-
-  function setDateByIndex(index) {
-    if (state.activeDates.length === 0) return;
-    const clamped = Math.max(0, Math.min(state.activeDates.length - 1, index));
-    state.selectedDateIndex = clamped;
-    state.selectedDate = state.activeDates[clamped];
-    renderCurrentDate();
-  }
-
-  function setDateByYMD(ymd) {
-    if (!ymd || state.activeDates.length === 0) return;
-    const exactIdx = state.activeDates.indexOf(ymd);
-    if (exactIdx !== -1) {
-      setDateByIndex(exactIdx);
-      return;
-    }
-    if (ymd < state.activeDates[0]) setDateByIndex(0);
-    else setDateByIndex(state.activeDates.length - 1);
-  }
-
+  // --- src/schedule.js ---
   // --------------------------------------------------------------------------
   // 6. Filtering, Game Status & Phase Helpers
   // --------------------------------------------------------------------------
@@ -1436,1435 +2993,228 @@
     }
   }
 
+  function getLoadedSchedulesForEnabledLevels() {
+    const list = [];
+    for (const sportId of state.enabledLevels) {
+      const sched = state.levelCache.get(cacheKey(state.season, sportId));
+      if (sched) list.push(sched);
+    }
+    return list;
+  }
+
   // --------------------------------------------------------------------------
-  // 7. Map Initialization & Marker Rendering
+  // 5. Loading Levels, Season Switching & Combined Date Range
   // --------------------------------------------------------------------------
-  function initMap() {
-    const isNarrow = window.innerWidth < 768;
-    map = L.map('map', {
-      center: DEFAULT_MAP_CENTER,
-      zoom: isNarrow ? 3 : 4,
-      minZoom: 2,
-      maxZoom: 16,
-      zoomSnap: 0.5,
-      zoomDelta: 0.5,
-      wheelPxPerZoomLevel: 120,
-      zoomControl: false,
-      worldCopyJump: true
-    });
-
-    L.control.zoom({ position: 'topright' }).addTo(map);
-    haloLayer = L.layerGroup().addTo(map);
-    travelLayer = L.layerGroup().addTo(map);
-    leaderLayer = L.layerGroup().addTo(map);
-    markerLayer = L.layerGroup().addTo(map);
-
-    applyTheme(state.theme);
-    syncMapStyleUI();
-    syncMarkerSizeUI();
-    applyMarkerScale();
-
-    map.on('click', () => closeDetailDrawer());
-    map.on('moveend', () => updateOutOfViewChips());
-
-    let zoomRaf = null;
-    map.on('zoom', () => {
-      if (zoomRaf) return;
-      zoomRaf = requestAnimationFrame(() => {
-        zoomRaf = null;
-        applyMarkerScale();
-        repositionExistingMarkers();
-      });
-    });
-
-    map.on('zoomend', () => {
-      applyMarkerScale();
-      updateOutOfViewChips();
-      repositionExistingMarkers();
-    });
-  }
-
-  function syncMapStyleUI() {
-    if (dom.selectMapStyle) {
-      dom.selectMapStyle.value = state.mapStyle;
-    }
-  }
-
-  function syncMarkerSizeUI() {
-    document.querySelectorAll('.marker-size-btn').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.size === state.markerSize);
-    });
-  }
-
-  function setMarkerSize(size) {
-    if (!MARKER_SIZE_SCALES[size]) return;
-    state.markerSize = size;
-    try {
-      localStorage.setItem(STORAGE_MARKER_SIZE_KEY, size);
-    } catch {
-      // Ignore storage errors
-    }
-    syncMarkerSizeUI();
-    applyMarkerScale();
-    repositionExistingMarkers();
-  }
-
-  function applyBasemapLayers() {
-    if (!map) return;
-    if (activeTileLayer) map.removeLayer(activeTileLayer);
-
-    const styleGroup = TILE_LAYERS[state.mapStyle] || TILE_LAYERS.terrain;
-    const cfg = styleGroup[state.theme] || styleGroup.dark;
-
-    const layers = [
-      L.tileLayer(cfg.baseUrl, {
-        attribution: cfg.attribution,
-        className: cfg.className || '',
-        maxZoom: 16,
-        keepBuffer: 8,
-        updateWhenIdle: false,
-        updateWhenZooming: true
-      })
-    ];
-
-    if (cfg.refUrl) {
-      layers.push(
-        L.tileLayer(cfg.refUrl, {
-          maxZoom: 16,
-          pane: 'overlayPane',
-          keepBuffer: 8,
-          updateWhenIdle: false,
-          updateWhenZooming: true
-        })
-      );
-    }
-
-    activeTileLayer = L.layerGroup(layers).addTo(map);
-  }
-
-  function applyTheme(theme) {
-    state.theme = theme;
-    document.documentElement.setAttribute('data-theme', theme);
-    try {
-      localStorage.setItem(STORAGE_THEME_KEY, theme);
-    } catch {
-      // Ignore storage errors
-    }
-
-    applyBasemapLayers();
-    if (state.activeDates.length > 0) {
-      renderTimelineDecorations();
-    }
-    if (state.lastRenderPayload) {
-      repositionExistingMarkers();
-    }
-  }
-
-  function setMapStyle(style) {
-    state.mapStyle = style;
-    try {
-      localStorage.setItem(STORAGE_MAP_STYLE_KEY, style);
-    } catch {
-      // Ignore storage errors
-    }
-    syncMapStyleUI();
-    applyBasemapLayers();
-  }
-
-  function resetMapView() {
-    if (!map) return;
-    const isNarrow = window.innerWidth < 768;
-    map.flyTo(DEFAULT_MAP_CENTER, isNarrow ? 3 : 4, { duration: 0.6 });
-  }
-
-  function buildLogoImgHtml(teamId, abbr, sizeClass = 'marker-logo-img') {
-    const safeAbbr = escapeHtml(abbr || 'TM');
-    return `
-      <img
-        class="${sizeClass}"
-        src="${teamLogoUrl(teamId)}"
-        alt="${safeAbbr}"
-        loading="lazy"
-        onerror="this.style.display='none';this.nextElementSibling.style.display='inline';"
-      /><span class="marker-logo-fallback" style="display:none;">${safeAbbr}</span>
-    `;
-  }
-
-  function formatVenueCityLine(venue) {
-    if (!venue) return '';
-    const locParts = [
-      venue.city,
-      venue.state,
-      venue.country && venue.country !== 'USA' ? venue.country : ''
-    ].filter(Boolean);
-    const cityStr = locParts.join(', ');
-    if (venue.name && cityStr) return `${venue.name} · ${cityStr}`;
-    return venue.name || cityStr || '';
-  }
-
-  function computeDeoverlappedPositions(items) {
-    if (!map || items.length === 0) return [];
-
-    const zoom = map.getZoom();
-
-    // Scale separation & displacement cap by zoom level:
-    // - Far zoom (<= 4): allow natural city overlap; only nudge coincident parks into a tight stack
-    // - Mid zoom (5-6): moderate fan-out capped tightly to land
-    // - Close zoom (>= 7): full separation for dense metro / Spring Training clusters
-    let boxScale = 1.0;
-    let pad = 6;
-    let maxDisp = 120;
-    const leaderThreshold = 2;
-
-    if (zoom <= 4) {
-      boxScale = 0.28;
-      pad = 2;
-      maxDisp = 20;
-    } else if (zoom <= 6) {
-      boxScale = 0.56;
-      pad = 4;
-      maxDisp = 44;
-    }
-
-    const nodes = items.map((item, idx) => {
-      const origin = map.latLngToLayerPoint([item.lat, item.lng]);
-      const scale = getEffectiveMarkerScale();
-      return {
-        idx,
-        ox: origin.x,
-        oy: origin.y,
-        x: origin.x,
-        y: origin.y,
-        w: item.w * boxScale * scale,
-        h: item.h * boxScale * scale
-      };
-    });
-
-    const ITERATIONS = zoom <= 4 ? 18 : 34;
-
-    for (let iter = 0; iter < ITERATIONS; iter++) {
-      for (const n of nodes) {
-        n.x += (n.ox - n.x) * 0.1;
-        n.y += (n.oy - n.y) * 0.1;
-      }
-
-      for (let i = 0; i < nodes.length; i++) {
-        const a = nodes[i];
-        for (let j = i + 1; j < nodes.length; j++) {
-          const b = nodes[j];
-          const minDx = (a.w + b.w) * 0.5 + pad;
-          const minDy = (a.h + b.h) * 0.5 + pad;
-          const dx = b.x - a.x;
-          const dy = b.y - a.y;
-          const absDx = Math.abs(dx);
-          const absDy = Math.abs(dy);
-
-          if (absDx < minDx && absDy < minDy) {
-            const overlapX = minDx - absDx;
-            const overlapY = minDy - absDy;
-
-            let pushX = 0;
-            let pushY = 0;
-
-            if (absDx < 0.01 && absDy < 0.01) {
-              // Coincident coordinates: deterministic compact stack offset
-              const angle = (i * 2.39996) + (j * 1.15);
-              pushX = Math.cos(angle) * minDx * 0.55;
-              pushY = Math.sin(angle) * minDy * 0.55;
-            } else if (overlapX < overlapY) {
-              pushX = (dx >= 0 ? 1 : -1) * overlapX * 0.52;
-            } else {
-              pushY = (dy >= 0 ? 1 : -1) * overlapY * 0.52;
-            }
-
-            a.x -= pushX;
-            a.y -= pushY;
-            b.x += pushX;
-            b.y += pushY;
-          }
-        }
-      }
-
-      // Clamp max pixel displacement so markers never drift into the ocean
-      for (const n of nodes) {
-        const vx = n.x - n.ox;
-        const vy = n.y - n.oy;
-        const dist = Math.hypot(vx, vy);
-        if (dist > maxDisp) {
-          const ratio = maxDisp / dist;
-          n.x = n.ox + vx * ratio;
-          n.y = n.oy + vy * ratio;
+  function getVisibleGamesForDate(ymd) {
+    const games = [];
+    for (const sched of getLoadedSchedulesForEnabledLevels()) {
+      const list = sched.gamesByDate?.[ymd] || [];
+      for (const g of list) {
+        if (state.includeFullCalendar || REGULAR_GAME_TYPES.has(g.gt)) {
+          games.push(g);
         }
       }
     }
-
-    return nodes.map(n => {
-      const dist = Math.hypot(n.x - n.ox, n.y - n.oy);
-      const displaced = dist > leaderThreshold;
-      const latLng = displaced
-        ? map.layerPointToLatLng(L.point(n.x, n.y))
-        : L.latLng(items[n.idx].lat, items[n.idx].lng);
-      return {
-        lat: latLng.lat,
-        lng: latLng.lng,
-        showLeader: displaced
-      };
-    });
+    return games;
   }
 
-  function haversineMiles(lat1, lng1, lat2, lng2) {
-    const toRad = d => (d * Math.PI) / 180;
-    const R = 3958.8;
-    const dLat = toRad(lat2 - lat1);
-    const dLng = toRad(lng2 - lng1);
-    const a =
-      Math.sin(dLat / 2) ** 2 +
-      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  }
-
-  function renderFullSeasonSingleTeamRoute(teamKey) {
-    const [spStr, idStr] = teamKey.split('_');
-    const sportId = Number(spStr);
-    const teamId = Number(idStr);
-    const sched = state.levelCache.get(cacheKey(state.season, sportId));
-    if (!sched || state.activeDates.length === 0) {
-      dom.fullRouteMeta.classList.add('hidden');
-      return;
-    }
-
-    const teamInfo = sched.teams?.[teamId] || TEAM_BY_ID.get(teamId);
-    const color = getTeamAccentColor(teamId, teamInfo?.parentOrgId);
-    const stops = [];
-
-    for (const d of state.activeDates) {
-      const games = sched.gamesByDate?.[d] || [];
-      for (const g of games) {
-        if (!state.includeFullCalendar && !REGULAR_GAME_TYPES.has(g.gt)) continue;
-        if (isPostponedOrCancelled(g)) continue;
-        if (g.away.id !== teamId && g.home.id !== teamId) continue;
-
-        const last = stops[stops.length - 1];
-        if (!last || String(last.venueId) !== String(g.venue.id)) {
-          stops.push({
-            date: d,
-            venueId: g.venue.id,
-            lat: g.venue.lat,
-            lng: g.venue.lng
-          });
-        }
-        break;
-      }
-    }
-
-    if (stops.length < 2) {
-      dom.fullRouteMeta.textContent = 'Not enough games to trace route';
-      dom.fullRouteMeta.classList.remove('hidden');
-      return;
-    }
-
-    let totalMiles = 0;
-    for (let k = 0; k < stops.length - 1; k++) {
-      const a = stops[k];
-      const b = stops[k + 1];
-      totalMiles += haversineMiles(a.lat, a.lng, b.lat, b.lng);
-      const isCompleted = b.date <= state.selectedDate;
-
-      L.polyline(
-        [[a.lat, a.lng], [b.lat, b.lng]],
-        {
-          color,
-          weight: isCompleted ? 2.2 : 1.3,
-          opacity: isCompleted ? 0.65 : 0.22,
-          dashArray: isCompleted ? null : '4 6',
-          interactive: false
-        }
-      ).addTo(travelLayer);
-
-      L.circleMarker([a.lat, a.lng], {
-        radius: 2.5,
-        color,
-        weight: 1,
-        opacity: isCompleted ? 0.75 : 0.3,
-        fillColor: color,
-        fillOpacity: isCompleted ? 0.65 : 0.25,
-        interactive: false
-      }).addTo(travelLayer);
-    }
-
-    const trips = stops.length - 1;
-    dom.fullRouteMeta.textContent = `${trips} ${trips === 1 ? 'trip' : 'trips'} · ~${Math.round(totalMiles).toLocaleString()} mi`;
-    dom.fullRouteMeta.classList.remove('hidden');
-  }
-
-  function renderTravelRoutes() {
-    if (!travelLayer) return;
-    travelLayer.clearLayers();
-
-    if (state.fullSeasonRouteTeamKey) {
-      if (!state.selectedDate || state.activeDates.length === 0) return;
-      renderFullSeasonSingleTeamRoute(state.fullSeasonRouteTeamKey);
-      return;
-    }
-
-    if (dom.fullRouteMeta) dom.fullRouteMeta.classList.add('hidden');
-    if (!state.showTravelRoutes || !state.selectedDate || state.activeDates.length === 0) return;
-
-    const endIdx = state.selectedDateIndex;
-    const startIdx = Math.max(0, endIdx - 28);
+  function computeCombinedActiveDates() {
     const schedules = getLoadedSchedulesForEnabledLevels();
-    if (schedules.length === 0) return;
+    if (schedules.length === 0) return [];
 
-    // Collect chronological venue stops per active team up to selectedDate
-    const teamTrails = new Map(); // `${sportId}_${teamId}` -> { color, stops: [{ lat, lng, venueId }] }
+    let minDate = null;
+    let maxDate = null;
+    let minRegDate = null;
+    let maxRegDate = null;
 
-    for (let i = startIdx; i <= endIdx; i++) {
-      const d = state.activeDates[i];
-      for (const sched of schedules) {
-        const games = sched.gamesByDate?.[d] || [];
-        for (const g of games) {
-          if (!state.includeFullCalendar && !REGULAR_GAME_TYPES.has(g.gt)) continue;
-          if (isPostponedOrCancelled(g)) continue;
+    for (const sched of schedules) {
+      for (const [d, list] of Object.entries(sched.gamesByDate)) {
+        if (!minDate || d < minDate) minDate = d;
+        if (!maxDate || d > maxDate) maxDate = d;
 
-          for (const side of [g.away, g.home]) {
-            if (!isTeamSelected(side.id, g.sp, side.parentOrgId)) continue;
-            const key = `${g.sp}_${side.id}`;
-            if (!teamTrails.has(key)) {
-              teamTrails.set(key, {
-                color: getTeamAccentColor(side.id, side.parentOrgId),
-                stops: []
-              });
-            }
-            const trail = teamTrails.get(key);
-            const last = trail.stops[trail.stops.length - 1];
-            // Record whenever the team travels to a different ballpark
-            if (!last || String(last.venueId) !== String(g.venue.id)) {
-              trail.stops.push({
-                venueId: g.venue.id,
-                lat: g.venue.lat,
-                lng: g.venue.lng
-              });
-            }
-          }
+        if (list.some(g => g.gt === 'R')) {
+          if (!minRegDate || d < minRegDate) minRegDate = d;
+          if (!maxRegDate || d > maxRegDate) maxRegDate = d;
         }
       }
     }
 
-    const activeTrailCount = Array.from(teamTrails.values()).filter(t => t.stops.length > 1).length;
-    if (activeTrailCount === 0) return;
-
-    // Keep paths subtle when many teams are shown, richer when focused on 1-8 teams
-    const maxOpacity = activeTrailCount <= 4 ? 0.62 : (activeTrailCount <= 10 ? 0.42 : 0.22);
-    const minOpacity = activeTrailCount <= 4 ? 0.14 : 0.07;
-    const weight = activeTrailCount <= 6 ? 2 : 1.35;
-
-    for (const trail of teamTrails.values()) {
-      const recent = trail.stops.slice(-8); // Last 8 ballpark stops
-      if (recent.length < 2) continue;
-
-      const legCount = recent.length - 1;
-      for (let k = 0; k < legCount; k++) {
-        const a = recent[k];
-        const b = recent[k + 1];
-        const progress = (k + 1) / legCount; // 0..1 (newest leg = 1)
-        const opacity = minOpacity + (maxOpacity - minOpacity) * progress;
-
-        L.polyline(
-          [[a.lat, a.lng], [b.lat, b.lng]],
-          {
-            color: trail.color,
-            weight,
-            opacity,
-            dashArray: k === legCount - 1 ? null : '3 5',
-            interactive: false
-          }
-        ).addTo(travelLayer);
-
-        // Faint breadcrumb dot at previous ballpark stops
-        if (activeTrailCount <= 10) {
-          L.circleMarker([a.lat, a.lng], {
-            radius: 2.5,
-            color: trail.color,
-            weight: 1,
-            opacity: opacity * 0.9,
-            fillColor: trail.color,
-            fillOpacity: opacity * 0.7,
-            interactive: false
-          }).addTo(travelLayer);
-        }
-      }
+    if (state.includeFullCalendar) {
+      return minDate && maxDate ? buildDateRange(minDate, maxDate) : [];
     }
+
+    if (minRegDate && maxRegDate) {
+      return buildDateRange(minRegDate, maxRegDate);
+    }
+    return minDate && maxDate ? buildDateRange(minDate, maxDate) : [];
   }
 
-  function renderCurrentDate() {
-    if (!state.selectedDate) return;
+  function pickDefaultDate(activeDates) {
+    if (activeDates.length === 0) return null;
 
-    const ymd = state.selectedDate;
-    const allDayGames = getVisibleGamesForDate(ymd);
+    const today = getTodayYMD();
+    if (activeDates.includes(today)) return today;
 
-    // Sync scrubber UI
-    dom.dateSlider.value = String(state.selectedDateIndex);
-    dom.datePicker.value = ymd;
-    dom.selectedDateLabel.textContent = formatDisplayDate(ymd);
-    dom.btnPrevDay.disabled = state.selectedDateIndex <= 0;
-    dom.btnNextDay.disabled = state.selectedDateIndex >= state.activeDates.length - 1;
-
-    // Phase & special-day label
-    const phase = detectDayPhase(ymd, allDayGames);
-    dom.phaseBadge.textContent = phase.label;
-    dom.phaseBadge.className = `phase-tag ${phase.className}`.trim();
-
-    const special = state.specialDatesMap.get(ymd);
-    if (special) {
-      dom.specialDayTag.textContent = special.label;
-      dom.specialDayTag.classList.remove('hidden');
-    } else {
-      dom.specialDayTag.classList.add('hidden');
+    // Prefer Traditional Opening Day (first Regular Season date with >= 5 games across enabled levels)
+    for (const d of activeDates) {
+      const games = getVisibleGamesForDate(d).filter(g => g.gt === 'R');
+      if (games.length >= 5) return d;
     }
 
-    // Filter games
-    const allUnfiltered =
-      state.selectedOrgs.size === MLB_TEAMS.length &&
-      state.milbOverrides.size === 0;
-
-    const matchedGames = [];
-    const displayEntries = [];
-
-    for (const game of allDayGames) {
-      if (isGameMatchingFilter(game)) {
-        matchedGames.push(game);
-        displayEntries.push({ game, dimmed: false });
-      } else if (state.dimUnselected && !state.fullSeasonRouteTeamKey) {
-        displayEntries.push({ game, dimmed: true });
-      }
+    for (const d of activeDates) {
+      if (getVisibleGamesForDate(d).some(g => g.gt === 'R')) return d;
     }
 
-    // Quiet mono count readout
-    const totalCount = allDayGames.length;
-    const matchedCount = matchedGames.length;
-    const ppdCount = allDayGames.filter(isPostponedOrCancelled).length;
-    const levelNote = state.enabledLevels.size > 1
-      ? ` · ${Array.from(state.enabledLevels).map(getLevelCode).join('+')}`
-      : '';
-
-    let countText = '';
-    if (totalCount === 0) {
-      countText = '0 games';
-    } else if (allUnfiltered) {
-      countText = `${totalCount} ${totalCount === 1 ? 'game' : 'games'}`;
-    } else {
-      countText = `${matchedCount} of ${totalCount} ${totalCount === 1 ? 'game' : 'games'}`;
-    }
-    if (ppdCount > 0 && allUnfiltered) {
-      countText += ` · ${ppdCount} PPD`;
-    }
-    dom.gamesCountLabel.textContent = countText + levelNote;
-
-    // Empty / All-Star break banner
-    if (totalCount === 0) {
-      dom.statusEmptyText.textContent = phase.label === 'All-Star break'
-        ? 'All-Star break — no games scheduled today'
-        : 'No games scheduled on this date';
-      dom.btnJumpNextGame.classList.remove('hidden');
-      dom.statusEmpty.classList.remove('hidden');
-    } else if (matchedCount === 0 && !state.dimUnselected) {
-      const noSelection = state.selectedOrgs.size === 0 && !Array.from(state.milbOverrides.values()).some(Boolean);
-      dom.statusEmptyText.textContent = noSelection
-        ? 'No teams selected in filter'
-        : 'No selected teams play on this date';
-      dom.btnJumpNextGame.classList.toggle('hidden', noSelection);
-      dom.statusEmpty.classList.remove('hidden');
-    } else {
-      dom.statusEmpty.classList.add('hidden');
-    }
-
-    // Update sidebar status tags & cumulative single-team progress
-    updateSidebarDailyStatuses(allDayGames);
-    updateFocusedTeamLegend();
-
-    // Group games by venue (handles doubleheaders & shared venues)
-    const venueGroups = new Map();
-    const occupiedVenueIds = new Set();
-    const activeTeamIdsToday = new Set();
-
-    for (const g of allDayGames) {
-      activeTeamIdsToday.add(g.away.id);
-      activeTeamIdsToday.add(g.home.id);
-    }
-
-    for (const entry of displayEntries) {
-      const v = entry.game.venue;
-      const venueKey = `v-${v.id}-${v.lat.toFixed(3)}-${v.lng.toFixed(3)}`;
-      occupiedVenueIds.add(String(v.id));
-
-      if (!venueGroups.has(venueKey)) {
-        venueGroups.set(venueKey, {
-          key: venueKey,
-          type: 'game',
-          venue: v,
-          entries: [],
-          allDimmed: true
-        });
-      }
-      const grp = venueGroups.get(venueKey);
-      grp.entries.push(entry);
-      if (!entry.dimmed) grp.allDimmed = false;
-    }
-
-    // Build marker items for de-overlapping layout
-    state.currentRenderedVenues = [];
-    const markerSpecs = [];
-    let activeDrawerGroup = null;
-
-    // 1. Off-day teams at home parks (for all enabled levels)
-    if (state.showOffDayTeams || state.fullSeasonRouteTeamKey) {
-      const routeParts = state.fullSeasonRouteTeamKey
-        ? state.fullSeasonRouteTeamKey.split('_').map(Number)
-        : null;
-      for (const sched of getLoadedSchedulesForEnabledLevels()) {
-        if (routeParts && sched.sportId !== routeParts[0]) continue;
-        const candidates = sched.sportId === 1
-          ? MLB_TEAMS.map(t => ({
-              id: t.id,
-              name: t.name,
-              abbr: t.abbr,
-              sportId: 1,
-              parentOrgId: t.id,
-              parentOrgAbbr: t.abbr,
-              color: t.color,
-              venue: sched.homeVenues?.[t.id] || { id: `fallback-${t.id}`, ...t.venue }
-            }))
-          : Object.values(sched.teams || {}).map(t => ({
-              id: t.id,
-              name: t.name,
-              abbr: t.abbr,
-              sportId: sched.sportId,
-              parentOrgId: t.parentOrgId,
-              parentOrgAbbr: t.parentOrgAbbr,
-              color: getTeamAccentColor(t.id, t.parentOrgId),
-              venue: sched.homeVenues?.[t.id] || null
-            }));
-
-        for (const team of candidates) {
-          if (routeParts && team.id !== routeParts[1]) continue;
-          if (!team.venue) continue;
-          if (!routeParts && !isTeamSelected(team.id, team.sportId, team.parentOrgId)) continue;
-          if (activeTeamIdsToday.has(team.id)) continue;
-          if (occupiedVenueIds.has(String(team.venue.id))) continue;
-
-          const offKey = `off-${team.sportId}-${team.id}`;
-          const offGroup = {
-            key: offKey,
-            type: 'offday',
-            team,
-            venue: team.venue
-          };
-
-          if (state.activeVenueKey === offKey) activeDrawerGroup = offGroup;
-
-          markerSpecs.push({
-            kind: 'offday',
-            group: offGroup,
-            lat: team.venue.lat,
-            lng: team.venue.lng,
-            w: 38,
-            h: 38
-          });
-        }
-      }
-    }
-
-    // 2. Active Game Markers
-    const showLevelTagOnMarkers = Array.from(state.enabledLevels).some(id => id !== 1);
-
-    for (const grp of venueGroups.values()) {
-      const games = grp.entries.map(e => e.game);
-      games.sort((a, b) => (a.sp - b.sp) || (a.gnum - b.gnum) || a.dt.localeCompare(b.dt));
-      const isMilb = games[0].sp !== 1;
-
-      if (state.activeVenueKey === grp.key) activeDrawerGroup = grp;
-      if (!grp.allDimmed) state.currentRenderedVenues.push(grp);
-
-      markerSpecs.push({
-        kind: 'game',
-        group: grp,
-        games,
-        isMilb,
-        showLevelTagOnMarkers,
-        lat: grp.venue.lat,
-        lng: grp.venue.lng,
-        w: isMilb ? 56 : 68,
-        h: isMilb ? 34 : 38
-      });
-    }
-
-    state.lastRenderPayload = markerSpecs;
-    renderTravelRoutes();
-    renderMapMarkers(markerSpecs, { animate: true });
-
-    if (state.activeVenueKey) {
-      if (activeDrawerGroup) renderDetailDrawerContent(activeDrawerGroup);
-      else closeDetailDrawer();
-    }
-
-    updateOutOfViewChips();
+    return activeDates[0];
   }
 
-  function getLeaderColor(spec, defaultColor) {
-    if (spec.kind === 'game' && !spec.group.allDimmed && spec.games?.[0]) {
-      const primary = spec.games[0];
-      return getTeamAccentColor(primary.home.id, primary.home.parentOrgId);
+  async function loadEnabledLevels({ forceRefresh = false, allowSeasonFallback = false, preferResetDate = false } = {}) {
+    stopTimelapse();
+    hideError();
+    state.usingStaleData = false;
+
+    const targetLevels = Array.from(state.enabledLevels);
+    targetLevels.forEach(id => state.loadingLevels.add(id));
+    syncLevelControlsUI();
+
+    const levelLabels = targetLevels.map(getLevelCode).join(', ');
+    showLoading(`Loading ${state.season} ${levelLabels} schedule`);
+
+    if (forceRefresh) {
+      dom.btnRefreshData.classList.add('is-spinning');
     }
-    return defaultColor;
-  }
 
-  function createLeaderForRecord(spec, pos, defaultColor) {
-    if (!pos.showLeader) return { leaderLine: null, anchorDot: null };
-    const color = getLeaderColor(spec, defaultColor);
-    const dimmed = spec.kind === 'offday' || spec.group?.allDimmed;
-
-    const leaderLine = L.polyline(
-      [[spec.lat, spec.lng], [pos.lat, pos.lng]],
-      {
-        color,
-        weight: dimmed ? 1 : 1.5,
-        opacity: dimmed ? 0.35 : 0.72,
-        interactive: false
-      }
-    ).addTo(leaderLayer);
-
-    const anchorDot = L.circleMarker([spec.lat, spec.lng], {
-      radius: dimmed ? 2.5 : 3.2,
-      color,
-      weight: 1.25,
-      fillColor: state.theme === 'dark' ? '#09090b' : '#ffffff',
-      fillOpacity: 0.95,
-      interactive: false
-    }).addTo(leaderLayer);
-
-    return { leaderLine, anchorDot };
-  }
-
-  function repositionExistingMarkers() {
-    if (!map || !leaderLayer || activeMarkerRecords.length === 0) return;
-    const specs = activeMarkerRecords.map(r => r.spec);
-    const positions = computeDeoverlappedPositions(specs);
-    const defaultColor = state.theme === 'dark' ? '#71717a' : '#a1a1aa';
-
-    activeMarkerRecords.forEach((record, idx) => {
-      const pos = positions[idx] || { lat: record.spec.lat, lng: record.spec.lng, showLeader: false };
-      record.marker.setLatLng([pos.lat, pos.lng]);
-
-      if (pos.showLeader) {
-        if (record.leaderLine && record.anchorDot) {
-          record.leaderLine.setLatLngs([[record.spec.lat, record.spec.lng], [pos.lat, pos.lng]]);
-        } else {
-          const created = createLeaderForRecord(record.spec, pos, defaultColor);
-          record.leaderLine = created.leaderLine;
-          record.anchorDot = created.anchorDot;
-        }
-      } else {
-        if (record.leaderLine) {
-          leaderLayer.removeLayer(record.leaderLine);
-          record.leaderLine = null;
-        }
-        if (record.anchorDot) {
-          leaderLayer.removeLayer(record.anchorDot);
-          record.anchorDot = null;
-        }
-      }
-    });
-  }
-
-  function renderMapMarkers(markerSpecs, { animate = true } = {}) {
-    if (!map || !markerLayer || !leaderLayer) return;
-
-    if (haloLayer) haloLayer.clearLayers();
-    leaderLayer.clearLayers();
-    markerLayer.clearLayers();
-    activeMarkerRecords = [];
-
-    if (!markerSpecs || markerSpecs.length === 0) return;
-
-    const positions = computeDeoverlappedPositions(markerSpecs);
-    const lineColor = state.theme === 'dark' ? '#71717a' : '#a1a1aa';
-
-    // Compute longitude bounds for a subtle west-to-east bounce stagger
-    let minLng = Infinity;
-    let maxLng = -Infinity;
-    for (const s of markerSpecs) {
-      if (s.lng < minLng) minLng = s.lng;
-      if (s.lng > maxLng) maxLng = s.lng;
-    }
-    const lngSpan = Math.max(1, maxLng - minLng);
-
-    markerSpecs.forEach((spec, idx) => {
-      const pos = positions[idx] || { lat: spec.lat, lng: spec.lng, showLeader: false };
-      const enterDelayMs = animate
-        ? Math.round(((spec.lng - minLng) / lngSpan) * 110)
-        : 0;
-
-      const leaderRefs = createLeaderForRecord(spec, pos, lineColor);
-
-      if (spec.kind === 'offday') {
-        const offGroup = spec.group;
-        const team = offGroup.team;
-        const isSelected = state.activeVenueKey === offGroup.key;
-        const enterCls = animate ? 'is-entering' : '';
-
-        const iconHtml = `
-          <div class="mlb-offday-marker ${isSelected ? 'is-selected' : ''} ${enterCls}" style="--enter-delay: ${enterDelayMs}ms" data-venue-key="${offGroup.key}">
-            <div class="offday-logo-disc">
-              ${buildLogoImgHtml(team.id, team.abbr)}
-            </div>
-            <span class="offday-tag">${team.sportId === 1 ? 'OFF' : `${getLevelCode(team.sportId)} OFF`}</span>
-          </div>
-        `;
-
-        const marker = L.marker([pos.lat, pos.lng], {
-          icon: L.divIcon({
-            className: 'mlb-div-icon',
-            html: iconHtml,
-            iconSize: [0, 0],
-            iconAnchor: [0, 0]
-          }),
-          zIndexOffset: isSelected ? 500 : -200
-        });
-
-        marker.bindTooltip(
-          `<div class="mlb-tooltip-title">${escapeHtml(team.name)} · Off day</div>
-           <div class="mlb-tooltip-sub">${escapeHtml(formatVenueCityLine(team.venue))}</div>`,
-          { direction: 'top', offset: [0, -38], className: 'mlb-tooltip' }
-        );
-
-        marker.on('click', e => {
-          L.DomEvent.stopPropagation(e);
-          openDetailDrawer(offGroup);
-        });
-
-        marker.addTo(markerLayer);
-        activeMarkerRecords.push({
-          spec,
-          marker,
-          leaderLine: leaderRefs.leaderLine,
-          anchorDot: leaderRefs.anchorDot
-        });
-        return;
-      }
-
-      // Game marker
-      const { group: grp, games, isMilb, showLevelTagOnMarkers } = spec;
-      const primary = games[0];
-      const isDoubleheader = games.length > 1;
-      const allPostponed = games.every(isPostponedOrCancelled);
-      const anyLive = games.some(isLiveGame);
-      const isSelected = state.activeVenueKey === grp.key;
-
-      const homeColor = getTeamAccentColor(primary.home.id, primary.home.parentOrgId);
-      const classes = ['mlb-marker'];
-      if (isMilb) classes.push('is-milb');
-      if (grp.allDimmed) classes.push('is-dimmed');
-      if (allPostponed) classes.push('is-postponed');
-      if (isSelected) classes.push('is-selected');
-      if (animate) classes.push('is-entering');
-
-      let badgeHtml = '';
-      if (isDoubleheader) {
-        badgeHtml += `<span class="marker-badge marker-badge-dh" title="Doubleheader (${games.length} games)">${games.length}x</span>`;
-      } else if (allPostponed) {
-        badgeHtml += `<span class="marker-badge marker-badge-ppd" title="Postponed">PPD</span>`;
-      }
-      if (showLevelTagOnMarkers && isMilb) {
-        badgeHtml += `<span class="marker-badge marker-badge-level">${escapeHtml(getLevelCode(primary.sp))}</span>`;
-      }
-      if (anyLive) {
-        badgeHtml += `<span class="marker-live-dot" title="Game in progress"></span>`;
-      }
-
-      const iconHtml = `
-        <div class="${classes.join(' ')}" style="--home-color: ${escapeHtml(homeColor)}; --enter-delay: ${enterDelayMs}ms" data-venue-key="${grp.key}">
-          <span class="marker-logo-disc">
-            ${buildLogoImgHtml(primary.away.id, primary.away.abbr)}
-          </span>
-          <span class="marker-at">@</span>
-          <span class="marker-logo-disc">
-            ${buildLogoImgHtml(primary.home.id, primary.home.abbr)}
-          </span>
-          ${badgeHtml}
-        </div>
-      `;
-
-      const baseZ = isMilb ? 100 : 250;
-      const zOffset = isSelected ? 1000 : (grp.allDimmed ? 10 : (anyLive ? baseZ + 200 : baseZ));
-
-      // Subtle stadium ground halo on the field at the ballpark coordinates
-      if (haloLayer && !grp.allDimmed) {
-        L.circleMarker([grp.venue.lat, grp.venue.lng], {
-          radius: isMilb ? 7 : 10,
-          color: anyLive ? '#22c55e' : homeColor,
-          weight: anyLive ? 1.5 : 1,
-          opacity: anyLive ? 0.65 : 0.3,
-          fillColor: anyLive ? '#22c55e' : homeColor,
-          fillOpacity: anyLive ? 0.16 : 0.08,
-          interactive: false
-        }).addTo(haloLayer);
-      }
-
-      const marker = L.marker([pos.lat, pos.lng], {
-        icon: L.divIcon({
-          className: 'mlb-div-icon',
-          html: iconHtml,
-          iconSize: [0, 0],
-          iconAnchor: [0, 0]
-        }),
-        zIndexOffset: zOffset
-      });
-
-      const tooltipLines = games.map(g => {
-        const prefix = showLevelTagOnMarkers ? `[${getLevelCode(g.sp)}] ` : '';
-        const scorePart = (isFinalGame(g) || isLiveGame(g)) && g.away.score !== null && g.home.score !== null
-          ? `${g.away.abbr} ${g.away.score}-${g.home.score} ${g.home.abbr}`
-          : `${g.away.abbr} @ ${g.home.abbr}`;
-        const statusPart = isPostponedOrCancelled(g)
-          ? g.dst
-          : isFinalGame(g)
-            ? 'Final'
-            : isLiveGame(g)
-              ? 'Live'
-              : formatLocalFirstPitch(g.dt, g.tba);
-        return `<div class="mlb-tooltip-title">${escapeHtml(prefix + scorePart)} · ${escapeHtml(statusPart)}</div>`;
-      }).join('');
-
-      marker.bindTooltip(
-        `${tooltipLines}<div class="mlb-tooltip-sub">${escapeHtml(formatVenueCityLine(grp.venue))}</div>`,
-        { direction: 'top', offset: [0, -38], className: 'mlb-tooltip' }
+    try {
+      const results = await Promise.all(
+        targetLevels.map(sportId => fetchLevelSchedule(state.season, sportId, { forceRefresh }))
       );
 
-      marker.on('click', e => {
-        L.DomEvent.stopPropagation(e);
-        openDetailDrawer(grp);
-      });
+      // If upcoming season has zero games published yet, fall back to previous year
+      const totalDates = results.reduce((sum, s) => sum + Object.keys(s.gamesByDate).length, 0);
+      if (totalDates === 0 && allowSeasonFallback && state.season > 2025) {
+        targetLevels.forEach(id => state.loadingLevels.delete(id));
+        state.season = state.season - 1;
+        dom.seasonSelect.value = String(state.season);
+        return await loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: false, preferResetDate: true });
+      }
 
-      marker.addTo(markerLayer);
-      activeMarkerRecords.push({
-        spec,
-        marker,
-        leaderLine: leaderRefs.leaderLine,
-        anchorDot: leaderRefs.anchorDot
-      });
-    });
+      targetLevels.forEach(id => state.loadingLevels.delete(id));
+      syncLevelControlsUI();
+      rebuildMilbSidebarList();
+      populateFullSeasonRouteSelect();
+      rebuildActiveDateRange({ preferResetDate });
+      hideLoading();
+      updateStaleBanner();
+      updateFreshnessLabel();
+      renderCurrentDate();
+    } catch (err) {
+      targetLevels.forEach(id => state.loadingLevels.delete(id));
+      syncLevelControlsUI();
+      hideLoading();
+      showError(`Could not load ${state.season} schedule (${err.message})`);
+    } finally {
+      dom.btnRefreshData.classList.remove('is-spinning');
+    }
   }
 
-  function updateOutOfViewChips() {
-    if (!map || state.currentRenderedVenues.length === 0) {
-      dom.outOfViewBar.classList.add('hidden');
-      dom.outOfViewBar.innerHTML = '';
+  async function toggleLevel(sportId, explicitState) {
+    const id = Number(sportId);
+    const shouldEnable = typeof explicitState === 'boolean'
+      ? explicitState
+      : !state.enabledLevels.has(id);
+
+    if (!shouldEnable && state.enabledLevels.size <= 1 && state.enabledLevels.has(id)) {
+      // Always keep at least one level selected
+      syncLevelControlsUI();
       return;
     }
 
-    const bounds = map.getBounds();
-    const remoteOffscreen = state.currentRenderedVenues.filter(grp => {
-      const { lat, lng } = grp.venue;
-      return isRemoteInternationalCoords(lat, lng) && !bounds.contains([lat, lng]);
-    });
-
-    if (remoteOffscreen.length === 0) {
-      dom.outOfViewBar.classList.add('hidden');
-      dom.outOfViewBar.innerHTML = '';
-      return;
-    }
-
-    const pinSvg = `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`;
-
-    dom.outOfViewBar.innerHTML = remoteOffscreen.map(grp => {
-      const g = grp.entries[0].game;
-      const city = grp.venue.city || grp.venue.name;
-      return `
-        <button type="button" class="out-of-view-chip" data-lat="${grp.venue.lat}" data-lng="${grp.venue.lng}" data-key="${escapeHtml(grp.key)}">
-          ${pinSvg}
-          <span>${escapeHtml(g.away.abbr)} @ ${escapeHtml(g.home.abbr)} in ${escapeHtml(city)}</span>
-        </button>
-      `;
-    }).join('');
-
-    dom.outOfViewBar.classList.remove('hidden');
-
-    dom.outOfViewBar.querySelectorAll('.out-of-view-chip').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const lat = Number(btn.dataset.lat);
-        const lng = Number(btn.dataset.lng);
-        const key = btn.dataset.key;
-        map.flyTo([lat, lng], 6, { duration: 0.8 });
-        const found = state.currentRenderedVenues.find(v => v.key === key);
-        if (found) openDetailDrawer(found);
-      });
-    });
-  }
-
-  // --------------------------------------------------------------------------
-  // 8. Right-Docked Ballpark Detail Drawer
-  // --------------------------------------------------------------------------
-  function openDetailDrawer(group) {
-    state.activeVenueKey = group.key;
-    renderDetailDrawerContent(group);
-    dom.detailDrawer.classList.remove('hidden');
-
-    document.querySelectorAll('.mlb-marker.is-selected, .mlb-offday-marker.is-selected')
-      .forEach(el => el.classList.remove('is-selected'));
-    const activeEl = document.querySelector(`[data-venue-key="${CSS.escape(group.key)}"]`);
-    if (activeEl) activeEl.classList.add('is-selected');
-  }
-
-  function closeDetailDrawer() {
-    if (!state.activeVenueKey && dom.detailDrawer.classList.contains('hidden')) return;
-    state.activeVenueKey = null;
-    dom.detailDrawer.classList.add('hidden');
-    document.querySelectorAll('.mlb-marker.is-selected, .mlb-offday-marker.is-selected')
-      .forEach(el => el.classList.remove('is-selected'));
-  }
-
-  function renderDetailDrawerContent(group) {
-    const v = group.venue;
-    dom.detailVenueName.textContent = v.name;
-    const locParts = [v.city, v.state, v.country && v.country !== 'USA' ? v.country : ''].filter(Boolean);
-    dom.detailVenueLocation.textContent = locParts.join(', ');
-
-    if (group.type === 'offday') {
-      const levelText = getLevelLabel(group.team.sportId);
-      const affNote = group.team.sportId !== 1 && group.team.parentOrgAbbr
-        ? ` · ${group.team.parentOrgAbbr} affiliate`
-        : '';
-      dom.detailBadges.innerHTML = `
-        <span class="detail-badge badge-level">${escapeHtml(getLevelCode(group.team.sportId))}</span>
-        <span class="detail-badge">Off day</span>
-      `;
-      dom.detailBody.innerHTML = `
-        <div class="offday-card">
-          <div class="matchup-logo-disc">
-            ${buildLogoImgHtml(group.team.id, group.team.abbr, '')}
-          </div>
-          <div>
-            <strong>${escapeHtml(group.team.name)}</strong>
-            <p>${escapeHtml(levelText + affNote)}</p>
-            <p>No game scheduled on ${escapeHtml(formatDisplayDate(state.selectedDate))}</p>
-          </div>
-        </div>
-      `;
-      return;
-    }
-
-    const games = group.entries.map(e => e.game);
-    const primary = games[0];
-    const badges = [];
-
-    badges.push(`<span class="detail-badge badge-level">${escapeHtml(getLevelCode(primary.sp))}</span>`);
-    if (primary.league && primary.sp !== 1) {
-      badges.push(`<span class="detail-badge">${escapeHtml(primary.league)}</span>`);
-    }
-    if (games.length > 1) {
-      badges.push(`<span class="detail-badge badge-dh">Doubleheader · ${games.length} games</span>`);
-    }
-    if (games.some(isNeutralSiteGame)) {
-      badges.push(`<span class="detail-badge">Neutral site</span>`);
-    }
-    const primaryType = gameTypeLabel(primary.gt);
-    if (primary.gt !== 'R') {
-      badges.push(`<span class="detail-badge">${escapeHtml(primaryType)}</span>`);
-    }
-    dom.detailBadges.innerHTML = badges.join('');
-
-    dom.detailBody.innerHTML = games.map((g, idx) => {
-      const postponed = isPostponedOrCancelled(g);
-      const live = isLiveGame(g);
-      const final = isFinalGame(g);
-      const showScore = (live || final) && g.away.score !== null && g.home.score !== null;
-
-      let statusClass = '';
-      let statusLabel = g.dst || 'Scheduled';
-      if (postponed) statusClass = 'st-postponed';
-      else if (live) {
-        statusClass = 'st-live';
-        statusLabel = g.dst === 'In Progress' ? 'Live' : g.dst;
-      }
-
-      const firstPitch = formatLocalFirstPitch(g.dt, g.tba);
-      const gameHeaderLeft = games.length > 1
-        ? `Game ${g.gnum || idx + 1} · ${firstPitch}`
-        : firstPitch;
-
-      const awayLoser = final && g.home.win && !g.away.win;
-      const homeLoser = final && g.away.win && !g.home.win;
-
-      const awayMetaParts = ['Away'];
-      if (g.sp !== 1 && g.away.parentOrgAbbr) awayMetaParts.push(`${g.away.parentOrgAbbr} affiliate`);
-      if (g.away.rec) awayMetaParts.push(g.away.rec);
-
-      const homeMetaParts = ['Home'];
-      if (g.sp !== 1 && g.home.parentOrgAbbr) homeMetaParts.push(`${g.home.parentOrgAbbr} affiliate`);
-      if (g.home.rec) homeMetaParts.push(g.home.rec);
-
-      const notes = [];
-      if (g.desc && g.desc !== primaryType && !g.desc.toLowerCase().includes('regular season')) {
-        notes.push(g.desc);
-      }
-      if (postponed && g.reason) {
-        notes.push(`Reason: ${g.reason}`);
-      }
-      if (g.rescheduleDate) {
-        notes.push(`Rescheduled to ${formatDisplayDate(g.rescheduleDate.slice(0, 10))}`);
-      } else if (g.rescheduledFrom) {
-        notes.push(`Makeup from ${formatDisplayDate(g.rescheduledFrom.slice(0, 10))}`);
-      }
-
-      const awayRouteKey = `${g.sp}_${g.away.id}`;
-      const homeRouteKey = `${g.sp}_${g.home.id}`;
-      const awayTracing = state.fullSeasonRouteTeamKey === awayRouteKey;
-      const homeTracing = state.fullSeasonRouteTeamKey === homeRouteKey;
-
-      return `
-        <article class="matchup-card">
-          <div class="matchup-card-top">
-            <span class="matchup-time">${escapeHtml(gameHeaderLeft)}</span>
-            <span class="game-status-text ${statusClass}">${escapeHtml(statusLabel)}</span>
-          </div>
-
-          <div class="matchup-teams">
-            <div class="matchup-team-row ${awayLoser ? 'is-loser' : ''}">
-              <div class="matchup-team-left">
-                <span class="matchup-logo-disc">
-                  ${buildLogoImgHtml(g.away.id, g.away.abbr, '')}
-                </span>
-                <div class="matchup-team-info">
-                  <span class="matchup-team-name">${escapeHtml(g.away.name)}</span>
-                  <span class="matchup-team-meta">${escapeHtml(awayMetaParts.join(' · '))}</span>
-                </div>
-              </div>
-              <div class="matchup-team-actions">
-                <button type="button" class="trace-team-btn ${awayTracing ? 'is-active' : ''}" data-trace-key="${awayRouteKey}" title="Toggle full-season route &amp; Home/Away timeline">${awayTracing ? 'Clear' : 'Route'}</button>
-                <span class="matchup-team-score">${showScore ? g.away.score : ''}</span>
-              </div>
-            </div>
-
-            <div class="matchup-team-row ${homeLoser ? 'is-loser' : ''}">
-              <div class="matchup-team-left">
-                <span class="matchup-logo-disc">
-                  ${buildLogoImgHtml(g.home.id, g.home.abbr, '')}
-                </span>
-                <div class="matchup-team-info">
-                  <span class="matchup-team-name">${escapeHtml(g.home.name)}</span>
-                  <span class="matchup-team-meta">${escapeHtml(homeMetaParts.join(' · '))}</span>
-                </div>
-              </div>
-              <div class="matchup-team-actions">
-                <button type="button" class="trace-team-btn ${homeTracing ? 'is-active' : ''}" data-trace-key="${homeRouteKey}" title="Toggle full-season route &amp; Home/Away timeline">${homeTracing ? 'Clear' : 'Route'}</button>
-                <span class="matchup-team-score">${showScore ? g.home.score : ''}</span>
-              </div>
-            </div>
-          </div>
-
-          ${notes.length > 0 ? `<div class="matchup-note">${notes.map(escapeHtml).join(' · ')}</div>` : ''}
-        </article>
-      `;
-    }).join('');
-
-    dom.detailBody.querySelectorAll('.trace-team-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const key = btn.dataset.traceKey;
-        const next = state.fullSeasonRouteTeamKey === key ? '' : key;
-        state.fullSeasonRouteTeamKey = next;
-        if (dom.selectFullSeasonRoute) dom.selectFullSeasonRoute.value = next;
-        renderTimelineDecorations();
-        renderCurrentDate();
-      });
-    });
-  }
-
-  // --------------------------------------------------------------------------
-  // 9. Collapsible Filter Sidebar (MLB Organizations + Minor League Clubs)
-  // --------------------------------------------------------------------------
-  function syncLevelControlsUI() {
-    document.querySelectorAll('.sidebar-level-cb').forEach(cb => {
-      const id = Number(cb.dataset.sportId);
-      const active = state.enabledLevels.has(id);
-      const loading = state.loadingLevels.has(id);
-      cb.checked = active;
-      const chip = cb.closest('.level-check-chip');
-      if (chip) chip.classList.toggle('is-loading', loading);
-    });
-  }
-
-  function buildOrgSidebarList() {
-    const html = DIVISIONS_ORDER.map(leagueBlock => {
-      const divHtml = leagueBlock.divisions.map(divName => {
-        const teams = MLB_TEAMS.filter(t => t.division === divName);
-        const rows = teams.map(team => `
-          <label class="team-row" style="--team-color: ${escapeHtml(team.color)}" data-team-row="${team.id}" data-search="${escapeHtml((team.name + ' ' + team.abbr + ' ' + team.venue.city).toLowerCase())}">
-            <input type="checkbox" class="org-checkbox" data-team-id="${team.id}" data-division="${escapeHtml(divName)}" data-league="${team.league}" checked />
-            <span class="team-mini-logo-wrap">
-              ${buildLogoImgHtml(team.id, team.abbr, 'team-mini-logo')}
-            </span>
-            <span class="team-row-text">
-              <span class="team-row-name">${escapeHtml(team.name)}</span>
-            </span>
-            <span class="team-status-tag" data-org-status="${team.id}">Off</span>
-          </label>
-        `).join('');
-
-        return `
-          <div class="division-block" data-division-block="${escapeHtml(divName)}">
-            <div class="division-header">
-              <label class="division-toggle-label">
-                <input type="checkbox" class="division-checkbox" data-division="${escapeHtml(divName)}" checked />
-                <span>${escapeHtml(divName)}</span>
-              </label>
-              <span class="division-count" data-division-count="${escapeHtml(divName)}">5/5</span>
-            </div>
-            <div class="division-teams">${rows}</div>
-          </div>
-        `;
-      }).join('');
-
-      return `<div class="league-heading">${escapeHtml(leagueBlock.leagueName)}</div>${divHtml}`;
-    }).join('');
-
-    dom.sidebarDivisions.innerHTML = html;
-
-    dom.sidebarDivisions.querySelectorAll('.org-checkbox').forEach(cb => {
-      cb.addEventListener('change', () => {
-        const id = Number(cb.dataset.teamId);
-        if (cb.checked) state.selectedOrgs.add(id);
-        else state.selectedOrgs.delete(id);
-        state.milbOverrides.clear();
-        syncFilterUI();
-        renderCurrentDate();
-      });
-    });
-
-    dom.sidebarDivisions.querySelectorAll('.division-checkbox').forEach(cb => {
-      cb.addEventListener('change', () => {
-        const divName = cb.dataset.division;
-        const checked = cb.checked;
-        MLB_TEAMS.filter(t => t.division === divName).forEach(t => {
-          if (checked) state.selectedOrgs.add(t.id);
-          else state.selectedOrgs.delete(t.id);
-        });
-        state.milbOverrides.clear();
-        syncFilterUI();
-        renderCurrentDate();
-      });
-    });
-
-    syncFilterUI();
-  }
-
-  function rebuildMilbSidebarList() {
-    const enabledMilbLevels = LEVELS.filter(l => l.id !== 1 && state.enabledLevels.has(l.id));
-
-    if (enabledMilbLevels.length === 0) {
-      dom.sidebarMilbList.innerHTML = `
-        <div class="empty-sidebar-note">
-          <p>Enable AAA, AA, A+, or A above to browse and filter Minor League clubs.</p>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-enable-aaa-shortcut">Enable Triple-A</button>
-        </div>
-      `;
-      const btn = document.getElementById('btn-enable-aaa-shortcut');
-      if (btn) btn.addEventListener('click', () => toggleLevel(11, true));
-      return;
-    }
-
-    const sections = [];
-
-    for (const lvl of enabledMilbLevels) {
-      const sched = state.levelCache.get(cacheKey(state.season, lvl.id));
-      const clubs = Object.values(sched?.teams || {}).sort((a, b) => a.name.localeCompare(b.name));
-      if (clubs.length === 0) continue;
-
-      // Group by league name inside this level
-      const byLeague = new Map();
-      for (const c of clubs) {
-        const lg = c.leagueName || lvl.label;
-        if (!byLeague.has(lg)) byLeague.set(lg, []);
-        byLeague.get(lg).push(c);
-      }
-
-      const leagueBlocks = Array.from(byLeague.entries())
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([leagueName, list]) => {
-          const rows = list.map(club => {
-            const checked = isTeamSelected(club.id, lvl.id, club.parentOrgId);
-            const color = getTeamAccentColor(club.id, club.parentOrgId);
-            const sub = club.parentOrgAbbr ? `${club.parentOrgAbbr} affiliate` : lvl.code;
-            const searchStr = `${club.name} ${club.abbr} ${club.parentOrgName} ${club.parentOrgAbbr} ${leagueName}`.toLowerCase();
-            return `
-              <label class="team-row" style="--team-color: ${escapeHtml(color)}" data-milb-row="${club.id}" data-search="${escapeHtml(searchStr)}">
-                <input type="checkbox" class="milb-checkbox" data-team-id="${club.id}" data-sport-id="${lvl.id}" ${checked ? 'checked' : ''} />
-                <span class="team-mini-logo-wrap">
-                  ${buildLogoImgHtml(club.id, club.abbr, 'team-mini-logo')}
-                </span>
-                <span class="team-row-text">
-                  <span class="team-row-name">${escapeHtml(club.name)}</span>
-                  <span class="team-row-sub">${escapeHtml(sub)}</span>
-                </span>
-                <span class="team-status-tag" data-milb-status="${club.id}">Off</span>
-              </label>
-            `;
-          }).join('');
-
-          return `
-            <div class="division-block" data-milb-league-block="${escapeHtml(leagueName)}">
-              <div class="division-header">
-                <span class="division-toggle-label">${escapeHtml(leagueName)}</span>
-                <span class="division-count">${list.length}</span>
-              </div>
-              <div class="division-teams">${rows}</div>
-            </div>
-          `;
-        }).join('');
-
-      sections.push(`<div class="league-heading">${escapeHtml(lvl.label)} (${lvl.code})</div>${leagueBlocks}`);
-    }
-
-    dom.sidebarMilbList.innerHTML = sections.length > 0
-      ? sections.join('')
-      : `<div class="empty-sidebar-note"><p>No Minor League clubs found for ${state.season}.</p></div>`;
-
-    dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
-      cb.addEventListener('change', () => {
-        const id = Number(cb.dataset.teamId);
-        state.milbOverrides.set(id, cb.checked);
-        syncFilterUI();
-        renderCurrentDate();
-      });
-    });
-
-    applySidebarSearch();
-  }
-
-  function applySidebarSearch() {
-    const q = state.searchQuery.trim().toLowerCase();
-    const container = state.sidebarTab === 'orgs' ? dom.sidebarDivisions : dom.sidebarMilbList;
-
-    container.querySelectorAll('.team-row').forEach(row => {
-      const hay = row.dataset.search || '';
-      row.classList.toggle('hidden', Boolean(q) && !hay.includes(q));
-    });
-
-    container.querySelectorAll('.division-block').forEach(block => {
-      const anyVisible = block.querySelector('.team-row:not(.hidden)') !== null;
-      block.classList.toggle('hidden', !anyVisible);
-    });
-  }
-
-  function setSidebarTab(tab) {
-    state.sidebarTab = tab;
-    const isOrgs = tab === 'orgs';
-    dom.tabOrgsBtn.classList.toggle('active', isOrgs);
-    dom.tabOrgsBtn.setAttribute('aria-selected', String(isOrgs));
-    dom.tabMilbBtn.classList.toggle('active', !isOrgs);
-    dom.tabMilbBtn.setAttribute('aria-selected', String(!isOrgs));
-
-    dom.sidebarDivisions.classList.toggle('hidden', !isOrgs);
-    dom.sidebarMilbList.classList.toggle('hidden', isOrgs);
-    dom.orgQuickActions.classList.toggle('hidden', !isOrgs);
-    dom.milbQuickActions.classList.toggle('hidden', isOrgs);
-
-    applySidebarSearch();
-  }
-
-  function syncFilterUI() {
-    const orgCount = state.selectedOrgs.size;
-    const hasOverrides = state.milbOverrides.size > 0;
-    const isFiltered = orgCount < MLB_TEAMS.length || hasOverrides;
-
-    dom.filterCountBadge.textContent = hasOverrides ? `${orgCount}*` : String(orgCount);
-    dom.btnSidebarToggle.classList.toggle('is-filtered', isFiltered);
-
-    const levelsStr = Array.from(state.enabledLevels).map(getLevelCode).join(', ');
-    if (orgCount === MLB_TEAMS.length && !hasOverrides) {
-      dom.sidebarSelectionSummary.textContent = `All 30 orgs · ${levelsStr}`;
-    } else if (orgCount === 0 && !hasOverrides) {
-      dom.sidebarSelectionSummary.textContent = `0 orgs · ${levelsStr}`;
+    if (shouldEnable) {
+      state.enabledLevels.add(id);
     } else {
-      dom.sidebarSelectionSummary.textContent = `${orgCount} of 30 orgs · ${levelsStr}`;
+      state.enabledLevels.delete(id);
     }
 
-    dom.sidebarDivisions.querySelectorAll('.org-checkbox').forEach(cb => {
-      cb.checked = state.selectedOrgs.has(Number(cb.dataset.teamId));
-    });
+    syncLevelControlsUI();
 
-    dom.sidebarDivisions.querySelectorAll('.division-checkbox').forEach(cb => {
-      const divName = cb.dataset.division;
-      const divTeams = MLB_TEAMS.filter(t => t.division === divName);
-      const checkedCount = divTeams.filter(t => state.selectedOrgs.has(t.id)).length;
-      cb.checked = checkedCount === divTeams.length;
-      cb.indeterminate = checkedCount > 0 && checkedCount < divTeams.length;
-      const countEl = dom.sidebarDivisions.querySelector(`[data-division-count="${CSS.escape(divName)}"]`);
-      if (countEl) countEl.textContent = `${checkedCount}/${divTeams.length}`;
-    });
-
-    dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
-      const id = Number(cb.dataset.teamId);
-      const sp = Number(cb.dataset.sportId);
-      const sched = state.levelCache.get(cacheKey(state.season, sp));
-      const club = sched?.teams?.[id];
-      cb.checked = isTeamSelected(id, sp, club?.parentOrgId);
-    });
-
-    ['AL', 'NL'].forEach(league => {
-      const leagueTeams = MLB_TEAMS.filter(t => t.league === league);
-      const allIn = leagueTeams.every(t => state.selectedOrgs.has(t.id));
-      const btn = league === 'AL' ? dom.btnToggleAL : dom.btnToggleNL;
-      btn.classList.toggle('is-active', allIn);
-    });
-
-    if (state.activeDates.length > 0) {
-      renderTimelineDecorations();
+    if (shouldEnable && !state.levelCache.has(cacheKey(state.season, id))) {
+      state.loadingLevels.add(id);
+      syncLevelControlsUI();
+      showLoading(`Loading ${state.season} ${getLevelLabel(id)} schedule`);
+      hideError();
+      try {
+        await fetchLevelSchedule(state.season, id, { forceRefresh: false });
+      } catch (err) {
+        state.enabledLevels.delete(id);
+        showError(`Could not load ${getLevelLabel(id)} schedule (${err.message})`);
+      } finally {
+        state.loadingLevels.delete(id);
+        syncLevelControlsUI();
+        hideLoading();
+      }
     }
+
+    updateStaleBanner();
+    rebuildMilbSidebarList();
+    populateFullSeasonRouteSelect();
+    rebuildActiveDateRange({ preferResetDate: false });
+    renderCurrentDate();
   }
 
-  function updateSidebarDailyStatuses(dayGames) {
-    const statusMap = new Map();
-    const setStatus = (teamId, next) => {
-      const cur = statusMap.get(teamId);
-      if (cur && cur.cls !== 'status-ppd' && next.cls === 'status-ppd') return;
-      statusMap.set(teamId, next);
-    };
-
-    for (const g of dayGames) {
-      const ppd = isPostponedOrCancelled(g);
-      setStatus(g.home.id, ppd ? { text: 'PPD', cls: 'status-ppd' } : { text: 'Home', cls: 'status-home' });
-      setStatus(g.away.id, ppd ? { text: 'PPD', cls: 'status-ppd' } : { text: 'Away', cls: 'status-away' });
-    }
-
-    for (const team of MLB_TEAMS) {
-      const el = dom.sidebarDivisions.querySelector(`[data-org-status="${team.id}"]`);
-      if (!el) continue;
-      const st = statusMap.get(team.id) || { text: 'Off', cls: '' };
-      el.textContent = st.text;
-      el.className = `team-status-tag ${st.cls}`.trim();
-    }
-
-    dom.sidebarMilbList.querySelectorAll('[data-milb-status]').forEach(el => {
-      const id = Number(el.dataset.milbStatus);
-      const st = statusMap.get(id) || { text: 'Off', cls: '' };
-      el.textContent = st.text;
-      el.className = `team-status-tag ${st.cls}`.trim();
-    });
+  async function setLevelsPreset(sportIds) {
+    state.enabledLevels = new Set(sportIds);
+    syncLevelControlsUI();
+    await loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: false, preferResetDate: false });
   }
 
-  function setSidebarOpen(open) {
-    state.sidebarOpen = open;
-    dom.teamSidebar.classList.toggle('is-open', open);
-    dom.teamSidebar.setAttribute('aria-hidden', String(!open));
-    dom.btnSidebarToggle.setAttribute('aria-expanded', String(open));
-    dom.sidebarBackdrop.classList.toggle('hidden', !open || window.innerWidth > 880);
+  function rebuildActiveDateRange({ preferResetDate = false } = {}) {
+    const prevDate = state.selectedDate;
+    state.activeDates = computeCombinedActiveDates();
 
-    // Resize Leaflet cleanly after desktop docked sidebar transition
-    if (map && window.innerWidth > 880) {
-      setTimeout(() => map.invalidateSize(), 240);
+    if (state.activeDates.length === 0) {
+      state.selectedDate = null;
+      state.selectedDateIndex = 0;
+      dom.dateSlider.min = '0';
+      dom.dateSlider.max = '0';
+      dom.dateSlider.value = '0';
+      dom.rangeStartLabel.textContent = '—';
+      dom.rangeEndLabel.textContent = '—';
+      return;
     }
-  }
 
+    const first = state.activeDates[0];
+    const last = state.activeDates[state.activeDates.length - 1];
+
+    dom.dateSlider.min = '0';
+    dom.dateSlider.max = String(state.activeDates.length - 1);
+    dom.datePicker.min = first;
+    dom.datePicker.max = last;
+    dom.rangeStartLabel.textContent = formatShortDate(first);
+    dom.rangeEndLabel.textContent = formatShortDate(last);
+
+    let targetDate = null;
+    if (state.pendingUrlDate && state.activeDates.includes(state.pendingUrlDate)) {
+      targetDate = state.pendingUrlDate;
+    } else if (!preferResetDate && prevDate) {
+      if (state.activeDates.includes(prevDate)) targetDate = prevDate;
+      else if (prevDate < first) targetDate = first;
+      else targetDate = last;
+    } else {
+      targetDate = pickDefaultDate(state.activeDates);
+    }
+
+    state.pendingUrlDate = null;
+    const idx = Math.max(0, state.activeDates.indexOf(targetDate));
+    state.selectedDateIndex = idx;
+    state.selectedDate = state.activeDates[idx];
+
+    const todayInRange = state.activeDates.includes(getTodayYMD());
+    dom.btnJumpAnchor.textContent = todayInRange ? 'Today' : 'Opening Day';
+    dom.btnJumpAnchor.title = todayInRange ? 'Jump to today' : 'Jump to Opening Day';
+
+    renderTimelineDecorations();
+  }
+  // --- src/scrubber.js ---
   // --------------------------------------------------------------------------
   // 10. Timelapse Playback Engine
   // --------------------------------------------------------------------------
@@ -2908,7 +3258,9 @@
   function setPlaySpeed(speed) {
     state.playSpeed = Number(speed);
     dom.speedBtns.forEach(btn => {
-      btn.classList.toggle('active', Number(btn.dataset.speed) === state.playSpeed);
+      const on = Number(btn.dataset.speed) === state.playSpeed;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', String(on));
     });
     if (state.isPlaying) scheduleNextTimelapseTick();
   }
@@ -2936,16 +3288,306 @@
     if (nextIdx !== -1) setDateByIndex(nextIdx);
   }
 
+  function computeSpecialDates(dates) {
+    const mapSpecial = new Map();
+    if (!dates || dates.length === 0) return mapSpecial;
+
+    const addSpecial = (ymd, label, kind) => {
+      if (!ymd || !dates.includes(ymd)) return;
+      const existing = mapSpecial.get(ymd);
+      if (existing) {
+        if (!existing.label.includes(label)) {
+          existing.label = `${existing.label} · ${label}`;
+        }
+      } else {
+        mapSpecial.set(ymd, { label, kind });
+      }
+    };
+
+    // Calendar & baseball holidays
+    for (const ymd of dates) {
+      const d = parseYMD(ymd);
+      const m = d.getMonth();
+      const day = d.getDate();
+      const dow = d.getDay();
+
+      if (m === 3 && day === 15) addSpecial(ymd, 'Jackie Robinson Day', 'holiday');
+      if (m === 4 && day >= 25 && dow === 1) addSpecial(ymd, 'Memorial Day', 'holiday');
+      if (m === 6 && day === 4) addSpecial(ymd, 'Independence Day', 'holiday');
+      if (m === 8 && day <= 7 && dow === 1) addSpecial(ymd, 'Labor Day', 'holiday');
+    }
+
+    // Schedule-driven milestones (Opening Day, All-Star Game, Postseason, Peak Day)
+    let openingDay = null;
+    let firstPostseason = null;
+    let firstWorldSeries = null;
+    let peakDate = null;
+    let peakCount = 0;
+
+    for (const ymd of dates) {
+      const games = getVisibleGamesForDate(ymd);
+      const regCount = games.filter(g => g.gt === 'R').length;
+      if (!openingDay && regCount >= 5) openingDay = ymd;
+      if (games.some(g => g.gt === 'A')) addSpecial(ymd, 'All-Star Game', 'peak');
+      if (!firstPostseason && games.some(g => POSTSEASON_TYPES.has(g.gt))) firstPostseason = ymd;
+      if (!firstWorldSeries && games.some(g => g.gt === 'W')) firstWorldSeries = ymd;
+
+      const matched = games.filter(isGameMatchingFilter).length;
+      if (matched > peakCount) {
+        peakCount = matched;
+        peakDate = ymd;
+      }
+    }
+
+    if (openingDay) addSpecial(openingDay, 'Opening Day', 'holiday');
+    if (firstPostseason) addSpecial(firstPostseason, 'Postseason starts', 'postseason');
+    if (firstWorldSeries) addSpecial(firstWorldSeries, 'World Series Game 1', 'postseason');
+    if (peakDate && peakCount > 0) {
+      addSpecial(peakDate, `Busiest day (${peakCount} games)`, 'peak');
+    }
+
+    return mapSpecial;
+  }
+
+  function getSingleFocusedTeam() {
+    if (state.fullSeasonRouteTeamKey) {
+      const [spStr, idStr] = state.fullSeasonRouteTeamKey.split('_');
+      return { sportId: Number(spStr), teamId: Number(idStr) };
+    }
+    if (state.selectedOrgs.size === 1 && state.milbOverrides.size === 0 && state.enabledLevels.has(1)) {
+      const onlyId = Array.from(state.selectedOrgs)[0];
+      return { sportId: 1, teamId: onlyId };
+    }
+    return null;
+  }
+
+  function renderTimelineDecorations() {
+    if (!dom.scrubberHistogram || !dom.scrubberTicks) return;
+
+    const dates = state.activeDates;
+    const canvas = dom.scrubberHistogram;
+    const ctx = canvas.getContext('2d');
+
+    if (!dates || dates.length <= 1) {
+      if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+      clearHtml(dom.scrubberTicks);
+      if (dom.timelineLegend) dom.timelineLegend.classList.add('hidden');
+      state.specialDatesMap = new Map();
+      return;
+    }
+
+    const focused = getSingleFocusedTeam();
+    const isDark = state.theme === 'dark';
+
+    // Draw crisp DPR-scaled bar histogram aligned with the 20px baseball thumb track
+    const rect = canvas.getBoundingClientRect();
+    const cssWidth = Math.max(120, Math.round(rect.width || canvas.parentElement?.clientWidth || 400));
+    const cssHeight = 16;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    canvas.width = cssWidth * dpr;
+    canvas.height = cssHeight * dpr;
+
+    const inset = 10;
+    const usableW = Math.max(10, cssWidth - inset * 2);
+    const step = usableW / (dates.length - 1);
+    const barW = Math.max(1.5, Math.min(5, step * 0.72));
+
+    if (focused && ctx) {
+      // Single-team Home (primary team color) / Away (secondary team color) / Off (blank) shading
+      const sched = state.levelCache.get(cacheKey(state.season, focused.sportId));
+      const teamMeta = sched?.teams?.[focused.teamId] || TEAM_BY_ID.get(focused.teamId);
+      const colors = getTeamHomeAwayColors(focused.teamId, teamMeta?.parentOrgId);
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, cssWidth, cssHeight);
+
+      for (let idx = 0; idx < dates.length; idx++) {
+        const d = dates[idx];
+        const games = (sched?.gamesByDate?.[d] || []).filter(g =>
+          (state.includeFullCalendar || REGULAR_GAME_TYPES.has(g.gt)) &&
+          !isPostponedOrCancelled(g) &&
+          (g.home.id === focused.teamId || g.away.id === focused.teamId)
+        );
+        if (games.length === 0) continue; // Off-day = blank
+
+        const isHome = games.some(g => g.home.id === focused.teamId);
+        const barH = games.length > 1 ? cssHeight : 11;
+        const x = inset + idx * step - barW * 0.5;
+        const y = cssHeight - barH;
+
+        ctx.fillStyle = isHome ? colors.home : colors.away;
+        ctx.fillRect(x, y, barW, barH);
+      }
+
+      if (dom.legendSwatchHome) dom.legendSwatchHome.style.backgroundColor = colors.home;
+      if (dom.legendSwatchAway) dom.legendSwatchAway.style.backgroundColor = colors.away;
+      updateFocusedTeamLegend(focused);
+    } else {
+      if (dom.timelineLegend) dom.timelineLegend.classList.add('hidden');
+
+      const counts = dates.map(d => getVisibleGamesForDate(d).filter(isGameMatchingFilter).length);
+      const maxCount = Math.max(1, ...counts);
+      const nonZero = counts.filter(c => c > 0);
+      const minNonZero = nonZero.length > 0 ? Math.min(...nonZero) : 0;
+
+      if (ctx) {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, cssWidth, cssHeight);
+
+        for (let idx = 0; idx < counts.length; idx++) {
+          const count = counts[idx];
+          const x = inset + idx * step - barW * 0.5;
+
+          if (count === 0) {
+            ctx.fillStyle = isDark ? 'rgba(63, 63, 70, 0.55)' : 'rgba(212, 212, 216, 0.8)';
+            ctx.fillRect(x, cssHeight - 1.5, barW, 1.5);
+            continue;
+          }
+
+          const norm = maxCount > minNonZero
+            ? (count - minNonZero) / (maxCount - minNonZero)
+            : count / maxCount;
+          const curved = Math.pow(Math.max(0, Math.min(1, norm)), 1.35);
+          const barH = Math.max(3, Math.round(3 + curved * (cssHeight - 3)));
+          const y = cssHeight - barH;
+
+          if (norm >= 0.88) {
+            ctx.fillStyle = isDark ? '#4ade80' : '#15803d';
+          } else if (norm >= 0.55) {
+            ctx.fillStyle = isDark ? 'rgba(34, 197, 94, 0.72)' : 'rgba(22, 163, 74, 0.72)';
+          } else if (norm >= 0.25) {
+            ctx.fillStyle = isDark ? 'rgba(34, 197, 94, 0.38)' : 'rgba(22, 163, 74, 0.4)';
+          } else {
+            ctx.fillStyle = isDark ? 'rgba(161, 161, 170, 0.42)' : 'rgba(113, 113, 122, 0.38)';
+          }
+
+          ctx.fillRect(x, y, barW, barH);
+        }
+      }
+    }
+
+    // Render clickable special-day tick marks aligned with the 20px baseball thumb
+    state.specialDatesMap = computeSpecialDates(dates);
+    const maxIdx = dates.length - 1;
+    const ticksHtml = [];
+
+    for (const [ymd, info] of state.specialDatesMap.entries()) {
+      const idx = dates.indexOf(ymd);
+      if (idx === -1) continue;
+      const frac = idx / maxIdx;
+      const leftExpr = `calc(10px + (100% - 20px) * ${frac.toFixed(5)})`;
+      const cls = info.kind === 'peak'
+        ? 'tick-peak'
+        : (info.kind === 'postseason' ? 'tick-postseason' : 'tick-holiday');
+
+      ticksHtml.push(
+        html`<button type="button" class="scrubber-tick ${cls}" style="left: ${leftExpr}" data-date="${ymd}" title="${`${formatShortDate(ymd)} · ${info.label}`}" aria-label="${`${formatShortDate(ymd)}: ${info.label}`}"></button>`
+      );
+    }
+
+    setHtml(dom.scrubberTicks, html`${ticksHtml}`);
+    dom.scrubberTicks.querySelectorAll('.scrubber-tick').forEach(btn => {
+      btn.addEventListener('click', () => {
+        stopTimelapse();
+        setDateByYMD(btn.dataset.date);
+      });
+    });
+  }
+
+  function updateFocusedTeamLegend(focusedOverride) {
+    if (!dom.timelineLegend) return;
+    const focused = focusedOverride || getSingleFocusedTeam();
+    if (!focused || !state.selectedDate) {
+      dom.timelineLegend.classList.add('hidden');
+      return;
+    }
+
+    const sched = state.levelCache.get(cacheKey(state.season, focused.sportId));
+    if (!sched) {
+      dom.timelineLegend.classList.add('hidden');
+      return;
+    }
+
+    let homeSoFar = 0;
+    let awaySoFar = 0;
+    let totalRegGames = 0;
+    let playedToday = false;
+    let latestRecord = '';
+
+    for (const d of state.activeDates) {
+      const games = (sched.gamesByDate?.[d] || []).filter(g =>
+        !isPostponedOrCancelled(g) &&
+        (g.home.id === focused.teamId || g.away.id === focused.teamId)
+      );
+      for (const g of games) {
+        if (g.gt === 'R') totalRegGames += 1;
+        if (d <= state.selectedDate && (state.includeFullCalendar || REGULAR_GAME_TYPES.has(g.gt))) {
+          const isHome = g.home.id === focused.teamId;
+          if (isHome) homeSoFar += 1;
+          else awaySoFar += 1;
+          if (d === state.selectedDate) playedToday = true;
+          const rec = isHome ? g.home.rec : g.away.rec;
+          if (rec) latestRecord = rec;
+        }
+      }
+    }
+
+    const totalSoFar = homeSoFar + awaySoFar;
+    const denom = totalRegGames > 0 ? totalRegGames : 162;
+
+    if (dom.legendHomeCount) dom.legendHomeCount.textContent = `Home (${homeSoFar})`;
+    if (dom.legendAwayCount) dom.legendAwayCount.textContent = `Away (${awaySoFar})`;
+    if (dom.legendGameProgress) {
+      let progressText = '';
+      if (totalSoFar === 0) {
+        progressText = `0 of ${denom}`;
+      } else if (playedToday) {
+        progressText = `Game ${totalSoFar} of ${denom}`;
+      } else {
+        progressText = `${totalSoFar} of ${denom} played`;
+      }
+      if (latestRecord) {
+        const parts = latestRecord.split('-');
+        const formattedRec = parts.length === 2 ? `${parts[0]}W-${parts[1]}L` : latestRecord;
+        progressText += ` · Record: ${formattedRec}`;
+      }
+      dom.legendGameProgress.textContent = progressText;
+    }
+    dom.timelineLegend.classList.remove('hidden');
+  }
+
+  function setDateByIndex(index) {
+    if (state.activeDates.length === 0) return;
+    const clamped = Math.max(0, Math.min(state.activeDates.length - 1, index));
+    state.selectedDateIndex = clamped;
+    state.selectedDate = state.activeDates[clamped];
+    renderCurrentDate();
+  }
+
+  function setDateByYMD(ymd) {
+    if (!ymd || state.activeDates.length === 0) return;
+    const exactIdx = state.activeDates.indexOf(ymd);
+    if (exactIdx !== -1) {
+      setDateByIndex(exactIdx);
+      return;
+    }
+    if (ymd < state.activeDates[0]) setDateByIndex(0);
+    else setDateByIndex(state.activeDates.length - 1);
+  }
+  // --- src/ui.js ---
   // --------------------------------------------------------------------------
   // 11. Status Banner Helpers
   // --------------------------------------------------------------------------
   function showLoading(message) {
     dom.statusLoadingText.textContent = message;
     dom.statusLoading.classList.remove('hidden');
+    document.getElementById('app-shell')?.classList.add('is-loading');
   }
 
   function hideLoading() {
     dom.statusLoading.classList.add('hidden');
+    document.getElementById('app-shell')?.classList.remove('is-loading');
   }
 
   function showError(message) {
@@ -2958,224 +3600,138 @@
   }
 
   // --------------------------------------------------------------------------
-  // 12. Season Dropdown & Event Wiring
+  // Stale-data banner, freshness label & screen-reader announcements
   // --------------------------------------------------------------------------
-  function populateSeasonSelect() {
-    const nowYear = new Date().getFullYear();
-    const seasons = new Set([2025, 2026, 2027, nowYear, nowYear + 1]);
-    const sorted = Array.from(seasons).sort((a, b) => a - b);
-
-    dom.seasonSelect.innerHTML = sorted
-      .map(yr => `<option value="${yr}">${yr}</option>`)
-      .join('');
-    dom.seasonSelect.value = String(state.season);
+  function updateStaleBanner() {
+    if (!dom.statusStale) return;
+    dom.statusStale.classList.toggle('hidden', !state.usingStaleData);
   }
 
-  function populateFullSeasonRouteSelect() {
-    if (!dom.selectFullSeasonRoute) return;
-    const prev = state.fullSeasonRouteTeamKey;
-
-    const mlbOpts = MLB_TEAMS
-      .slice()
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map(t => `<option value="1_${t.id}">${escapeHtml(t.name)}</option>`)
-      .join('');
-
-    let milbGroupsHtml = '';
-    for (const lvl of LEVELS) {
-      if (lvl.id === 1 || !state.enabledLevels.has(lvl.id)) continue;
-      const sched = state.levelCache.get(cacheKey(state.season, lvl.id));
-      const clubs = Object.values(sched?.teams || {}).sort((a, b) => a.name.localeCompare(b.name));
-      if (clubs.length === 0) continue;
-      const opts = clubs
-        .map(c => `<option value="${lvl.id}_${c.id}">${escapeHtml(c.name)} (${lvl.code})</option>`)
-        .join('');
-      milbGroupsHtml += `<optgroup label="${escapeHtml(lvl.label)} (${lvl.code})">${opts}</optgroup>`;
+  function updateFreshnessLabel() {
+    if (!dom.timezoneHint) return;
+    const tz = getLocalTimeZoneShort();
+    const parts = [];
+    if (tz) parts.push(`Times in ${tz}`);
+    if (state.lastUpdatedAt) {
+      const t = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(state.lastUpdatedAt));
+      parts.push(`Updated ${t}`);
     }
-
-    dom.selectFullSeasonRoute.innerHTML = `
-      <option value="">Off (recent trail only)</option>
-      <optgroup label="MLB">${mlbOpts}</optgroup>
-      ${milbGroupsHtml}
-    `;
-
-    const hasPrev = Array.from(dom.selectFullSeasonRoute.options).some(o => o.value === prev);
-    state.fullSeasonRouteTeamKey = hasPrev ? prev : '';
-    dom.selectFullSeasonRoute.value = state.fullSeasonRouteTeamKey;
+    dom.timezoneHint.textContent = parts.join(' · ');
   }
 
-  function bindEvents() {
-    dom.btnSidebarToggle.addEventListener('click', () => setSidebarOpen(!state.sidebarOpen));
-    dom.btnSidebarClose.addEventListener('click', () => setSidebarOpen(false));
-    dom.sidebarBackdrop.addEventListener('click', () => setSidebarOpen(false));
+  let announceTimer = null;
+  /** Debounced polite announcement for assistive tech (e.g. "14 games on Thursday, March 25"). */
+  function announce(message) {
+    if (!dom.srAnnouncer) return;
+    clearTimeout(announceTimer);
+    announceTimer = setTimeout(() => {
+      dom.srAnnouncer.textContent = message;
+    }, 700);
+  }
 
-    // Sidebar level checkboxes
-    document.querySelectorAll('.sidebar-level-cb').forEach(cb => {
-      cb.addEventListener('change', () => toggleLevel(Number(cb.dataset.sportId), cb.checked));
-    });
+  // --------------------------------------------------------------------------
+  // Keyboard shortcuts (disabled while typing in form fields)
+  //   ← / →  previous / next day      Space  play / pause
+  //   T      today / opening day      N      next game day
+  //   F      toggle filters           Esc    close drawer / filters / help
+  //   ?      show this help
+  // --------------------------------------------------------------------------
+  const SHORTCUTS = [
+    { keys: '← / →', label: 'Previous / next day' },
+    { keys: 'Space', label: 'Play / pause timelapse' },
+    { keys: 'T', label: 'Jump to today or Opening Day' },
+    { keys: 'N', label: 'Jump to next game day' },
+    { keys: 'F', label: 'Open / close filters' },
+    { keys: 'Esc', label: 'Close drawer, filters or this dialog' },
+    { keys: '?', label: 'Show keyboard shortcuts' }
+  ];
 
-    dom.btnLevelsMlb.addEventListener('click', () => setLevelsPreset([1]));
-    dom.btnLevelsMilb.addEventListener('click', () => setLevelsPreset([11, 12, 13, 14]));
-    dom.btnLevelsAll.addEventListener('click', () => setLevelsPreset([1, 11, 12, 13, 14]));
+  function isTypingTarget(el) {
+    if (!el) return false;
+    const tag = el.tagName;
+    if (el.isContentEditable) return true;
+    if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (tag === 'INPUT') {
+      // range sliders and checkboxes handle their own arrows/space natively
+      return true;
+    }
+    return false;
+  }
 
-    // Sidebar sub-tabs
-    dom.tabOrgsBtn.addEventListener('click', () => setSidebarTab('orgs'));
-    dom.tabMilbBtn.addEventListener('click', () => setSidebarTab('milb'));
+  function openShortcutsHelp() {
+    if (!dom.shortcutsDialog) return;
+    if (typeof dom.shortcutsDialog.showModal === 'function') {
+      if (!dom.shortcutsDialog.open) dom.shortcutsDialog.showModal();
+    } else {
+      dom.shortcutsDialog.setAttribute('open', '');
+    }
+  }
 
-    dom.teamSearchInput.addEventListener('input', () => {
-      state.searchQuery = dom.teamSearchInput.value;
-      applySidebarSearch();
-    });
+  function closeShortcutsHelp() {
+    if (!dom.shortcutsDialog) return;
+    if (typeof dom.shortcutsDialog.close === 'function') dom.shortcutsDialog.close();
+    else dom.shortcutsDialog.removeAttribute('open');
+  }
 
-    dom.seasonSelect.addEventListener('change', () => {
-      closeDetailDrawer();
-      state.season = Number(dom.seasonSelect.value);
-      loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: false, preferResetDate: true });
-    });
+  function bindKeyboardShortcuts() {
+    document.addEventListener('keydown', e => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
 
-    dom.toggleFullCalendar.addEventListener('change', () => {
-      stopTimelapse();
-      state.includeFullCalendar = dom.toggleFullCalendar.checked;
-      rebuildActiveDateRange({ preferResetDate: false });
-      renderCurrentDate();
-    });
-
-    dom.selectMapStyle.addEventListener('change', () => {
-      setMapStyle(dom.selectMapStyle.value);
-    });
-
-    document.querySelectorAll('.marker-size-btn').forEach(btn => {
-      btn.addEventListener('click', () => setMarkerSize(btn.dataset.size));
-    });
-
-    dom.btnResetView.addEventListener('click', resetMapView);
-
-    dom.btnRefreshData.addEventListener('click', () => {
-      loadEnabledLevels({ forceRefresh: true, allowSeasonFallback: false, preferResetDate: false });
-    });
-
-    dom.btnThemeToggle.addEventListener('click', () => {
-      applyTheme(state.theme === 'dark' ? 'light' : 'dark');
-    });
-
-    dom.btnRetryFetch.addEventListener('click', () => {
-      loadEnabledLevels({ forceRefresh: true, allowSeasonFallback: false, preferResetDate: false });
-    });
-
-    dom.btnJumpNextGame.addEventListener('click', jumpToNextGameDay);
-    dom.btnDetailClose.addEventListener('click', closeDetailDrawer);
-
-    // Org quick actions
-    dom.btnSelectAll.addEventListener('click', () => {
-      MLB_TEAMS.forEach(t => state.selectedOrgs.add(t.id));
-      state.milbOverrides.clear();
-      syncFilterUI();
-      renderCurrentDate();
-    });
-
-    dom.btnClearAll.addEventListener('click', () => {
-      state.selectedOrgs.clear();
-      state.milbOverrides.clear();
-      syncFilterUI();
-      renderCurrentDate();
-    });
-
-    const toggleLeague = league => {
-      const leagueTeams = MLB_TEAMS.filter(t => t.league === league);
-      const allIn = leagueTeams.every(t => state.selectedOrgs.has(t.id));
-      leagueTeams.forEach(t => {
-        if (allIn) state.selectedOrgs.delete(t.id);
-        else state.selectedOrgs.add(t.id);
-      });
-      state.milbOverrides.clear();
-      syncFilterUI();
-      renderCurrentDate();
-    };
-
-    dom.btnToggleAL.addEventListener('click', () => toggleLeague('AL'));
-    dom.btnToggleNL.addEventListener('click', () => toggleLeague('NL'));
-
-    // MiLB club quick actions
-    dom.btnMilbSelectAll.addEventListener('click', () => {
-      dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
-        state.milbOverrides.set(Number(cb.dataset.teamId), true);
-      });
-      syncFilterUI();
-      renderCurrentDate();
-    });
-
-    dom.btnMilbClearAll.addEventListener('click', () => {
-      dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
-        state.milbOverrides.set(Number(cb.dataset.teamId), false);
-      });
-      syncFilterUI();
-      renderCurrentDate();
-    });
-
-    dom.toggleTravelRoutes.addEventListener('change', () => {
-      state.showTravelRoutes = dom.toggleTravelRoutes.checked;
-      renderTravelRoutes();
-    });
-
-    dom.selectFullSeasonRoute.addEventListener('change', () => {
-      state.fullSeasonRouteTeamKey = dom.selectFullSeasonRoute.value;
-      renderTimelineDecorations();
-      renderCurrentDate();
-    });
-
-    dom.toggleOffDayTeams.addEventListener('change', () => {
-      state.showOffDayTeams = dom.toggleOffDayTeams.checked;
-      renderCurrentDate();
-    });
-
-    dom.toggleDimUnselected.addEventListener('change', () => {
-      state.dimUnselected = dom.toggleDimUnselected.checked;
-      renderCurrentDate();
-    });
-
-    // Scrubber & transport
-    dom.dateSlider.addEventListener('input', () => {
-      stopTimelapse();
-      setDateByIndex(Number(dom.dateSlider.value));
-    });
-
-    dom.datePicker.addEventListener('change', () => {
-      stopTimelapse();
-      if (dom.datePicker.value) setDateByYMD(dom.datePicker.value);
-    });
-
-    dom.btnPrevDay.addEventListener('click', () => {
-      stopTimelapse();
-      setDateByIndex(state.selectedDateIndex - 1);
-    });
-
-    dom.btnNextDay.addEventListener('click', () => {
-      stopTimelapse();
-      setDateByIndex(state.selectedDateIndex + 1);
-    });
-
-    dom.btnPlayPause.addEventListener('click', toggleTimelapse);
-
-    dom.speedBtns.forEach(btn => {
-      btn.addEventListener('click', () => setPlaySpeed(Number(btn.dataset.speed)));
-    });
-
-    dom.btnJumpAnchor.addEventListener('click', () => {
-      stopTimelapse();
-      if (state.activeDates.length === 0) return;
-      const target = pickDefaultDate(state.activeDates);
-      if (target) setDateByYMD(target);
-    });
-
-    window.addEventListener('resize', () => {
-      if (state.sidebarOpen) {
-        dom.sidebarBackdrop.classList.toggle('hidden', window.innerWidth > 880);
+      // Escape works everywhere (dialogs close themselves natively)
+      if (e.key === 'Escape') {
+        if (dom.shortcutsDialog?.open) return;
+        if (state.activeVenueKey) {
+          closeDetailDrawer();
+          e.preventDefault();
+        } else if (state.sidebarOpen) {
+          setSidebarOpen(false);
+          dom.btnSidebarToggle.focus();
+          e.preventDefault();
+        }
+        return;
       }
-      if (map) map.invalidateSize();
-      if (state.activeDates.length > 0) renderTimelineDecorations();
+
+      if (isTypingTarget(e.target) || dom.shortcutsDialog?.open) return;
+
+      switch (e.key) {
+        case 'ArrowLeft':
+          stopTimelapse();
+          setDateByIndex(state.selectedDateIndex - 1);
+          e.preventDefault();
+          break;
+        case 'ArrowRight':
+          stopTimelapse();
+          setDateByIndex(state.selectedDateIndex + 1);
+          e.preventDefault();
+          break;
+        case ' ':
+          // Let focused buttons keep their native Space-to-activate behaviour
+          if (e.target.tagName === 'BUTTON' || e.target.tagName === 'A') return;
+          toggleTimelapse();
+          e.preventDefault();
+          break;
+        case 't':
+        case 'T':
+          dom.btnJumpAnchor.click();
+          break;
+        case 'n':
+        case 'N':
+          stopTimelapse();
+          jumpToNextGameDay();
+          break;
+        case 'f':
+        case 'F':
+          setSidebarOpen(!state.sidebarOpen);
+          break;
+        case '?':
+          openShortcutsHelp();
+          e.preventDefault();
+          break;
+        default:
+      }
     });
   }
-
+  // --- src/main.js ---
   // --------------------------------------------------------------------------
   // 13. Bootstrap
   // --------------------------------------------------------------------------
@@ -3258,10 +3814,45 @@
     dom.playPauseLabel = document.getElementById('play-pause-label');
     dom.speedBtns = Array.from(document.querySelectorAll('.speed-btn'));
     dom.btnJumpAnchor = document.getElementById('btn-jump-anchor');
+    dom.statusStale = document.getElementById('status-stale');
+    dom.btnRetryStale = document.getElementById('btn-retry-stale');
+    dom.srAnnouncer = document.getElementById('sr-announcer');
+    dom.shortcutsDialog = document.getElementById('shortcuts-dialog');
+    dom.shortcutsList = document.getElementById('shortcuts-list');
+    dom.btnShortcuts = document.getElementById('btn-shortcuts');
+    dom.detailGrab = document.getElementById('detail-grab');
+  }
+
+  /** Swap broken team-logo images for their text fallback (replaces inline onerror handlers). */
+  function installLogoFallback() {
+    document.addEventListener('error', e => {
+      const img = e.target;
+      if (!(img instanceof HTMLImageElement) || !img.hasAttribute('data-team-logo')) return;
+      img.style.display = 'none';
+      const fallback = img.nextElementSibling;
+      if (fallback) fallback.style.display = 'inline';
+    }, true); // error events don't bubble — capture instead
+  }
+
+  function renderShortcutsList() {
+    if (!dom.shortcutsList) return;
+    setHtml(dom.shortcutsList, html`${SHORTCUTS.map(s => html`<div><dt><kbd>${s.keys}</kbd></dt><dd>${s.label}</dd></div>`)}`);
+  }
+
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    if (location.protocol !== 'https:' && location.hostname !== 'localhost') return;
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {
+        // Offline support is a progressive enhancement
+      });
+    });
   }
 
   function init() {
     cacheDomReferences();
+    const fromUrl = applyUrlState();
+    installLogoFallback();
     populateSeasonSelect();
     populateFullSeasonRouteSelect();
     buildOrgSidebarList();
@@ -3269,11 +3860,19 @@
     syncLevelControlsUI();
     initMap();
     bindEvents();
+    bindKeyboardShortcuts();
+    bindDrawerSwipe();
+    renderShortcutsList();
+    updateFreshnessLabel();
 
-    const tz = getLocalTimeZoneShort();
-    if (tz) dom.timezoneHint.textContent = `Times in ${tz}`;
-
-    loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: true, preferResetDate: true });
+    // A deep-linked season must be honoured even if it has no games; otherwise fall back to last year
+    loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: !fromUrl.season, preferResetDate: !fromUrl.date })
+      .then(() => {
+        updateStaleBanner();
+        updateFreshnessLabel();
+        startLiveRefresh();
+      });
+    registerServiceWorker();
   }
 
   if (document.readyState === 'loading') {

@@ -1,0 +1,64 @@
+import test, { beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+
+function installFakeStorage() {
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => {
+      if (globalThis.__quotaFull && !store.has(k) && store.size >= 2) throw new Error('QuotaExceededError');
+      store.set(k, v);
+    },
+    removeItem: k => store.delete(k),
+    key: i => Array.from(store.keys())[i] ?? null,
+    get length() {
+      return store.size;
+    }
+  };
+  return store;
+}
+
+let store;
+beforeEach(() => {
+  store = installFakeStorage();
+  globalThis.__quotaFull = false;
+});
+
+const { readLocalCache, writeLocalCache, getCacheTTLMs } = await import('../src/api.js');
+const { CACHE_PREFIX } = await import('../src/state.js');
+
+const sched = (fetchedAt = Date.now()) => ({ v: 2, gamesByDate: { '2026-04-01': [] }, fetchedAt });
+
+test('write then read returns the schedule', () => {
+  writeLocalCache(2026, 1, sched());
+  assert.ok(readLocalCache(2026, 1));
+});
+
+test('expired entries are ignored unless stale reads are allowed', () => {
+  const year = new Date().getFullYear();
+  writeLocalCache(year, 1, sched(Date.now() - getCacheTTLMs(year) - 1000));
+  assert.equal(readLocalCache(year, 1), null);
+  assert.ok(readLocalCache(year, 1, { allowStale: true }), 'offline fallback can still use it');
+});
+
+test('wrong schema version or garbage is rejected', () => {
+  store.set(CACHE_PREFIX + '2026_1', JSON.stringify({ v: 1, gamesByDate: {} }));
+  assert.equal(readLocalCache(2026, 1, { allowStale: true }), null);
+  store.set(CACHE_PREFIX + '2026_1', '{not json');
+  assert.equal(readLocalCache(2026, 1), null);
+});
+
+test('TTL: past seasons live longest, current season is short', () => {
+  const y = new Date().getFullYear();
+  assert.ok(getCacheTTLMs(y - 1) > getCacheTTLMs(y + 1));
+  assert.ok(getCacheTTLMs(y + 1) > getCacheTTLMs(y));
+});
+
+test('quota exceeded: evicts other cached levels, then stores the new one', () => {
+  writeLocalCache(2026, 11, sched());
+  writeLocalCache(2026, 12, sched());
+  globalThis.__quotaFull = true; // store is "full" at 2 entries
+  assert.doesNotThrow(() => writeLocalCache(2026, 13, sched()));
+  assert.ok(readLocalCache(2026, 13), 'new entry stored after eviction');
+  assert.equal(readLocalCache(2026, 11), null, 'older entries evicted');
+});
