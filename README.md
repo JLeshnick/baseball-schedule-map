@@ -5,7 +5,7 @@ An interactive, client-side single-page web application that maps where Major Le
 ## Features
 
 - **MLB & Minor League Levels:** Toggle any combination of **MLB** (`sportId=1`), **Triple-A** (`11`), **Double-A** (`12`), **High-A** (`13`), and **Single-A** (`14`) live from the public MLB Stats API.
-- **Zero-Setup Basemap:** Uses Leaflet.js with free CartoDB Dark Matter and CartoDB Positron map tiles — no Mapbox token or API key required.
+- **Zero-Setup Basemap:** Uses Leaflet.js with free Esri World Dark Gray / Light Gray Canvas tiles — no API key or token required, works both locally and on GitHub Pages.
 - **Organization & Club Filtering:**
   - Filter by any of the **30 MLB organizations** (grouped by AL/NL division) to automatically track an entire farm system from MLB down to Single-A.
   - Switch to the **MiLB clubs** tab to search and filter individual Minor League teams by level and league.

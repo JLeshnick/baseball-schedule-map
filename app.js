@@ -205,15 +205,17 @@
     'george m. steinbrenner field': { lat: 27.9803, lng: -82.5067, city: 'Tampa', state: 'FL', country: 'USA' }
   };
 
-  // Free, zero-API-key CartoDB vector-style raster tiles (works out of the box on GitHub Pages)
+  // Free, zero-API-key Esri Gray Canvas tiles (works locally over file:// and on GitHub Pages)
   const TILE_LAYERS = {
     dark: {
-      url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+      baseUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+      refUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+      attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ'
     },
     light: {
-      url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+      baseUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+      refUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+      attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ'
     }
   };
 
@@ -1094,11 +1096,15 @@
     if (map) {
       if (activeTileLayer) map.removeLayer(activeTileLayer);
       const cfg = TILE_LAYERS[theme] || TILE_LAYERS.dark;
-      activeTileLayer = L.tileLayer(cfg.url, {
+      const base = L.tileLayer(cfg.baseUrl, {
         attribution: cfg.attribution,
-        subdomains: 'abcd',
-        maxZoom: 19
-      }).addTo(map);
+        maxZoom: 16
+      });
+      const labels = L.tileLayer(cfg.refUrl, {
+        maxZoom: 16,
+        pane: 'overlayPane'
+      });
+      activeTileLayer = L.layerGroup([base, labels]).addTo(map);
     }
   }
 
