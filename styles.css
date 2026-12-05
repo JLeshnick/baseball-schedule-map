@@ -1408,6 +1408,12 @@ html[data-theme="light"] .map-tiles-terrain {
   background-color: #38bdf8;
 }
 
+.legend-game-progress {
+  color: var(--text-heading);
+  padding-left: 6px;
+  border-left: 1px solid var(--border);
+}
+
 .matchup-note {
   padding-top: 8px;
   border-top: 1px solid var(--border);
