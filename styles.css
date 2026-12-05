@@ -977,7 +977,7 @@ html[data-theme="light"] .map-tiles-terrain {
 
 @media (min-width: 681px) {
   .map-stage.has-detail-open .leaflet-right {
-    transform: translateX(-368px);
+    transform: translateX(-380px);
   }
 }
 
@@ -1134,7 +1134,7 @@ html[data-theme="light"] .map-tiles-terrain {
   top: 0;
   right: 0;
   bottom: 0;
-  width: 368px;
+  width: 380px;
   max-width: 100%;
   z-index: 900;
   display: flex;
@@ -1318,9 +1318,10 @@ html[data-theme="light"] .map-tiles-terrain {
 }
 
 .matchup-team-name {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 500;
   color: var(--text-heading);
+  white-space: nowrap;
   line-height: 1.25;
 }
 
@@ -1412,19 +1413,8 @@ html[data-theme="light"] .map-tiles-terrain {
 }
 
 .team-homepage-link {
-  display: inline;
   color: inherit;
   text-decoration: none;
-  transition: color var(--dur-fast) var(--ease);
-}
-
-.ext-link-icon {
-  display: inline-block;
-  vertical-align: -1px;
-  margin-left: 4px;
-  width: 11px;
-  height: 11px;
-  color: var(--text-muted);
   transition: color var(--dur-fast) var(--ease);
 }
 
@@ -1432,10 +1422,6 @@ html[data-theme="light"] .map-tiles-terrain {
   color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 2px;
-}
-
-.team-homepage-link:hover .ext-link-icon {
-  color: var(--accent);
 }
 
 .live-linescore-bar {
@@ -2148,6 +2134,48 @@ footer.control-bar {
     border-left: none;
     border-top: 1px solid var(--border-focus);
     animation: slideInBottom var(--dur-med) var(--ease);
+  }
+
+  .detail-header {
+    padding: 12px 14px;
+  }
+
+  .detail-body {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .matchup-card {
+    padding: 10px;
+    gap: 10px;
+  }
+
+  .matchup-team-row {
+    gap: 8px;
+  }
+
+  .matchup-team-left {
+    gap: 8px;
+  }
+
+  .matchup-logo-disc {
+    width: 28px;
+    height: 28px;
+    padding: 3px;
+  }
+
+  .matchup-logo-disc img {
+    width: 20px;
+    height: 20px;
+  }
+
+  .matchup-team-name {
+    font-size: 13px;
+  }
+
+  .matchup-team-score {
+    font-size: 18px;
+    min-width: 18px;
   }
 
   @keyframes slideInBottom {
