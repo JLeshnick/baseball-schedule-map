@@ -211,6 +211,8 @@ export function renderFullSeasonSingleTeamRoute(teamKey) {
     return;
   }
 
+  const casingColor = (state.theme === 'dark' || state.mapStyle === 'satellite') ? '#09090b' : '#ffffff';
+
   let totalMiles = 0;
   for (let k = 0; k < stops.length - 1; k++) {
     const a = stops[k];
@@ -222,10 +224,23 @@ export function renderFullSeasonSingleTeamRoute(teamKey) {
       L.polyline(
         seg,
         {
+          color: casingColor,
+          weight: isCompleted ? 5.2 : 3.4,
+          opacity: isCompleted ? 0.78 : 0.45,
+          dashArray: isCompleted ? null : '5 6',
+          lineCap: 'round',
+          interactive: false
+        }
+      ).addTo(view.travelLayer);
+
+      L.polyline(
+        seg,
+        {
           color,
-          weight: isCompleted ? 2.2 : 1.3,
-          opacity: isCompleted ? 0.65 : 0.22,
-          dashArray: isCompleted ? null : '4 6',
+          weight: isCompleted ? 3.0 : 1.9,
+          opacity: isCompleted ? 0.95 : 0.6,
+          dashArray: isCompleted ? null : '5 6',
+          lineCap: 'round',
           interactive: false
         }
       ).addTo(view.travelLayer);
@@ -236,12 +251,12 @@ export function renderFullSeasonSingleTeamRoute(teamKey) {
     const stop = stops[k];
     const isCompleted = stop.date <= state.selectedDate;
     L.circleMarker([stop.lat, stop.lng], {
-      radius: 2.5,
-      color,
-      weight: 1,
-      opacity: isCompleted ? 0.75 : 0.3,
+      radius: isCompleted ? 4 : 3,
+      color: casingColor,
+      weight: 1.5,
+      opacity: isCompleted ? 0.9 : 0.55,
       fillColor: color,
-      fillOpacity: isCompleted ? 0.65 : 0.25,
+      fillOpacity: isCompleted ? 0.95 : 0.6,
       interactive: false
     }).addTo(view.travelLayer);
   }
@@ -308,9 +323,10 @@ export function renderTravelRoutes() {
   if (activeTrailCount === 0) return;
 
   // Keep paths subtle when many teams are shown, richer when focused on 1-8 teams
-  const maxOpacity = activeTrailCount <= 4 ? 0.62 : (activeTrailCount <= 10 ? 0.42 : 0.22);
-  const minOpacity = activeTrailCount <= 4 ? 0.14 : 0.07;
-  const weight = activeTrailCount <= 6 ? 2 : 1.35;
+  const maxOpacity = activeTrailCount <= 4 ? 0.85 : (activeTrailCount <= 10 ? 0.58 : 0.32);
+  const minOpacity = activeTrailCount <= 4 ? 0.25 : 0.12;
+  const weight = activeTrailCount <= 6 ? 2.5 : 1.6;
+  const casingColor = (state.theme === 'dark' || state.mapStyle === 'satellite') ? '#09090b' : '#ffffff';
 
   for (const trail of teamTrails.values()) {
     const recent = trail.stops.slice(-8); // Last 8 ballpark stops
@@ -324,13 +340,27 @@ export function renderTravelRoutes() {
       const opacity = minOpacity + (maxOpacity - minOpacity) * progress;
 
       for (const seg of buildRouteLatLngs(a, b)) {
+        if (activeTrailCount <= 8) {
+          L.polyline(
+            seg,
+            {
+              color: casingColor,
+              weight: weight + 2,
+              opacity: opacity * 0.7,
+              dashArray: k === legCount - 1 ? null : '4 5',
+              lineCap: 'round',
+              interactive: false
+            }
+          ).addTo(view.travelLayer);
+        }
         L.polyline(
           seg,
           {
             color: trail.color,
             weight,
             opacity,
-            dashArray: k === legCount - 1 ? null : '3 5',
+            dashArray: k === legCount - 1 ? null : '4 5',
+            lineCap: 'round',
             interactive: false
           }
         ).addTo(view.travelLayer);

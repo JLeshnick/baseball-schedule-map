@@ -1,7 +1,7 @@
 import { scheduleUrlSync } from './url.js';
 import { TILE_LAYERS, DEFAULT_MAP_CENTER, STORAGE_THEME_KEY, STORAGE_MAP_STYLE_KEY, STORAGE_MARKER_SIZE_KEY, MARKER_SIZE_SCALES, state, dom, view } from './state.js';
 import { renderTimelineDecorations } from './scrubber.js';
-import { repositionExistingMarkers, updateOutOfViewChips } from './markers.js';
+import { repositionExistingMarkers, updateOutOfViewChips, renderTravelRoutes } from './markers.js';
 import { closeDetailDrawer } from './detail.js';
 
 export function getEffectiveMarkerScale() {
@@ -157,6 +157,7 @@ export function applyTheme(theme) {
   if (state.lastRenderPayload) {
     repositionExistingMarkers();
   }
+  renderTravelRoutes();
 }
 
 export function setMapStyle(style) {
@@ -168,6 +169,7 @@ export function setMapStyle(style) {
   }
   syncMapStyleUI();
   applyBasemapLayers();
+  renderTravelRoutes();
 }
 
 export function resetMapView() {
