@@ -238,6 +238,7 @@
     loadingLevels: new Set(),            // sportIds currently fetching
 
     includeFullCalendar: false,
+    showTravelRoutes: false,
     showOffDayTeams: false,
     dimUnselected: false,
 
@@ -269,6 +270,7 @@
 
   let map = null;
   let activeTileLayer = null;
+  let travelLayer = null;
   let leaderLayer = null;
   let markerLayer = null;
   const dom = {};
@@ -1077,6 +1079,7 @@
     });
 
     L.control.zoom({ position: 'topright' }).addTo(map);
+    travelLayer = L.layerGroup().addTo(map);
     leaderLayer = L.layerGroup().addTo(map);
     markerLayer = L.layerGroup().addTo(map);
 
@@ -1153,7 +1156,29 @@
   function computeDeoverlappedPositions(items) {
     if (!map || items.length === 0) return [];
 
-    // Project true coordinates into current zoom's pixel space
+    const zoom = map.getZoom();
+
+    // Scale separation & displacement cap by zoom level:
+    // - Far zoom (<= 4): allow natural city overlap; only nudge coincident parks into a tight stack
+    // - Mid zoom (5-6): moderate fan-out capped tightly to land
+    // - Close zoom (>= 7): full separation for dense metro / Spring Training clusters
+    let boxScale = 1.0;
+    let pad = 6;
+    let maxDisp = 120;
+    let leaderThreshold = 6;
+
+    if (zoom <= 4) {
+      boxScale = 0.28;
+      pad = 2;
+      maxDisp = 18;
+      leaderThreshold = 999; // Tight stack offset only; no cluttering leader lines at continental view
+    } else if (zoom <= 6) {
+      boxScale = 0.56;
+      pad = 4;
+      maxDisp = 44;
+      leaderThreshold = 10;
+    }
+
     const nodes = items.map((item, idx) => {
       const origin = map.latLngToLayerPoint([item.lat, item.lng]);
       return {
@@ -1162,28 +1187,25 @@
         oy: origin.y,
         x: origin.x,
         y: origin.y,
-        w: item.w,
-        h: item.h
+        w: item.w * boxScale,
+        h: item.h * boxScale
       };
     });
 
-    const ITERATIONS = 36;
-    const PAD = 6;
+    const ITERATIONS = zoom <= 4 ? 18 : 34;
 
     for (let iter = 0; iter < ITERATIONS; iter++) {
-      // Gentle pull back toward true stadium anchor so clusters stay tight
       for (const n of nodes) {
-        n.x += (n.ox - n.x) * 0.08;
-        n.y += (n.oy - n.y) * 0.08;
+        n.x += (n.ox - n.x) * 0.1;
+        n.y += (n.oy - n.y) * 0.1;
       }
 
-      // Pairwise bounding-box repulsion
       for (let i = 0; i < nodes.length; i++) {
         const a = nodes[i];
         for (let j = i + 1; j < nodes.length; j++) {
           const b = nodes[j];
-          const minDx = (a.w + b.w) * 0.5 + PAD;
-          const minDy = (a.h + b.h) * 0.5 + PAD;
+          const minDx = (a.w + b.w) * 0.5 + pad;
+          const minDy = (a.h + b.h) * 0.5 + pad;
           const dx = b.x - a.x;
           const dy = b.y - a.y;
           const absDx = Math.abs(dx);
@@ -1197,10 +1219,10 @@
             let pushY = 0;
 
             if (absDx < 0.01 && absDy < 0.01) {
-              // Exact same coordinates: deterministic golden-angle spread
-              const angle = (i * 2.39996) + (j * 1.1);
-              pushX = Math.cos(angle) * minDx * 0.5;
-              pushY = Math.sin(angle) * minDy * 0.5;
+              // Coincident coordinates: deterministic compact stack offset
+              const angle = (i * 2.39996) + (j * 1.15);
+              pushX = Math.cos(angle) * minDx * 0.55;
+              pushY = Math.sin(angle) * minDy * 0.55;
             } else if (overlapX < overlapY) {
               pushX = (dx >= 0 ? 1 : -1) * overlapX * 0.52;
             } else {
@@ -1214,19 +1236,122 @@
           }
         }
       }
+
+      // Clamp max pixel displacement so markers never drift into the ocean
+      for (const n of nodes) {
+        const vx = n.x - n.ox;
+        const vy = n.y - n.oy;
+        const dist = Math.hypot(vx, vy);
+        if (dist > maxDisp) {
+          const ratio = maxDisp / dist;
+          n.x = n.ox + vx * ratio;
+          n.y = n.oy + vy * ratio;
+        }
+      }
     }
 
     return nodes.map(n => {
       const dist = Math.hypot(n.x - n.ox, n.y - n.oy);
-      const latLng = dist > 4
+      const latLng = dist > 3
         ? map.layerPointToLatLng(L.point(n.x, n.y))
         : L.latLng(items[n.idx].lat, items[n.idx].lng);
       return {
         lat: latLng.lat,
         lng: latLng.lng,
-        displaced: dist > 4
+        showLeader: dist > leaderThreshold
       };
     });
+  }
+
+  function renderTravelRoutes() {
+    if (!travelLayer) return;
+    travelLayer.clearLayers();
+    if (!state.showTravelRoutes || !state.selectedDate || state.activeDates.length === 0) return;
+
+    const endIdx = state.selectedDateIndex;
+    const startIdx = Math.max(0, endIdx - 28);
+    const schedules = getLoadedSchedulesForEnabledLevels();
+    if (schedules.length === 0) return;
+
+    // Collect chronological venue stops per active team up to selectedDate
+    const teamTrails = new Map(); // `${sportId}_${teamId}` -> { color, stops: [{ lat, lng, venueId }] }
+
+    for (let i = startIdx; i <= endIdx; i++) {
+      const d = state.activeDates[i];
+      for (const sched of schedules) {
+        const games = sched.gamesByDate?.[d] || [];
+        for (const g of games) {
+          if (!state.includeFullCalendar && !REGULAR_GAME_TYPES.has(g.gt)) continue;
+          if (isPostponedOrCancelled(g)) continue;
+
+          for (const side of [g.away, g.home]) {
+            if (!isTeamSelected(side.id, g.sp, side.parentOrgId)) continue;
+            const key = `${g.sp}_${side.id}`;
+            if (!teamTrails.has(key)) {
+              teamTrails.set(key, {
+                color: getTeamAccentColor(side.id, side.parentOrgId),
+                stops: []
+              });
+            }
+            const trail = teamTrails.get(key);
+            const last = trail.stops[trail.stops.length - 1];
+            // Record whenever the team travels to a different ballpark
+            if (!last || String(last.venueId) !== String(g.venue.id)) {
+              trail.stops.push({
+                venueId: g.venue.id,
+                lat: g.venue.lat,
+                lng: g.venue.lng
+              });
+            }
+          }
+        }
+      }
+    }
+
+    const activeTrailCount = Array.from(teamTrails.values()).filter(t => t.stops.length > 1).length;
+    if (activeTrailCount === 0) return;
+
+    // Keep paths subtle when many teams are shown, richer when focused on 1-8 teams
+    const maxOpacity = activeTrailCount <= 4 ? 0.62 : (activeTrailCount <= 10 ? 0.42 : 0.22);
+    const minOpacity = activeTrailCount <= 4 ? 0.14 : 0.07;
+    const weight = activeTrailCount <= 6 ? 2 : 1.35;
+
+    for (const trail of teamTrails.values()) {
+      const recent = trail.stops.slice(-8); // Last 8 ballpark stops
+      if (recent.length < 2) continue;
+
+      const legCount = recent.length - 1;
+      for (let k = 0; k < legCount; k++) {
+        const a = recent[k];
+        const b = recent[k + 1];
+        const progress = (k + 1) / legCount; // 0..1 (newest leg = 1)
+        const opacity = minOpacity + (maxOpacity - minOpacity) * progress;
+
+        L.polyline(
+          [[a.lat, a.lng], [b.lat, b.lng]],
+          {
+            color: trail.color,
+            weight,
+            opacity,
+            dashArray: k === legCount - 1 ? null : '3 5',
+            interactive: false
+          }
+        ).addTo(travelLayer);
+
+        // Faint breadcrumb dot at previous ballpark stops
+        if (activeTrailCount <= 10) {
+          L.circleMarker([a.lat, a.lng], {
+            radius: 2.5,
+            color: trail.color,
+            weight: 1,
+            opacity: opacity * 0.9,
+            fillColor: trail.color,
+            fillOpacity: opacity * 0.7,
+            interactive: false
+          }).addTo(travelLayer);
+        }
+      }
+    }
   }
 
   function renderCurrentDate() {
@@ -1418,6 +1543,7 @@
     }
 
     state.lastRenderPayload = markerSpecs;
+    renderTravelRoutes();
     renderMapMarkers(markerSpecs, { animate: true });
 
     if (state.activeVenueKey) {
@@ -1455,7 +1581,7 @@
         : 0;
 
       // Draw subtle anchor dot + leader line if pin was separated from a crowded cluster
-      if (pos.displaced) {
+      if (pos.showLeader) {
         L.polyline(
           [[spec.lat, spec.lng], [pos.lat, pos.lng]],
           {
@@ -1807,18 +1933,13 @@
   // 9. Collapsible Filter Sidebar (MLB Organizations + Minor League Clubs)
   // --------------------------------------------------------------------------
   function syncLevelControlsUI() {
-    document.querySelectorAll('.level-btn').forEach(btn => {
-      const id = Number(btn.dataset.sportId);
-      const active = state.enabledLevels.has(id);
-      const loading = state.loadingLevels.has(id);
-      btn.classList.toggle('active', active);
-      btn.classList.toggle('is-loading', loading);
-      btn.setAttribute('aria-pressed', String(active));
-    });
-
     document.querySelectorAll('.sidebar-level-cb').forEach(cb => {
       const id = Number(cb.dataset.sportId);
-      cb.checked = state.enabledLevels.has(id);
+      const active = state.enabledLevels.has(id);
+      const loading = state.loadingLevels.has(id);
+      cb.checked = active;
+      const chip = cb.closest('.level-check-chip');
+      if (chip) chip.classList.toggle('is-loading', loading);
     });
   }
 
@@ -2201,11 +2322,6 @@
     dom.btnSidebarClose.addEventListener('click', () => setSidebarOpen(false));
     dom.sidebarBackdrop.addEventListener('click', () => setSidebarOpen(false));
 
-    // Top bar level buttons
-    document.querySelectorAll('.level-btn').forEach(btn => {
-      btn.addEventListener('click', () => toggleLevel(Number(btn.dataset.sportId)));
-    });
-
     // Sidebar level checkboxes
     document.querySelectorAll('.sidebar-level-cb').forEach(cb => {
       cb.addEventListener('change', () => toggleLevel(Number(cb.dataset.sportId), cb.checked));
@@ -2299,6 +2415,11 @@
       });
       syncFilterUI();
       renderCurrentDate();
+    });
+
+    dom.toggleTravelRoutes.addEventListener('change', () => {
+      state.showTravelRoutes = dom.toggleTravelRoutes.checked;
+      renderTravelRoutes();
     });
 
     dom.toggleOffDayTeams.addEventListener('change', () => {
@@ -2424,6 +2545,7 @@
     dom.btnClearAll = document.getElementById('btn-clear-all');
     dom.btnToggleAL = document.getElementById('btn-toggle-al');
     dom.btnToggleNL = document.getElementById('btn-toggle-nl');
+    dom.toggleTravelRoutes = document.getElementById('toggle-travel-routes');
     dom.toggleOffDayTeams = document.getElementById('toggle-off-day-teams');
     dom.toggleDimUnselected = document.getElementById('toggle-dim-unselected');
 

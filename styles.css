@@ -648,6 +648,10 @@ html[data-theme="light"] .icon-sun {
   transition: border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
 
+.level-check-chip.is-loading {
+  border-color: var(--warning);
+}
+
 .level-check-chip input {
   position: absolute;
   opacity: 0;

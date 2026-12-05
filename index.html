@@ -55,32 +55,6 @@
         </div>
       </div>
 
-      <!-- Level Toggles (MLB + Minor League Levels) -->
-      <div class="nav-center" role="group" aria-label="Baseball levels">
-        <div class="sub-tab-nav level-seg-nav" id="top-level-bar">
-          <button type="button" class="sub-tab-btn level-btn active" data-sport-id="1" aria-pressed="true" title="Major League Baseball">
-            <span class="level-dot" aria-hidden="true"></span>
-            <span>MLB</span>
-          </button>
-          <button type="button" class="sub-tab-btn level-btn" data-sport-id="11" aria-pressed="false" title="Triple-A Minor League">
-            <span class="level-dot" aria-hidden="true"></span>
-            <span>AAA</span>
-          </button>
-          <button type="button" class="sub-tab-btn level-btn" data-sport-id="12" aria-pressed="false" title="Double-A Minor League">
-            <span class="level-dot" aria-hidden="true"></span>
-            <span>AA</span>
-          </button>
-          <button type="button" class="sub-tab-btn level-btn" data-sport-id="13" aria-pressed="false" title="High-A Minor League">
-            <span class="level-dot" aria-hidden="true"></span>
-            <span>A+</span>
-          </button>
-          <button type="button" class="sub-tab-btn level-btn" data-sport-id="14" aria-pressed="false" title="Single-A Minor League">
-            <span class="level-dot" aria-hidden="true"></span>
-            <span>A</span>
-          </button>
-        </div>
-      </div>
-
       <div class="nav-right">
         <label class="season-select-wrap" aria-label="Select season">
           <span class="sr-only">Season</span>
@@ -89,13 +63,6 @@
             <option value="2026">2026</option>
             <option value="2027">2027</option>
           </select>
-        </label>
-
-        <label class="calendar-check-btn" title="Include Spring Training and Postseason dates">
-          <input type="checkbox" id="toggle-full-calendar" />
-          <span class="check-box-indicator" aria-hidden="true"></span>
-          <span class="cal-label-full">Spring &amp; Postseason</span>
-          <span class="cal-label-short" aria-hidden="true">Full</span>
         </label>
 
         <button
@@ -203,9 +170,23 @@
             </div>
           </div>
 
-          <!-- Display Options -->
+          <!-- Display & Schedule Options -->
           <div class="option-box">
             <div class="checkbox-group">
+              <label class="control-label">
+                <input type="checkbox" id="toggle-full-calendar" />
+                <div>
+                  <span class="control-title">Include Spring Training &amp; Postseason</span>
+                  <span class="control-sub">Expand slider beyond the regular season</span>
+                </div>
+              </label>
+              <label class="control-label">
+                <input type="checkbox" id="toggle-travel-routes" />
+                <div>
+                  <span class="control-title">Show team travel routes</span>
+                  <span class="control-sub">Trace recent ballpark-to-ballpark paths as you scrub</span>
+                </div>
+              </label>
               <label class="control-label">
                 <input type="checkbox" id="toggle-off-day-teams" />
                 <div>
