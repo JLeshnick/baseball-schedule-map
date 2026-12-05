@@ -1446,6 +1446,9 @@
       zoom: isNarrow ? 3 : 4,
       minZoom: 2,
       maxZoom: 16,
+      zoomSnap: 0.5,
+      zoomDelta: 0.5,
+      wheelPxPerZoomLevel: 120,
       zoomControl: false,
       worldCopyJump: true
     });
