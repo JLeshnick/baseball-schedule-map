@@ -205,23 +205,42 @@
     'george m. steinbrenner field': { lat: 27.9803, lng: -82.5067, city: 'Tampa', state: 'FL', country: 'USA' }
   };
 
-  // Free, zero-API-key Esri Gray Canvas tiles (works locally over file:// and on GitHub Pages)
+  // Free, zero-API-key Esri basemap tiles (works locally over file:// and on GitHub Pages)
   const TILE_LAYERS = {
-    dark: {
-      baseUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-      refUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
-      attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ'
+    terrain: {
+      dark: {
+        baseUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+        refUrl: null,
+        className: 'map-tiles-terrain',
+        attribution: 'Tiles &copy; Esri &mdash; Esri, USGS, NOAA'
+      },
+      light: {
+        baseUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+        refUrl: null,
+        className: 'map-tiles-terrain',
+        attribution: 'Tiles &copy; Esri &mdash; Esri, USGS, NOAA'
+      }
     },
-    light: {
-      baseUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-      refUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
-      attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ'
+    canvas: {
+      dark: {
+        baseUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+        refUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+        className: '',
+        attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ'
+      },
+      light: {
+        baseUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+        refUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+        className: '',
+        attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ'
+      }
     }
   };
 
   const DEFAULT_MAP_CENTER = [39.4, -96.2];
   const CACHE_PREFIX = 'mlb_sched_map_v2_';
   const STORAGE_THEME_KEY = 'baseball_sched_theme';
+  const STORAGE_MAP_STYLE_KEY = 'baseball_sched_map_style';
   const SPEED_INTERVALS_MS = { 1: 900, 2: 420, 4: 180 };
 
   const REGULAR_GAME_TYPES = new Set(['R', 'A']);
@@ -233,6 +252,7 @@
   // --------------------------------------------------------------------------
   const state = {
     theme: loadSavedTheme(),
+    mapStyle: loadSavedMapStyle(),      // 'terrain' | 'canvas'
     season: getInitialSeason(),
     enabledLevels: new Set([1]),         // Active sportIds: 1 (MLB), 11 (AAA), 12 (AA), 13 (A+), 14 (A)
     loadingLevels: new Set(),            // sportIds currently fetching
@@ -271,6 +291,7 @@
 
   let map = null;
   let activeTileLayer = null;
+  let haloLayer = null;
   let travelLayer = null;
   let leaderLayer = null;
   let markerLayer = null;
@@ -364,6 +385,16 @@
       // Ignore storage errors
     }
     return 'dark';
+  }
+
+  function loadSavedMapStyle() {
+    try {
+      const saved = localStorage.getItem(STORAGE_MAP_STYLE_KEY);
+      if (saved === 'terrain' || saved === 'canvas') return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    return 'terrain';
   }
 
   function escapeHtml(str) {
@@ -1078,9 +1109,10 @@
       zoom: isNarrow ? 3 : 4,
       minZoom: 2,
       maxZoom: 16,
-      zoomSnap: 0.25,
+      zoomSnap: 0,
       zoomDelta: 0.5,
-      wheelPxPerZoomLevel: 90,
+      wheelDebounceTime: 10,
+      wheelPxPerZoomLevel: 120,
       zoomAnimation: true,
       markerZoomAnimation: true,
       fadeAnimation: true,
@@ -1089,11 +1121,13 @@
     });
 
     L.control.zoom({ position: 'topright' }).addTo(map);
+    haloLayer = L.layerGroup().addTo(map);
     travelLayer = L.layerGroup().addTo(map);
     leaderLayer = L.layerGroup().addTo(map);
     markerLayer = L.layerGroup().addTo(map);
 
     applyTheme(state.theme);
+    syncMapStyleUI();
 
     map.on('click', () => closeDetailDrawer());
     map.on('moveend', () => updateOutOfViewChips());
@@ -1101,6 +1135,45 @@
       updateOutOfViewChips();
       repositionExistingMarkers();
     });
+  }
+
+  function syncMapStyleUI() {
+    if (dom.mapStyleLabel) {
+      dom.mapStyleLabel.textContent = state.mapStyle === 'terrain' ? 'Terrain' : 'Canvas';
+    }
+  }
+
+  function applyBasemapLayers() {
+    if (!map) return;
+    if (activeTileLayer) map.removeLayer(activeTileLayer);
+
+    const styleGroup = TILE_LAYERS[state.mapStyle] || TILE_LAYERS.terrain;
+    const cfg = styleGroup[state.theme] || styleGroup.dark;
+
+    const layers = [
+      L.tileLayer(cfg.baseUrl, {
+        attribution: cfg.attribution,
+        className: cfg.className || '',
+        maxZoom: 16,
+        keepBuffer: 8,
+        updateWhenIdle: false,
+        updateWhenZooming: true
+      })
+    ];
+
+    if (cfg.refUrl) {
+      layers.push(
+        L.tileLayer(cfg.refUrl, {
+          maxZoom: 16,
+          pane: 'overlayPane',
+          keepBuffer: 8,
+          updateWhenIdle: false,
+          updateWhenZooming: true
+        })
+      );
+    }
+
+    activeTileLayer = L.layerGroup(layers).addTo(map);
   }
 
   function applyTheme(theme) {
@@ -1112,28 +1185,21 @@
       // Ignore storage errors
     }
 
-    if (map) {
-      if (activeTileLayer) map.removeLayer(activeTileLayer);
-      const cfg = TILE_LAYERS[theme] || TILE_LAYERS.dark;
-      const base = L.tileLayer(cfg.baseUrl, {
-        attribution: cfg.attribution,
-        maxZoom: 16,
-        keepBuffer: 8,
-        updateWhenIdle: false,
-        updateWhenZooming: true
-      });
-      const labels = L.tileLayer(cfg.refUrl, {
-        maxZoom: 16,
-        pane: 'overlayPane',
-        keepBuffer: 8,
-        updateWhenIdle: false,
-        updateWhenZooming: true
-      });
-      activeTileLayer = L.layerGroup([base, labels]).addTo(map);
-      if (state.lastRenderPayload) {
-        repositionExistingMarkers();
-      }
+    applyBasemapLayers();
+    if (state.lastRenderPayload) {
+      repositionExistingMarkers();
     }
+  }
+
+  function setMapStyle(style) {
+    state.mapStyle = style;
+    try {
+      localStorage.setItem(STORAGE_MAP_STYLE_KEY, style);
+    } catch {
+      // Ignore storage errors
+    }
+    syncMapStyleUI();
+    applyBasemapLayers();
   }
 
   function resetMapView() {
@@ -1701,6 +1767,7 @@
   function renderMapMarkers(markerSpecs, { animate = true } = {}) {
     if (!map || !markerLayer || !leaderLayer) return;
 
+    if (haloLayer) haloLayer.clearLayers();
     leaderLayer.clearLayers();
     markerLayer.clearLayers();
     activeMarkerRecords = [];
@@ -1812,6 +1879,19 @@
 
       const baseZ = isMilb ? 100 : 250;
       const zOffset = isSelected ? 1000 : (grp.allDimmed ? 10 : (anyLive ? baseZ + 200 : baseZ));
+
+      // Subtle stadium ground halo on the field at the ballpark coordinates
+      if (haloLayer && !grp.allDimmed) {
+        L.circleMarker([grp.venue.lat, grp.venue.lng], {
+          radius: isMilb ? 7 : 10,
+          color: anyLive ? '#22c55e' : homeColor,
+          weight: anyLive ? 1.5 : 1,
+          opacity: anyLive ? 0.65 : 0.3,
+          fillColor: anyLive ? '#22c55e' : homeColor,
+          fillOpacity: anyLive ? 0.16 : 0.08,
+          interactive: false
+        }).addTo(haloLayer);
+      }
 
       const marker = L.marker([pos.lat, pos.lng], {
         icon: L.divIcon({
@@ -2512,6 +2592,10 @@
       renderCurrentDate();
     });
 
+    dom.btnMapStyle.addEventListener('click', () => {
+      setMapStyle(state.mapStyle === 'terrain' ? 'canvas' : 'terrain');
+    });
+
     dom.btnResetView.addEventListener('click', resetMapView);
 
     dom.btnRefreshData.addEventListener('click', () => {
@@ -2675,6 +2759,8 @@
     dom.btnSidebarToggle = document.getElementById('btn-sidebar-toggle');
     dom.btnSidebarClose = document.getElementById('btn-sidebar-close');
     dom.filterCountBadge = document.getElementById('filter-count-badge');
+    dom.btnMapStyle = document.getElementById('btn-map-style');
+    dom.mapStyleLabel = document.getElementById('map-style-label');
     dom.btnResetView = document.getElementById('btn-reset-view');
     dom.btnRefreshData = document.getElementById('btn-refresh-data');
     dom.btnThemeToggle = document.getElementById('btn-theme-toggle');

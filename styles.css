@@ -966,6 +966,15 @@ html[data-theme="light"] .icon-sun {
   background-color: var(--bg-body);
 }
 
+/* Moody night-field tint for Terrain basemap in Dark Mode */
+html[data-theme="dark"] .map-tiles-terrain {
+  filter: brightness(0.46) contrast(1.16) saturate(0.88);
+}
+
+html[data-theme="light"] .map-tiles-terrain {
+  filter: saturate(0.92) contrast(1.02);
+}
+
 .leaflet-top.leaflet-right {
   top: 12px;
   right: 12px;
