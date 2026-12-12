@@ -112,7 +112,6 @@ export function cacheDomReferences() {
   dom.scrubberHistogram = document.getElementById('scrubber-histogram');
   dom.dateSlider = document.getElementById('date-slider');
   dom.datePicker = document.getElementById('date-picker');
-  dom.btnJumpToday = document.getElementById('btn-jump-today');
   dom.btnPrevDay = document.getElementById('btn-prev-day');
   dom.btnNextDay = document.getElementById('btn-next-day');
   dom.btnPlayPause = document.getElementById('btn-play-pause');

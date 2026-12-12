@@ -19,6 +19,23 @@
 
   const LEVEL_BY_ID = new Map(LEVELS.map(l => [l.id, l]));
 
+  function getLevelSource(sportId) {
+    const lvl = LEVEL_BY_ID.get(sportId);
+    const src = lvl?.source || { type: 'mlb-api' };
+    const isMlbApi = src.type === 'mlb-api';
+    return {
+      type: src.type,
+      dataKey: src.dataKey || String(sportId),
+      leagueId: lvl?.leagueId || null,
+      supportsLivePolling: src.supportsLivePolling ?? isMlbApi,
+      supportsDetailHydration: src.supportsDetailHydration ?? isMlbApi,
+      useLocalStorageCache: src.useLocalStorageCache ?? isMlbApi,
+      logoUrl: src.logoUrl || (isMlbApi ? (teamId => `https://www.mlbstatic.com/team-logos/${teamId}.svg`) : (() => '')),
+      gameUrl: src.gameUrl || (isMlbApi ? (g => `https://www.mlb.com/gameday/${g.pk}`) : (() => '')),
+      gameUrlLabel: src.gameUrlLabel || 'Gameday'
+    };
+  }
+
   const MLB_TEAMS = [
     // AL East
     {
@@ -464,8 +481,13 @@
     }).format(d);
   }
 
-  function teamLogoUrl(teamId) {
-    return `https://www.mlbstatic.com/team-logos/${teamId}.svg`;
+  function teamKey(sportId, teamId) {
+    return `${sportId}_${teamId}`;
+  }
+
+  function teamLogoUrl(teamId, sportId = 1) {
+    const src = getLevelSource(sportId);
+    return src.logoUrl ? src.logoUrl(teamId) : `https://www.mlbstatic.com/team-logos/${teamId}.svg`;
   }
 
   function getTeamHomepageUrl(teamId, parentOrgId) {
@@ -669,7 +691,10 @@
     if (activeEl) activeEl.classList.add('is-selected');
 
     if (group.type === 'game' && group.entries?.length) {
-      const pks = group.entries.map(e => e.game.pk).filter(Boolean);
+      const pks = group.entries
+        .filter(e => getLevelSource(e.game.sp).supportsDetailHydration)
+        .map(e => e.game.pk)
+        .filter(Boolean);
       if (pks.length > 0) {
         fetchGameDetails(pks)
           .then(() => {
@@ -686,7 +711,10 @@
     if (!state.activeVenueKey || dom.detailDrawer?.classList.contains('hidden')) return;
     const active = state.currentRenderedVenues.find(v => v.key === state.activeVenueKey);
     if (!active || active.type !== 'game' || !active.entries?.length) return;
-    const pks = active.entries.map(e => e.game.pk).filter(Boolean);
+    const pks = active.entries
+      .filter(e => getLevelSource(e.game.sp).supportsDetailHydration)
+      .map(e => e.game.pk)
+      .filter(Boolean);
     if (pks.length === 0) return;
     fetchGameDetails(pks)
       .then(() => {
@@ -875,6 +903,10 @@
         extraInfo.push(`TV: ${detail.broadcasts.join(', ')}`);
       }
 
+      const src = getLevelSource(g.sp);
+      const gameLinkUrl = src.gameUrl ? src.gameUrl(g) : '';
+      const gameLinkLabel = src.gameUrlLabel || 'Gameday';
+
       return html`
         <article class="matchup-card">
           <div class="matchup-card-top">
@@ -923,7 +955,7 @@
 
           <div class="matchup-card-footer">
             ${ticketUrl ? html`<a class="gameday-link" href="${ticketUrl}" target="_blank" rel="noopener">Tickets ↗</a>` : ''}
-            <a class="gameday-link" href="${`https://www.mlb.com/gameday/${g.pk}`}" target="_blank" rel="noopener">Gameday ↗</a>
+            ${gameLinkUrl ? html`<a class="gameday-link" href="${gameLinkUrl}" target="_blank" rel="noopener">${gameLinkLabel} ↗</a>` : ''}
           </div>
         </article>
       `;
@@ -1236,10 +1268,13 @@
         const sortedLevels = Array.from(byLevel.entries()).sort(
           ([a], [b]) => (levelOrder.get(a) ?? 99) - (levelOrder.get(b) ?? 99)
         );
+        const tableChevronSvg = raw(
+          `<svg class="collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>`
+        );
         dayContent = sortedLevels.map(([sp, list]) => html`
           <details class="table-league-group" open>
             <summary class="table-league-header">
-              <span class="table-chevron" aria-hidden="true">▸</span>
+              ${tableChevronSvg}
               <span class="detail-badge badge-level">${getLevelCode(sp)}</span>
               <span class="table-league-name">${getLevelLabel(sp)}</span>
               <span class="table-league-count">${list.length}</span>
@@ -1251,11 +1286,15 @@
         dayContent = html`<div class="table-rows">${renderRows(slice)}</div>`;
       }
 
+      const dayChevronSvg = raw(
+        `<svg class="collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>`
+      );
+
       dayBlocks.push(html`
         <details class="table-day-group" open>
           <summary class="table-day-header">
             <span class="table-day-title">
-              <span class="table-chevron" aria-hidden="true">▸</span>
+              ${dayChevronSvg}
               <span>${displayDate}</span>
             </span>
             <span class="table-day-count">${matching.length} ${matching.length === 1 ? 'game' : 'games'}</span>
@@ -1529,6 +1568,7 @@
       if (!sched?.teams) continue;
       for (const club of Object.values(sched.teams)) {
         if (orgSet.has(club.parentOrgId)) {
+          state.milbOverrides.delete(teamKey(lvl.id, club.id));
           state.milbOverrides.delete(club.id);
         }
       }
@@ -1537,6 +1577,10 @@
 
   const TRACE_ICON_SVG = raw(
     `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19h5a3.5 3.5 0 0 0 0-7h-3a3.5 3.5 0 0 1 0-7h5"/></svg>`
+  );
+
+  const SIDEBAR_CHEVRON_SVG = raw(
+    `<svg class="collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>`
   );
 
   function bindTraceButtons(container) {
@@ -1675,7 +1719,7 @@
                   <span class="team-row-sub">${sub}</span>
                 </span>
                 <button type="button" class="team-trace-btn ${state.fullSeasonRouteTeamKey === `${lvl.id}_${club.id}` ? 'is-active' : ''}" data-trace-key="${lvl.id}_${club.id}" title="Trace ${club.name} full-season route" aria-label="Trace ${club.name} full-season route">${TRACE_ICON_SVG}</button>
-                <span class="team-status-tag" data-milb-status="${club.id}">Off</span>
+                <span class="team-status-tag" data-milb-status="${teamKey(lvl.id, club.id)}">Off</span>
               </label>
             `;
           });
@@ -1684,6 +1728,7 @@
             <details class="division-block league-details" data-milb-league-block="${leagueKey}" open>
               <summary class="division-header league-summary">
                 <label class="division-toggle-label">
+                  ${SIDEBAR_CHEVRON_SVG}
                   <input type="checkbox" class="milb-league-checkbox" data-league-key="${leagueKey}" ${allChecked ? 'checked' : ''} />
                   <span>${leagueName}</span>
                 </label>
@@ -1704,7 +1749,8 @@
     dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
       cb.addEventListener('change', () => {
         const id = Number(cb.dataset.teamId);
-        state.milbOverrides.set(id, cb.checked);
+        const sp = Number(cb.dataset.sportId);
+        state.milbOverrides.set(teamKey(sp, id), cb.checked);
         syncFilterUI();
         renderCurrentDate();
       });
@@ -1716,7 +1762,7 @@
         const leagueKey = cb.dataset.leagueKey;
         const checked = cb.checked;
         dom.sidebarMilbList.querySelectorAll(`.milb-checkbox[data-league-key="${CSS.escape(leagueKey)}"]`).forEach(itemCb => {
-          state.milbOverrides.set(Number(itemCb.dataset.teamId), checked);
+          state.milbOverrides.set(teamKey(Number(itemCb.dataset.sportId), Number(itemCb.dataset.teamId)), checked);
         });
         syncFilterUI();
         renderCurrentDate();
@@ -1849,16 +1895,16 @@
 
   function updateSidebarDailyStatuses(dayGames) {
     const statusMap = new Map();
-    const setStatus = (teamId, next) => {
-      const cur = statusMap.get(teamId);
+    const setStatus = (key, next) => {
+      const cur = statusMap.get(key);
       if (cur && cur.cls !== 'status-ppd' && next.cls === 'status-ppd') return;
-      statusMap.set(teamId, next);
+      statusMap.set(key, next);
     };
 
     for (const g of dayGames) {
       const ppd = isPostponedOrCancelled(g);
-      setStatus(g.home.id, ppd ? { text: 'PPD', cls: 'status-ppd' } : { text: 'Home', cls: 'status-home' });
-      setStatus(g.away.id, ppd ? { text: 'PPD', cls: 'status-ppd' } : { text: 'Away', cls: 'status-away' });
+      setStatus(teamKey(g.sp, g.home.id), ppd ? { text: 'PPD', cls: 'status-ppd' } : { text: 'Home', cls: 'status-home' });
+      setStatus(teamKey(g.sp, g.away.id), ppd ? { text: 'PPD', cls: 'status-ppd' } : { text: 'Away', cls: 'status-away' });
     }
 
     const mlbEnabled = state.enabledLevels.has(1);
@@ -1866,15 +1912,15 @@
       const el = dom.sidebarDivisions.querySelector(`[data-org-status="${team.id}"]`);
       if (!el) continue;
       const st = mlbEnabled
-        ? (statusMap.get(team.id) || { text: 'Off', cls: '' })
+        ? (statusMap.get(teamKey(1, team.id)) || { text: 'Off', cls: '' })
         : { text: '—', cls: '' };
       el.textContent = st.text;
       el.className = `team-status-tag ${st.cls}`.trim();
     }
 
     dom.sidebarMilbList.querySelectorAll('[data-milb-status]').forEach(el => {
-      const id = Number(el.dataset.milbStatus);
-      const st = statusMap.get(id) || { text: 'Off', cls: '' };
+      const key = el.dataset.milbStatus;
+      const st = statusMap.get(key) || { text: 'Off', cls: '' };
       el.textContent = st.text;
       el.className = `team-status-tag ${st.cls}`.trim();
     });
@@ -2372,7 +2418,6 @@
       dom.gamesCountLabel.textContent = '0 games';
       dom.btnPrevDay.disabled = true;
       dom.btnNextDay.disabled = true;
-      if (dom.btnJumpToday) dom.btnJumpToday.disabled = true;
       dom.phaseBadge.className = 'phase-tag hidden';
       dom.specialDayTag.classList.add('hidden');
       if (state.loadingLevels.size === 0) {
@@ -2395,13 +2440,6 @@
     dom.selectedDateLabel.textContent = formatDisplayDate(ymd);
     dom.btnPrevDay.disabled = state.selectedDateIndex <= 0;
     dom.btnNextDay.disabled = state.selectedDateIndex >= state.activeDates.length - 1;
-
-    if (dom.btnJumpToday) {
-      const todayInSeason = state.activeDates.includes(getTodayYMD());
-      const defaultTarget = pickDefaultDate(state.activeDates);
-      dom.btnJumpToday.textContent = todayInSeason ? 'Today' : 'Opening Day';
-      dom.btnJumpToday.disabled = !defaultTarget || ymd === defaultTarget;
-    }
 
     // Phase & special-day label (hide generic "Regular season" to reduce noise)
     const phase = detectDayPhase(ymd, allDayGames);
@@ -2504,8 +2542,8 @@
     const activeTeamIdsToday = new Set();
 
     for (const g of allDayGames) {
-      activeTeamIdsToday.add(g.away.id);
-      activeTeamIdsToday.add(g.home.id);
+      activeTeamIdsToday.add(teamKey(g.sp, g.away.id));
+      activeTeamIdsToday.add(teamKey(g.sp, g.home.id));
     }
 
     for (const entry of displayEntries) {
@@ -2565,7 +2603,7 @@
           if (routeParts && team.id !== routeParts[1]) continue;
           if (!team.venue) continue;
           if (!routeParts && !isTeamSelected(team.id, team.sportId, team.parentOrgId)) continue;
-          if (activeTeamIdsToday.has(team.id)) continue;
+          if (activeTeamIdsToday.has(teamKey(team.sportId, team.id))) continue;
           if (occupiedVenueIds.has(String(team.venue.id))) continue;
 
           const offKey = `off-${team.sportId}-${team.id}`;
@@ -3450,11 +3488,13 @@
 
   async function fetchLevelSchedule(season, sportId, { forceRefresh = false } = {}) {
     const key = cacheKey(season, sportId);
+    const src = getLevelSource(sportId);
+
     if (!forceRefresh && state.levelCache.has(key)) {
       return state.levelCache.get(key);
     }
 
-    if (!forceRefresh) {
+    if (!forceRefresh && src.useLocalStorageCache) {
       const cached = readLocalCache(season, sportId);
       if (cached) {
         state.levelCache.set(key, cached);
@@ -3467,19 +3507,37 @@
     }
 
     const promise = (async () => {
-      const leagueId = LEVEL_BY_ID.get(sportId)?.leagueId;
-      const leagueParam = leagueId ? `&leagueId=${encodeURIComponent(leagueId)}` : '';
-      const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}${leagueParam}&season=${encodeURIComponent(season)}&hydrate=team,venue(location)&fields=${SCHEDULE_FIELDS}`;
       try {
-        const json = await fetchJsonWithRetry(url);
-        const normalized = await normalizeSchedulePayload(season, sportId, json);
+        let normalized;
+        if (src.type === 'static-json') {
+          const url = `./data/${encodeURIComponent(season)}_${encodeURIComponent(src.dataKey)}.json`;
+          const json = await fetchJsonWithRetry(url, { retries: 1 });
+          normalized = {
+            v: 2,
+            season,
+            sportId,
+            fetchedAt: Date.now(),
+            gamesByDate: json?.gamesByDate || {},
+            teams: json?.teams || {},
+            homeVenues: json?.homeVenues || {}
+          };
+        } else {
+          const leagueParam = src.leagueId ? `&leagueId=${encodeURIComponent(src.leagueId)}` : '';
+          const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}${leagueParam}&season=${encodeURIComponent(season)}&hydrate=team,venue(location)&fields=${SCHEDULE_FIELDS}`;
+          const json = await fetchJsonWithRetry(url);
+          normalized = await normalizeSchedulePayload(season, sportId, json);
+        }
+
         state.levelCache.set(key, normalized);
-        writeLocalCache(season, sportId, normalized);
+        if (src.useLocalStorageCache) {
+          writeLocalCache(season, sportId, normalized);
+        }
         state.lastUpdatedAt = normalized.fetchedAt;
         return normalized;
       } catch (err) {
         // Offline / API down: fall back to whatever we saved last time, however old.
-        const stale = readLocalCache(season, sportId, { allowStale: true }) || state.levelCache.get(key);
+        const stale = (src.useLocalStorageCache ? readLocalCache(season, sportId, { allowStale: true }) : null) ||
+          state.levelCache.get(key);
         if (stale) {
           state.levelCache.set(key, stale);
           state.usingStaleData = true;
@@ -3502,12 +3560,14 @@
    * Used by live updates.
    */
   async function refreshScheduleDate(season, sportId, ymd) {
+    const src = getLevelSource(sportId);
+    if (!src.supportsLivePolling) return null;
+
     const key = cacheKey(season, sportId);
     const cached = state.levelCache.get(key);
     if (!cached) return null;
 
-    const leagueId = LEVEL_BY_ID.get(sportId)?.leagueId;
-    const leagueParam = leagueId ? `&leagueId=${encodeURIComponent(leagueId)}` : '';
+    const leagueParam = src.leagueId ? `&leagueId=${encodeURIComponent(src.leagueId)}` : '';
     const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}${leagueParam}&startDate=${ymd}&endDate=${ymd}&hydrate=team,venue(location)&fields=${SCHEDULE_FIELDS}`;
     const json = await fetchJsonWithRetry(url, { retries: 1 });
     const fresh = await normalizeSchedulePayload(season, sportId, json);
@@ -3522,7 +3582,9 @@
 
     state.levelCache.set(key, next);
     state.lastUpdatedAt = fresh.fetchedAt; // season-level fetchedAt (cache TTL) is intentionally unchanged
-    writeLocalCache(season, sportId, next);
+    if (src.useLocalStorageCache) {
+      writeLocalCache(season, sportId, next);
+    }
     return next;
   }
 
@@ -3884,10 +3946,10 @@
     dom.btnToggleAL.addEventListener('click', () => toggleLeague('AL'));
     dom.btnToggleNL.addEventListener('click', () => toggleLeague('NL'));
 
-    // MiLB club quick actions
+    // League club quick actions
     dom.btnMilbSelectAll.addEventListener('click', () => {
       dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
-        state.milbOverrides.set(Number(cb.dataset.teamId), true);
+        state.milbOverrides.set(teamKey(Number(cb.dataset.sportId), Number(cb.dataset.teamId)), true);
       });
       syncFilterUI();
       renderCurrentDate();
@@ -3895,7 +3957,7 @@
 
     dom.btnMilbClearAll.addEventListener('click', () => {
       dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
-        state.milbOverrides.set(Number(cb.dataset.teamId), false);
+        state.milbOverrides.set(teamKey(Number(cb.dataset.sportId), Number(cb.dataset.teamId)), false);
       });
       syncFilterUI();
       renderCurrentDate();
@@ -3944,12 +4006,6 @@
       if (dom.datePicker.value) setDateByYMD(dom.datePicker.value);
     });
 
-    dom.btnJumpToday?.addEventListener('click', () => {
-      stopTimelapse();
-      const target = pickDefaultDate(state.activeDates);
-      if (target) setDateByYMD(target);
-    });
-
     dom.btnPrevDay.addEventListener('click', () => {
       stopTimelapse();
       setDateByIndex(state.selectedDateIndex - 1);
@@ -3995,6 +4051,10 @@
   function isTeamSelected(teamId, sportId, parentOrgId) {
     if (sportId === 1) {
       return state.selectedOrgs.has(teamId);
+    }
+    const composite = teamKey(sportId, teamId);
+    if (state.milbOverrides.has(composite)) {
+      return state.milbOverrides.get(composite);
     }
     if (state.milbOverrides.has(teamId)) {
       return state.milbOverrides.get(teamId);
@@ -5073,7 +5133,6 @@
     dom.scrubberHistogram = document.getElementById('scrubber-histogram');
     dom.dateSlider = document.getElementById('date-slider');
     dom.datePicker = document.getElementById('date-picker');
-    dom.btnJumpToday = document.getElementById('btn-jump-today');
     dom.btnPrevDay = document.getElementById('btn-prev-day');
     dom.btnNextDay = document.getElementById('btn-next-day');
     dom.btnPlayPause = document.getElementById('btn-play-pause');

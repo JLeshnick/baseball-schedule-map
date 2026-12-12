@@ -14,6 +14,23 @@ export const LEVELS = [
 
 export const LEVEL_BY_ID = new Map(LEVELS.map(l => [l.id, l]));
 
+export function getLevelSource(sportId) {
+  const lvl = LEVEL_BY_ID.get(sportId);
+  const src = lvl?.source || { type: 'mlb-api' };
+  const isMlbApi = src.type === 'mlb-api';
+  return {
+    type: src.type,
+    dataKey: src.dataKey || String(sportId),
+    leagueId: lvl?.leagueId || null,
+    supportsLivePolling: src.supportsLivePolling ?? isMlbApi,
+    supportsDetailHydration: src.supportsDetailHydration ?? isMlbApi,
+    useLocalStorageCache: src.useLocalStorageCache ?? isMlbApi,
+    logoUrl: src.logoUrl || (isMlbApi ? (teamId => `https://www.mlbstatic.com/team-logos/${teamId}.svg`) : (() => '')),
+    gameUrl: src.gameUrl || (isMlbApi ? (g => `https://www.mlb.com/gameday/${g.pk}`) : (() => '')),
+    gameUrlLabel: src.gameUrlLabel || 'Gameday'
+  };
+}
+
 export const MLB_TEAMS = [
   // AL East
   {

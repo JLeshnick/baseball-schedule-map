@@ -2,9 +2,9 @@ import { scheduleUrlSync } from './url.js';
 import { announce } from './ui.js';
 import { MLB_TEAMS, TEAM_BY_ID } from './teams.js';
 import { REGULAR_GAME_TYPES, state, dom, view } from './state.js';
-import { formatDisplayDate, formatLocalFirstPitch, getTodayYMD, teamLogoUrl, getTeamAccentColor, getLevelCode, html, raw, setHtml, clearHtml } from './utils.js';
+import { formatDisplayDate, formatLocalFirstPitch, teamKey, teamLogoUrl, getTeamAccentColor, getLevelCode, html, raw, setHtml, clearHtml } from './utils.js';
 import { cacheKey } from './api.js';
-import { getLoadedSchedulesForEnabledLevels, getVisibleGamesForDate, isTeamSelected, isGameMatchingFilter, isPostponedOrCancelled, isLiveGame, isFinalGame, isRemoteInternationalCoords, detectDayPhase, pickDefaultDate } from './schedule.js';
+import { getLoadedSchedulesForEnabledLevels, getVisibleGamesForDate, isTeamSelected, isGameMatchingFilter, isPostponedOrCancelled, isLiveGame, isFinalGame, isRemoteInternationalCoords, detectDayPhase } from './schedule.js';
 import { updateFocusedTeamLegend } from './scrubber.js';
 import { getEffectiveMarkerScale } from './map.js';
 import { openDetailDrawer, closeDetailDrawer, renderDetailDrawerContent, renderGamesListContent, renderScheduleTableView } from './detail.js';
@@ -482,7 +482,6 @@ export function renderCurrentDate() {
     dom.gamesCountLabel.textContent = '0 games';
     dom.btnPrevDay.disabled = true;
     dom.btnNextDay.disabled = true;
-    if (dom.btnJumpToday) dom.btnJumpToday.disabled = true;
     dom.phaseBadge.className = 'phase-tag hidden';
     dom.specialDayTag.classList.add('hidden');
     if (state.loadingLevels.size === 0) {
@@ -505,13 +504,6 @@ export function renderCurrentDate() {
   dom.selectedDateLabel.textContent = formatDisplayDate(ymd);
   dom.btnPrevDay.disabled = state.selectedDateIndex <= 0;
   dom.btnNextDay.disabled = state.selectedDateIndex >= state.activeDates.length - 1;
-
-  if (dom.btnJumpToday) {
-    const todayInSeason = state.activeDates.includes(getTodayYMD());
-    const defaultTarget = pickDefaultDate(state.activeDates);
-    dom.btnJumpToday.textContent = todayInSeason ? 'Today' : 'Opening Day';
-    dom.btnJumpToday.disabled = !defaultTarget || ymd === defaultTarget;
-  }
 
   // Phase & special-day label (hide generic "Regular season" to reduce noise)
   const phase = detectDayPhase(ymd, allDayGames);
@@ -614,8 +606,8 @@ export function renderCurrentDate() {
   const activeTeamIdsToday = new Set();
 
   for (const g of allDayGames) {
-    activeTeamIdsToday.add(g.away.id);
-    activeTeamIdsToday.add(g.home.id);
+    activeTeamIdsToday.add(teamKey(g.sp, g.away.id));
+    activeTeamIdsToday.add(teamKey(g.sp, g.home.id));
   }
 
   for (const entry of displayEntries) {
@@ -675,7 +667,7 @@ export function renderCurrentDate() {
         if (routeParts && team.id !== routeParts[1]) continue;
         if (!team.venue) continue;
         if (!routeParts && !isTeamSelected(team.id, team.sportId, team.parentOrgId)) continue;
-        if (activeTeamIdsToday.has(team.id)) continue;
+        if (activeTeamIdsToday.has(teamKey(team.sportId, team.id))) continue;
         if (occupiedVenueIds.has(String(team.venue.id))) continue;
 
         const offKey = `off-${team.sportId}-${team.id}`;

@@ -1,9 +1,9 @@
 import { LEVELS, MLB_TEAMS } from './teams.js';
 import { state, dom, view } from './state.js';
 import { applyUrlState } from './url.js';
-import { html, setHtml } from './utils.js';
+import { html, setHtml, teamKey } from './utils.js';
 import { cacheKey } from './api.js';
-import { loadEnabledLevels, toggleLevel, setLevelsPreset, rebuildActiveDateRange, pickDefaultDate } from './schedule.js';
+import { loadEnabledLevels, toggleLevel, setLevelsPreset, rebuildActiveDateRange } from './schedule.js';
 import { renderTimelineDecorations, setDateByIndex, setDateByYMD, stopTimelapse, toggleTimelapse, setPlaySpeed, jumpToNextGameDay } from './scrubber.js';
 import { setMarkerSize, applyTheme, setMapStyle, resetMapView } from './map.js';
 import { renderTravelRoutes, renderCurrentDate } from './markers.js';
@@ -309,10 +309,10 @@ export function bindEvents() {
   dom.btnToggleAL.addEventListener('click', () => toggleLeague('AL'));
   dom.btnToggleNL.addEventListener('click', () => toggleLeague('NL'));
 
-  // MiLB club quick actions
+  // League club quick actions
   dom.btnMilbSelectAll.addEventListener('click', () => {
     dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
-      state.milbOverrides.set(Number(cb.dataset.teamId), true);
+      state.milbOverrides.set(teamKey(Number(cb.dataset.sportId), Number(cb.dataset.teamId)), true);
     });
     syncFilterUI();
     renderCurrentDate();
@@ -320,7 +320,7 @@ export function bindEvents() {
 
   dom.btnMilbClearAll.addEventListener('click', () => {
     dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
-      state.milbOverrides.set(Number(cb.dataset.teamId), false);
+      state.milbOverrides.set(teamKey(Number(cb.dataset.sportId), Number(cb.dataset.teamId)), false);
     });
     syncFilterUI();
     renderCurrentDate();
@@ -367,12 +367,6 @@ export function bindEvents() {
   dom.datePicker.addEventListener('change', () => {
     stopTimelapse();
     if (dom.datePicker.value) setDateByYMD(dom.datePicker.value);
-  });
-
-  dom.btnJumpToday?.addEventListener('click', () => {
-    stopTimelapse();
-    const target = pickDefaultDate(state.activeDates);
-    if (target) setDateByYMD(target);
   });
 
   dom.btnPrevDay.addEventListener('click', () => {

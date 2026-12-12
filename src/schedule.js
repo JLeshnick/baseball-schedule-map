@@ -1,6 +1,6 @@
 import { MLB_TEAMS, TEAM_BY_ID } from './teams.js';
 import { POSTSEASON_TYPES, SPRING_TYPES, state, REGULAR_GAME_TYPES, dom } from './state.js';
-import { parseYMD, getTodayYMD, buildDateRange, formatShortDate, getLevelCode, getLevelLabel } from './utils.js';
+import { parseYMD, getTodayYMD, buildDateRange, formatShortDate, getLevelCode, getLevelLabel, teamKey } from './utils.js';
 import { cacheKey, fetchLevelSchedule } from './api.js';
 import { renderTimelineDecorations, stopTimelapse } from './scrubber.js';
 import { renderCurrentDate } from './markers.js';
@@ -14,6 +14,10 @@ import { populateFullSeasonRouteSelect } from './events.js';
 export function isTeamSelected(teamId, sportId, parentOrgId) {
   if (sportId === 1) {
     return state.selectedOrgs.has(teamId);
+  }
+  const composite = teamKey(sportId, teamId);
+  if (state.milbOverrides.has(composite)) {
+    return state.milbOverrides.get(composite);
   }
   if (state.milbOverrides.has(teamId)) {
     return state.milbOverrides.get(teamId);

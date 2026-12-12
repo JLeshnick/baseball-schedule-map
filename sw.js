@@ -88,6 +88,10 @@ self.addEventListener('fetch', event => {
       event.respondWith(networkFirst(request, SHELL_CACHE));
       return;
     }
+    if (url.pathname.includes('/data/') && url.pathname.endsWith('.json')) {
+      event.respondWith(staleWhileRevalidate(request, RUNTIME_CACHE));
+      return;
+    }
     event.respondWith(staleWhileRevalidate(request, SHELL_CACHE));
     return;
   }

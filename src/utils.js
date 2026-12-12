@@ -1,4 +1,4 @@
-import { LEVEL_BY_ID, TEAM_BY_ID } from './teams.js';
+import { LEVEL_BY_ID, TEAM_BY_ID, getLevelSource } from './teams.js';
 
 // --------------------------------------------------------------------------
 // 3. Pure Date & Formatting Utilities (Timezone-safe)
@@ -63,8 +63,13 @@ export function formatLocalFirstPitch(isoString, timeTBA) {
   }).format(d);
 }
 
-export function teamLogoUrl(teamId) {
-  return `https://www.mlbstatic.com/team-logos/${teamId}.svg`;
+export function teamKey(sportId, teamId) {
+  return `${sportId}_${teamId}`;
+}
+
+export function teamLogoUrl(teamId, sportId = 1) {
+  const src = getLevelSource(sportId);
+  return src.logoUrl ? src.logoUrl(teamId) : `https://www.mlbstatic.com/team-logos/${teamId}.svg`;
 }
 
 export function getTeamHomepageUrl(teamId, parentOrgId) {

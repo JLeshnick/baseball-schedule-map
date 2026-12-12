@@ -1,5 +1,5 @@
 import { state, dom, view } from './state.js';
-import { LEVELS, TEAM_BY_ID } from './teams.js';
+import { LEVELS, TEAM_BY_ID, getLevelSource } from './teams.js';
 import { formatDisplayDate, formatShortDate, formatLocalFirstPitch, getLevelCode, getLevelLabel, getTeamHomepageUrl, html, raw, setHtml } from './utils.js';
 import { getCachedGameDetail, fetchGameDetails } from './api.js';
 import { renderTimelineDecorations, setDateByYMD } from './scrubber.js';
@@ -38,7 +38,10 @@ export function openDetailDrawer(group) {
   if (activeEl) activeEl.classList.add('is-selected');
 
   if (group.type === 'game' && group.entries?.length) {
-    const pks = group.entries.map(e => e.game.pk).filter(Boolean);
+    const pks = group.entries
+      .filter(e => getLevelSource(e.game.sp).supportsDetailHydration)
+      .map(e => e.game.pk)
+      .filter(Boolean);
     if (pks.length > 0) {
       fetchGameDetails(pks)
         .then(() => {
@@ -55,7 +58,10 @@ export function refreshActiveDrawerDetails() {
   if (!state.activeVenueKey || dom.detailDrawer?.classList.contains('hidden')) return;
   const active = state.currentRenderedVenues.find(v => v.key === state.activeVenueKey);
   if (!active || active.type !== 'game' || !active.entries?.length) return;
-  const pks = active.entries.map(e => e.game.pk).filter(Boolean);
+  const pks = active.entries
+    .filter(e => getLevelSource(e.game.sp).supportsDetailHydration)
+    .map(e => e.game.pk)
+    .filter(Boolean);
   if (pks.length === 0) return;
   fetchGameDetails(pks)
     .then(() => {
@@ -244,6 +250,10 @@ export function renderDetailDrawerContent(group) {
       extraInfo.push(`TV: ${detail.broadcasts.join(', ')}`);
     }
 
+    const src = getLevelSource(g.sp);
+    const gameLinkUrl = src.gameUrl ? src.gameUrl(g) : '';
+    const gameLinkLabel = src.gameUrlLabel || 'Gameday';
+
     return html`
       <article class="matchup-card">
         <div class="matchup-card-top">
@@ -292,7 +302,7 @@ export function renderDetailDrawerContent(group) {
 
         <div class="matchup-card-footer">
           ${ticketUrl ? html`<a class="gameday-link" href="${ticketUrl}" target="_blank" rel="noopener">Tickets ↗</a>` : ''}
-          <a class="gameday-link" href="${`https://www.mlb.com/gameday/${g.pk}`}" target="_blank" rel="noopener">Gameday ↗</a>
+          ${gameLinkUrl ? html`<a class="gameday-link" href="${gameLinkUrl}" target="_blank" rel="noopener">${gameLinkLabel} ↗</a>` : ''}
         </div>
       </article>
     `;
@@ -605,10 +615,13 @@ export function renderScheduleTableView() {
       const sortedLevels = Array.from(byLevel.entries()).sort(
         ([a], [b]) => (levelOrder.get(a) ?? 99) - (levelOrder.get(b) ?? 99)
       );
+      const tableChevronSvg = raw(
+        `<svg class="collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>`
+      );
       dayContent = sortedLevels.map(([sp, list]) => html`
         <details class="table-league-group" open>
           <summary class="table-league-header">
-            <span class="table-chevron" aria-hidden="true">▸</span>
+            ${tableChevronSvg}
             <span class="detail-badge badge-level">${getLevelCode(sp)}</span>
             <span class="table-league-name">${getLevelLabel(sp)}</span>
             <span class="table-league-count">${list.length}</span>
@@ -620,11 +633,15 @@ export function renderScheduleTableView() {
       dayContent = html`<div class="table-rows">${renderRows(slice)}</div>`;
     }
 
+    const dayChevronSvg = raw(
+      `<svg class="collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>`
+    );
+
     dayBlocks.push(html`
       <details class="table-day-group" open>
         <summary class="table-day-header">
           <span class="table-day-title">
-            <span class="table-chevron" aria-hidden="true">▸</span>
+            ${dayChevronSvg}
             <span>${displayDate}</span>
           </span>
           <span class="table-day-count">${matching.length} ${matching.length === 1 ? 'game' : 'games'}</span>

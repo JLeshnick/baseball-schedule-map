@@ -1,6 +1,6 @@
 import { LEVELS, MLB_TEAMS, DIVISIONS_ORDER } from './teams.js';
 import { state, dom, view } from './state.js';
-import { getTeamAccentColor, getLevelCode, html, raw, setHtml } from './utils.js';
+import { getTeamAccentColor, getLevelCode, teamKey, html, raw, setHtml } from './utils.js';
 import { cacheKey } from './api.js';
 import { toggleLevel, isTeamSelected, isPostponedOrCancelled } from './schedule.js';
 import { renderTimelineDecorations } from './scrubber.js';
@@ -29,6 +29,7 @@ function clearMilbOverridesForOrgs(orgIds) {
     if (!sched?.teams) continue;
     for (const club of Object.values(sched.teams)) {
       if (orgSet.has(club.parentOrgId)) {
+        state.milbOverrides.delete(teamKey(lvl.id, club.id));
         state.milbOverrides.delete(club.id);
       }
     }
@@ -37,6 +38,10 @@ function clearMilbOverridesForOrgs(orgIds) {
 
 const TRACE_ICON_SVG = raw(
   `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19h5a3.5 3.5 0 0 0 0-7h-3a3.5 3.5 0 0 1 0-7h5"/></svg>`
+);
+
+const SIDEBAR_CHEVRON_SVG = raw(
+  `<svg class="collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>`
 );
 
 function bindTraceButtons(container) {
@@ -175,7 +180,7 @@ export function rebuildMilbSidebarList() {
                 <span class="team-row-sub">${sub}</span>
               </span>
               <button type="button" class="team-trace-btn ${state.fullSeasonRouteTeamKey === `${lvl.id}_${club.id}` ? 'is-active' : ''}" data-trace-key="${lvl.id}_${club.id}" title="Trace ${club.name} full-season route" aria-label="Trace ${club.name} full-season route">${TRACE_ICON_SVG}</button>
-              <span class="team-status-tag" data-milb-status="${club.id}">Off</span>
+              <span class="team-status-tag" data-milb-status="${teamKey(lvl.id, club.id)}">Off</span>
             </label>
           `;
         });
@@ -184,6 +189,7 @@ export function rebuildMilbSidebarList() {
           <details class="division-block league-details" data-milb-league-block="${leagueKey}" open>
             <summary class="division-header league-summary">
               <label class="division-toggle-label">
+                ${SIDEBAR_CHEVRON_SVG}
                 <input type="checkbox" class="milb-league-checkbox" data-league-key="${leagueKey}" ${allChecked ? 'checked' : ''} />
                 <span>${leagueName}</span>
               </label>
@@ -204,7 +210,8 @@ export function rebuildMilbSidebarList() {
   dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
     cb.addEventListener('change', () => {
       const id = Number(cb.dataset.teamId);
-      state.milbOverrides.set(id, cb.checked);
+      const sp = Number(cb.dataset.sportId);
+      state.milbOverrides.set(teamKey(sp, id), cb.checked);
       syncFilterUI();
       renderCurrentDate();
     });
@@ -216,7 +223,7 @@ export function rebuildMilbSidebarList() {
       const leagueKey = cb.dataset.leagueKey;
       const checked = cb.checked;
       dom.sidebarMilbList.querySelectorAll(`.milb-checkbox[data-league-key="${CSS.escape(leagueKey)}"]`).forEach(itemCb => {
-        state.milbOverrides.set(Number(itemCb.dataset.teamId), checked);
+        state.milbOverrides.set(teamKey(Number(itemCb.dataset.sportId), Number(itemCb.dataset.teamId)), checked);
       });
       syncFilterUI();
       renderCurrentDate();
@@ -349,16 +356,16 @@ export function syncFilterUI() {
 
 export function updateSidebarDailyStatuses(dayGames) {
   const statusMap = new Map();
-  const setStatus = (teamId, next) => {
-    const cur = statusMap.get(teamId);
+  const setStatus = (key, next) => {
+    const cur = statusMap.get(key);
     if (cur && cur.cls !== 'status-ppd' && next.cls === 'status-ppd') return;
-    statusMap.set(teamId, next);
+    statusMap.set(key, next);
   };
 
   for (const g of dayGames) {
     const ppd = isPostponedOrCancelled(g);
-    setStatus(g.home.id, ppd ? { text: 'PPD', cls: 'status-ppd' } : { text: 'Home', cls: 'status-home' });
-    setStatus(g.away.id, ppd ? { text: 'PPD', cls: 'status-ppd' } : { text: 'Away', cls: 'status-away' });
+    setStatus(teamKey(g.sp, g.home.id), ppd ? { text: 'PPD', cls: 'status-ppd' } : { text: 'Home', cls: 'status-home' });
+    setStatus(teamKey(g.sp, g.away.id), ppd ? { text: 'PPD', cls: 'status-ppd' } : { text: 'Away', cls: 'status-away' });
   }
 
   const mlbEnabled = state.enabledLevels.has(1);
@@ -366,15 +373,15 @@ export function updateSidebarDailyStatuses(dayGames) {
     const el = dom.sidebarDivisions.querySelector(`[data-org-status="${team.id}"]`);
     if (!el) continue;
     const st = mlbEnabled
-      ? (statusMap.get(team.id) || { text: 'Off', cls: '' })
+      ? (statusMap.get(teamKey(1, team.id)) || { text: 'Off', cls: '' })
       : { text: '—', cls: '' };
     el.textContent = st.text;
     el.className = `team-status-tag ${st.cls}`.trim();
   }
 
   dom.sidebarMilbList.querySelectorAll('[data-milb-status]').forEach(el => {
-    const id = Number(el.dataset.milbStatus);
-    const st = statusMap.get(id) || { text: 'Off', cls: '' };
+    const key = el.dataset.milbStatus;
+    const st = statusMap.get(key) || { text: 'Off', cls: '' };
     el.textContent = st.text;
     el.className = `team-status-tag ${st.cls}`.trim();
   });

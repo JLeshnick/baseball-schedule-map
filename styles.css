@@ -734,16 +734,24 @@ html[data-theme="light"] .icon-sun {
   display: none;
 }
 
-.league-details > .league-summary .division-toggle-label::before {
-  content: '▸';
-  font-size: 10px;
-  color: var(--text-muted);
-  margin-right: 2px;
-  transition: transform var(--dur-fast) var(--ease);
+.collapse-chevron {
+  width: 16px;
+  height: 16px;
+  color: var(--text-main);
+  flex-shrink: 0;
+  transition: transform var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 
-.league-details[open] > .league-summary .division-toggle-label::before {
+.league-details[open] > .league-summary .collapse-chevron,
+.table-day-group[open] > .table-day-header .collapse-chevron,
+.table-league-group[open] > .table-league-header .collapse-chevron {
   transform: rotate(90deg);
+}
+
+.league-summary:hover .collapse-chevron,
+.table-day-header:hover .collapse-chevron,
+.table-league-header:hover .collapse-chevron {
+  color: var(--text-heading);
 }
 
 /* Full-Stage Schedule Table View */
@@ -784,7 +792,8 @@ html[data-theme="light"] .icon-sun {
 }
 
 .table-search-wrap {
-  width: 240px;
+  width: 320px;
+  min-width: 260px;
 }
 
 .table-search-wrap .text-input {
@@ -876,18 +885,6 @@ html[data-theme="light"] .icon-sun {
   flex-direction: column;
   gap: 10px;
   padding-top: 10px;
-}
-
-.table-chevron {
-  display: inline-block;
-  font-size: 11px;
-  color: var(--text-muted);
-  transition: transform var(--dur-fast) var(--ease);
-}
-
-.table-day-group[open] > .table-day-header .table-chevron,
-.table-league-group[open] > .table-league-header .table-chevron {
-  transform: rotate(90deg);
 }
 
 .table-day-count {
@@ -2370,20 +2367,10 @@ footer.control-bar {
 }
 
 .transport-group .btn-sm,
-.date-input-group .today-btn,
 .play-split-btn,
 .date-picker {
   height: 32px;
   box-sizing: border-box;
-}
-
-.today-btn {
-  white-space: nowrap;
-}
-
-.today-btn:disabled {
-  opacity: 0.45;
-  cursor: default;
 }
 
 .play-split-btn {

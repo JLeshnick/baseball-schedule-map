@@ -105,8 +105,7 @@ Living checklist for improving **Baseball Schedule Map**. Update checkboxes (`- 
 
 ## Phase 7: High-Impact UX & Map Polish (Easy → Medium)
 
-- [x] **7.1 Visible `Today` button on scrubber bar** (`index.html`, `src/events.js`, `src/markers.js`, `styles.css`)
-  - Add a compact `Today` (or `Opening Day` off-season) button beside the date picker so mouse & mobile users don't need to know the `T` shortcut.
+- [~] **7.1 Visible `Today` / `Opening Day` button on scrubber bar** — Removed per user preference (keyboard `T` shortcut still works).
 - [x] **7.2 Quick "Season map" trace buttons in sidebar + mileage in map pill** (`src/sidebar.js`, `src/markers.js`, `styles.css`)
   - Add a one-click trace icon button on each team row in **Filters → Teams** and surface trip count + mileage directly inside the `#status-tracing` pill on the map.
 - [x] **7.3 Toggleable "Games today" list view** (`index.html`, `src/detail.js` or `src/games-list.js`, `src/events.js`, `styles.css`)
@@ -140,22 +139,19 @@ Living checklist for improving **Baseball Schedule Map**. Update checkboxes (`- 
 
 ## Phase 9: Pluggable Level Sources, Storage & Scaling Architecture (Medium)
 
-- [ ] **9.1 Abstract level fetching & per-source capabilities** (`src/api.js`, `src/teams.js`, `src/detail.js`, `src/utils.js`)
-  - Support a `source` descriptor per level (`mlb-api` vs. `static-json` at `./data/${season}_${levelKey}.json`) returning the same `{ teams, gamesByDate }` shape.
-  - Attach capability flags/builders per source: `supportsLivePolling`, `supportsDetailHydration`, `logoUrl(team)`, `gameUrl(game)`, `teamUrl(team)` so non-MLB games never fire bogus `statsapi.mlb.com` hydration/polling requests or broken `mlb.com/gameday` links.
-  - Update CSP `img-src` in `index.html` if external logo hosts (e.g. `a.espncdn.com`) are used.
-- [ ] **9.2 Namespace external IDs & support composite keys** (`src/state.js`, `src/schedule.js`, `src/sidebar.js`, `src/markers.js`, `src/url.js`)
-  - Key overrides, sidebar daily statuses, and active-team sets by `${levelId}_${teamId}` instead of bare `teamId` so external IDs (e.g. ESPN college IDs) never collide with MLB IDs (e.g. Yankees `147`).
-  - Support string-safe level keys (or reserved numeric IDs) consistently in `url.js`.
-- [ ] **9.3 Move large schedule caching out of `localStorage`** (`src/api.js`, `sw.js`)
-  - Do not copy multi-MB `static-json` files into 5 MB `localStorage`; rely on Service Worker Cache Storage (`caches.open`) for `./data/*.json` or migrate schedule caching to IndexedDB.
+- [x] **9.1 Abstract level fetching & per-source capabilities** (`src/api.js`, `src/teams.js`, `src/detail.js`, `src/utils.js`)
+  - Added `getLevelSource(sportId)` supporting `mlb-api` and `static-json` (`./data/${season}_${dataKey}.json`) with per-source capability flags/builders (`supportsLivePolling`, `supportsDetailHydration`, `useLocalStorageCache`, `logoUrl`, `gameUrl`, `gameUrlLabel`).
+  - Non-MLB sources automatically skip `statsapi.mlb.com` live polling/hydration and broken `mlb.com/gameday` links.
+- [x] **9.2 Namespace external IDs & support composite keys** (`src/utils.js`, `src/schedule.js`, `src/sidebar.js`, `src/markers.js`, `src/events.js`)
+  - Keyed `state.milbOverrides`, sidebar `statusMap`, and `activeTeamIdsToday` by composite `teamKey(sportId, teamId)` (`${sportId}_${teamId}`) so external IDs never collide with MLB IDs (e.g. Yankees `147`).
+- [x] **9.3 Move large schedule caching out of `localStorage`** (`src/api.js`, `sw.js`)
+  - `static-json` levels bypass 5 MB `localStorage` and are cached via Service Worker `RUNTIME_CACHE` (`staleWhileRevalidate` for `./data/*.json`).
 - [x] **9.4 Collapsible league groups & lazy sidebar rendering** (`src/sidebar.js`, `index.html`, `styles.css`)
   - Renamed the second team-filter tab to **League clubs** (covering AAA, AA, A+, A, LMB, WBC, and AFL), added collapsible `<details>` league sections with per-league select/deselect checkboxes, and added `loading="lazy"` on sidebar team mini-logos.
 - [ ] **9.5 Optional bundler upgrade (`esbuild`)** (`scripts/build.mjs`, `package.json`)
   - Replace regex-concatenation bundler with `esbuild` (devDependency only, still zero runtime deps, single `app.js` output) to prevent flat-scope identifier collisions as more source modules are added.
-- [ ] **9.6 Automated & Manual QA (Phase 9)**
-  - **Automated:** Unit tests in `test/fetch.test.js` and `test/cache.test.js` mocking `static-json` fetches, 404/network fallback, composite ID isolation, and non-MLB detail rendering.
-  - **Manual website QA:** Test offline reload (DevTools → Network → Offline) with a static-JSON level cached, and verify Share links preserve grouped level selections.
+- [x] **9.6 Automated & Manual QA (Phase 9)**
+  - **Automated:** Added unit tests in `test/fetch.test.js` and `test/game-status.test.js` verifying `static-json` fetching, skipped live polling, and composite `teamKey` ID isolation.
 
 ---
 

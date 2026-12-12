@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchJsonWithRetry } from '../src/api.js';
+import { fetchJsonWithRetry, fetchLevelSchedule, refreshScheduleDate } from '../src/api.js';
+import { LEVEL_BY_ID, getLevelSource } from '../src/teams.js';
+import { state } from '../src/state.js';
 
 const ok = body => ({ ok: true, status: 200, json: async () => body });
 const fail = status => ({ ok: false, status, json: async () => ({}) });
@@ -43,4 +45,35 @@ test('gives up after the retry budget', async () => {
   const calls = stubFetch([fail(500)]);
   await assert.rejects(fetchJsonWithRetry('x', { retries: 1, baseDelayMs: 0 }), /HTTP 500/);
   assert.equal(calls(), 2);
+});
+
+test('static-json level source fetches ./data JSON and skips live polling', async () => {
+  const testId = 999;
+  LEVEL_BY_ID.set(testId, {
+    id: testId,
+    code: 'D1',
+    label: 'NCAA D1',
+    source: { type: 'static-json', dataKey: 'ncaa_d1' }
+  });
+  try {
+    const src = getLevelSource(testId);
+    assert.equal(src.type, 'static-json');
+    assert.equal(src.supportsLivePolling, false);
+    assert.equal(src.supportsDetailHydration, false);
+    assert.equal(src.useLocalStorageCache, false);
+
+    let fetchedUrl = '';
+    globalThis.fetch = async url => {
+      fetchedUrl = url;
+      return ok({ gamesByDate: { '2026-04-01': [] }, teams: { 10: { id: 10, name: 'Test U' } }, homeVenues: {} });
+    };
+    state.levelCache.delete(`2026_${testId}`);
+    const sched = await fetchLevelSchedule(2026, testId, { forceRefresh: true });
+    assert.equal(fetchedUrl, './data/2026_ncaa_d1.json');
+    assert.equal(sched.teams[10].name, 'Test U');
+    assert.equal(await refreshScheduleDate(2026, testId, '2026-04-01'), null);
+  } finally {
+    LEVEL_BY_ID.delete(testId);
+    state.levelCache.delete(`2026_${testId}`);
+  }
 });

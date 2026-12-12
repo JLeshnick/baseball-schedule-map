@@ -9,6 +9,7 @@ import {
 import { buildRouteLatLngs } from '../src/markers.js';
 import { resolveCoordinates } from '../src/api.js';
 import { computeSpecialDates } from '../src/scrubber.js';
+import { teamKey } from '../src/utils.js';
 
 const g = (o = {}) => ({
   sp: 1, gt: 'R', abs: 'Preview', sc: 'S', dst: 'Scheduled',
@@ -137,4 +138,11 @@ test('computeSpecialDates includes milestones & holidays without "Busiest day"',
 test('isDayGame prefers MLB Stats API dayNight over viewer local timezone', () => {
   assert.equal(isDayGame(g({ dn: 'night', dt: '2026-07-04T17:10:00Z' })), false);
   assert.equal(isDayGame(g({ dn: 'day', dt: '2026-07-04T23:10:00Z' })), true);
+});
+
+test('composite teamKey isolates non-MLB overrides from MLB team IDs', () => {
+  state.selectedOrgs = new Set([147]); // Yankees selected
+  state.milbOverrides.set(teamKey(23, 147), false); // External league team with ID 147 deselected
+  assert.equal(isTeamSelected(147, 1, 147), true);
+  assert.equal(isTeamSelected(147, 23, null), false);
 });

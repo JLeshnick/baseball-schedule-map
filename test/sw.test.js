@@ -46,9 +46,9 @@ test('service worker serves core shell code network-first with HTTP cache revali
   assert.match(sw, /cache:\s*'reload'/);
 });
 
-test('UX controls (Today button, Games list drawer, and Schedule table view) exist in index.html', () => {
+test('UX controls (Games list drawer and Schedule table view) exist in index.html', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  assert.ok(html.includes('id="btn-jump-today"'));
+  assert.ok(!html.includes('id="btn-jump-today"'));
   assert.ok(html.includes('id="btn-games-list"'));
   assert.ok(html.includes('id="games-list-drawer"'));
   assert.ok(html.includes('id="btn-view-map"'));

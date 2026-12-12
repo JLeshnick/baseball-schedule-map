@@ -1,5 +1,5 @@
 import { CACHE_PREFIX, state } from './state.js';
-import { MLB_TEAMS, TEAM_BY_ID, SPECIAL_VENUE_COORDS, LEVEL_BY_ID } from './teams.js';
+import { MLB_TEAMS, TEAM_BY_ID, SPECIAL_VENUE_COORDS, getLevelSource } from './teams.js';
 import { getLevelLabel, getTodayYMD } from './utils.js';
 import { renderCurrentDate } from './markers.js';
 import { isLiveGame, isFinalGame, isPostponedOrCancelled, getVisibleGamesForDate } from './schedule.js';
@@ -439,11 +439,13 @@ export async function fetchJsonWithRetry(url, { retries = FETCH_RETRIES, timeout
 
 export async function fetchLevelSchedule(season, sportId, { forceRefresh = false } = {}) {
   const key = cacheKey(season, sportId);
+  const src = getLevelSource(sportId);
+
   if (!forceRefresh && state.levelCache.has(key)) {
     return state.levelCache.get(key);
   }
 
-  if (!forceRefresh) {
+  if (!forceRefresh && src.useLocalStorageCache) {
     const cached = readLocalCache(season, sportId);
     if (cached) {
       state.levelCache.set(key, cached);
@@ -456,19 +458,37 @@ export async function fetchLevelSchedule(season, sportId, { forceRefresh = false
   }
 
   const promise = (async () => {
-    const leagueId = LEVEL_BY_ID.get(sportId)?.leagueId;
-    const leagueParam = leagueId ? `&leagueId=${encodeURIComponent(leagueId)}` : '';
-    const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}${leagueParam}&season=${encodeURIComponent(season)}&hydrate=team,venue(location)&fields=${SCHEDULE_FIELDS}`;
     try {
-      const json = await fetchJsonWithRetry(url);
-      const normalized = await normalizeSchedulePayload(season, sportId, json);
+      let normalized;
+      if (src.type === 'static-json') {
+        const url = `./data/${encodeURIComponent(season)}_${encodeURIComponent(src.dataKey)}.json`;
+        const json = await fetchJsonWithRetry(url, { retries: 1 });
+        normalized = {
+          v: 2,
+          season,
+          sportId,
+          fetchedAt: Date.now(),
+          gamesByDate: json?.gamesByDate || {},
+          teams: json?.teams || {},
+          homeVenues: json?.homeVenues || {}
+        };
+      } else {
+        const leagueParam = src.leagueId ? `&leagueId=${encodeURIComponent(src.leagueId)}` : '';
+        const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}${leagueParam}&season=${encodeURIComponent(season)}&hydrate=team,venue(location)&fields=${SCHEDULE_FIELDS}`;
+        const json = await fetchJsonWithRetry(url);
+        normalized = await normalizeSchedulePayload(season, sportId, json);
+      }
+
       state.levelCache.set(key, normalized);
-      writeLocalCache(season, sportId, normalized);
+      if (src.useLocalStorageCache) {
+        writeLocalCache(season, sportId, normalized);
+      }
       state.lastUpdatedAt = normalized.fetchedAt;
       return normalized;
     } catch (err) {
       // Offline / API down: fall back to whatever we saved last time, however old.
-      const stale = readLocalCache(season, sportId, { allowStale: true }) || state.levelCache.get(key);
+      const stale = (src.useLocalStorageCache ? readLocalCache(season, sportId, { allowStale: true }) : null) ||
+        state.levelCache.get(key);
       if (stale) {
         state.levelCache.set(key, stale);
         state.usingStaleData = true;
@@ -491,12 +511,14 @@ export async function fetchLevelSchedule(season, sportId, { forceRefresh = false
  * Used by live updates.
  */
 export async function refreshScheduleDate(season, sportId, ymd) {
+  const src = getLevelSource(sportId);
+  if (!src.supportsLivePolling) return null;
+
   const key = cacheKey(season, sportId);
   const cached = state.levelCache.get(key);
   if (!cached) return null;
 
-  const leagueId = LEVEL_BY_ID.get(sportId)?.leagueId;
-  const leagueParam = leagueId ? `&leagueId=${encodeURIComponent(leagueId)}` : '';
+  const leagueParam = src.leagueId ? `&leagueId=${encodeURIComponent(src.leagueId)}` : '';
   const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}${leagueParam}&startDate=${ymd}&endDate=${ymd}&hydrate=team,venue(location)&fields=${SCHEDULE_FIELDS}`;
   const json = await fetchJsonWithRetry(url, { retries: 1 });
   const fresh = await normalizeSchedulePayload(season, sportId, json);
@@ -511,7 +533,9 @@ export async function refreshScheduleDate(season, sportId, ymd) {
 
   state.levelCache.set(key, next);
   state.lastUpdatedAt = fresh.fetchedAt; // season-level fetchedAt (cache TTL) is intentionally unchanged
-  writeLocalCache(season, sportId, next);
+  if (src.useLocalStorageCache) {
+    writeLocalCache(season, sportId, next);
+  }
   return next;
 }
 

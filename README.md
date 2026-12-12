@@ -12,7 +12,7 @@ An interactive, client-side web app that maps where Major League Baseball (MLB),
   - **Appearance:** Choose **Terrain**, **Canvas**, or **Satellite** basemaps (Esri tiles, no API key), **Small / Normal / Large** marker sizes, **Show off-day teams at home park**, and **Dim unselected matchups**.
   - **More:** Toggle **recent travel trails** or trace a **single team's full-season route** (including trans-Pacific flights), filter by **All / Day / Night** first pitch, and expand the slider to **Spring Training & Postseason**.
 - **Season Time Scrubber & Timelapse:**
-  - Full-width date slider with a Home/Away color strip + W–L record when focused on a single team, clickable holiday/milestone ticks, `Prev day` / `Next day`, `Today` jump, synced calendar picker, and `1x` / `2x` / `4x` timelapse.
+  - Full-width date slider with a Home/Away color strip + W–L record when focused on a single team, clickable holiday/milestone ticks, `Prev day` / `Next day`, synced calendar picker, and `1x` / `2x` / `4x` timelapse.
 - **Rich Ballpark Scorecard Drawer:**
   - Click any marker to view venue location, level & doubleheader/shared-venue badges, local-timezone first pitch, team homepage links, **MLB Gameday** links, and a **Route** toggle.
   - Hydrates on demand with **probable pitchers**, **live inning/outs + base-runner diamond**, **W/L/S decisions**, and **TV broadcasts**.
