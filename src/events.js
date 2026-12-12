@@ -3,7 +3,7 @@ import { state, dom, view } from './state.js';
 import { applyUrlState } from './url.js';
 import { html, setHtml, teamKey } from './utils.js';
 import { cacheKey } from './api.js';
-import { loadEnabledLevels, toggleLevel, setLevelsPreset, rebuildActiveDateRange } from './schedule.js';
+import { loadEnabledLevels, toggleLevel, rebuildActiveDateRange } from './schedule.js';
 import { renderTimelineDecorations, setDateByIndex, setDateByYMD, stopTimelapse, toggleTimelapse, setPlaySpeed, jumpToNextGameDay } from './scrubber.js';
 import { setMarkerSize, applyTheme, setMapStyle, resetMapView } from './map.js';
 import { renderTravelRoutes, renderCurrentDate } from './markers.js';
@@ -75,10 +75,6 @@ export function bindEvents() {
   document.querySelectorAll('.sidebar-level-cb').forEach(cb => {
     cb.addEventListener('change', () => toggleLevel(Number(cb.dataset.sportId), cb.checked));
   });
-
-  dom.btnLevelsMlb.addEventListener('click', () => setLevelsPreset([1]));
-  dom.btnLevelsMilb.addEventListener('click', () => setLevelsPreset([11, 12, 13, 14]));
-  dom.btnLevelsAll.addEventListener('click', () => setLevelsPreset([1, 11, 12, 13, 14]));
 
   // Sidebar top-level tabs (Teams / Appearance / More)
   const mainOrder = ['teams', 'appearance', 'more'];

@@ -690,13 +690,23 @@
     // Move focus into the drawer so keyboard / screen-reader users land on the new content
     dom.detailDrawer.focus({ preventScroll: true });
 
-    // Gently pan if the selected ballpark is occluded by the desktop detail drawer
-    if (view.map && window.innerWidth > 680 && group.venue?.lat != null && group.venue?.lng != null) {
+    // Keep selected ballpark cleanly visible:
+    // - Desktop (>680px): nudge left if occluded by the right-docked drawer
+    // - Mobile (<=680px): center the ballpark in the visible map area above the bottom-sheet drawer
+    if (view.map && group.venue?.lat != null && group.venue?.lng != null) {
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const pt = view.map.latLngToContainerPoint([group.venue.lat, group.venue.lng]);
-      const mapW = view.map.getSize().x;
-      if (pt.x > mapW - 400) {
-        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        view.map.panBy([pt.x - (mapW - 416), 0], { animate: !reduced, duration: 0.25 });
+      const mapSize = view.map.getSize();
+      if (window.innerWidth > 680) {
+        if (pt.x > mapSize.x - 400) {
+          view.map.panBy([pt.x - (mapSize.x - 416), 0], { animate: !reduced, duration: 0.25 });
+        }
+      } else {
+        const drawerH = dom.detailDrawer.offsetHeight || Math.round(mapSize.y * 0.45);
+        const visibleH = Math.max(80, mapSize.y - drawerH);
+        const targetX = mapSize.x * 0.5;
+        const targetY = visibleH * 0.5;
+        view.map.panBy([pt.x - targetX, pt.y - targetY], { animate: !reduced, duration: 0.3 });
       }
     }
 
@@ -758,7 +768,7 @@
     const v = group.venue;
     dom.detailVenueName.textContent = v.name;
     const locParts = [v.city, v.state, v.country && v.country !== 'USA' ? v.country : ''].filter(Boolean);
-    dom.detailVenueLocation.textContent = locParts.join(', ');
+    dom.detailVenueLocation.textContent = locParts.length > 0 ? `· ${locParts.join(', ')}` : '';
 
     if (group.type === 'offday') {
       const levelText = getLevelLabel(group.team.sportId);
@@ -2843,9 +2853,11 @@
     const totalCount = allDayGames.length;
     const matchedCount = matchedGames.length;
     const ppdCount = allDayGames.filter(isPostponedOrCancelled).length;
-    const levelNote = state.enabledLevels.size > 1
-      ? ` · ${Array.from(state.enabledLevels).map(getLevelCode).join(', ')}`
-      : '';
+    const levelNote = state.enabledLevels.size > 2
+      ? ` · ${state.enabledLevels.size} leagues`
+      : (state.enabledLevels.size === 2
+        ? ` · ${Array.from(state.enabledLevels).map(getLevelCode).join(', ')}`
+        : '');
 
     let countText = '';
     if (totalCount === 0) {
@@ -4089,10 +4101,6 @@
       cb.addEventListener('change', () => toggleLevel(Number(cb.dataset.sportId), cb.checked));
     });
 
-    dom.btnLevelsMlb.addEventListener('click', () => setLevelsPreset([1]));
-    dom.btnLevelsMilb.addEventListener('click', () => setLevelsPreset([11, 12, 13, 14]));
-    dom.btnLevelsAll.addEventListener('click', () => setLevelsPreset([1, 11, 12, 13, 14]));
-
     // Sidebar top-level tabs (Teams / Appearance / More)
     const mainOrder = ['teams', 'appearance', 'more'];
     const mainBtns = { teams: dom.mainTabTeams, appearance: dom.mainTabAppearance, more: dom.mainTabMore };
@@ -4791,12 +4799,6 @@
     populateFullSeasonRouteSelect();
     rebuildActiveDateRange({ preferResetDate: false });
     renderCurrentDate();
-  }
-
-  async function setLevelsPreset(sportIds) {
-    state.enabledLevels = new Set(sportIds);
-    syncLevelControlsUI();
-    await loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: false, preferResetDate: false });
   }
 
   function rebuildActiveDateRange({ preferResetDate = false } = {}) {
@@ -5526,9 +5528,6 @@
     dom.btnShareView = document.getElementById('btn-share-view');
     dom.btnThemeToggle = document.getElementById('btn-theme-toggle');
 
-    dom.btnLevelsMlb = document.getElementById('btn-levels-mlb');
-    dom.btnLevelsMilb = document.getElementById('btn-levels-milb');
-    dom.btnLevelsAll = document.getElementById('btn-levels-all');
     dom.mainTabTeams = document.getElementById('main-tab-teams');
     dom.mainTabAppearance = document.getElementById('main-tab-appearance');
     dom.mainTabMore = document.getElementById('main-tab-more');

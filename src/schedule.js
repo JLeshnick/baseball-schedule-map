@@ -346,12 +346,6 @@ export async function toggleLevel(sportId, explicitState) {
   renderCurrentDate();
 }
 
-export async function setLevelsPreset(sportIds) {
-  state.enabledLevels = new Set(sportIds);
-  syncLevelControlsUI();
-  await loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: false, preferResetDate: false });
-}
-
 export function rebuildActiveDateRange({ preferResetDate = false } = {}) {
   const prevDate = state.selectedDate;
   state.activeDates = computeCombinedActiveDates();

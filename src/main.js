@@ -27,9 +27,6 @@ export function cacheDomReferences() {
   dom.btnShareView = document.getElementById('btn-share-view');
   dom.btnThemeToggle = document.getElementById('btn-theme-toggle');
 
-  dom.btnLevelsMlb = document.getElementById('btn-levels-mlb');
-  dom.btnLevelsMilb = document.getElementById('btn-levels-milb');
-  dom.btnLevelsAll = document.getElementById('btn-levels-all');
   dom.mainTabTeams = document.getElementById('main-tab-teams');
   dom.mainTabAppearance = document.getElementById('main-tab-appearance');
   dom.mainTabMore = document.getElementById('main-tab-more');

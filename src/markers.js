@@ -553,9 +553,11 @@ export function renderCurrentDate() {
   const totalCount = allDayGames.length;
   const matchedCount = matchedGames.length;
   const ppdCount = allDayGames.filter(isPostponedOrCancelled).length;
-  const levelNote = state.enabledLevels.size > 1
-    ? ` · ${Array.from(state.enabledLevels).map(getLevelCode).join(', ')}`
-    : '';
+  const levelNote = state.enabledLevels.size > 2
+    ? ` · ${state.enabledLevels.size} leagues`
+    : (state.enabledLevels.size === 2
+      ? ` · ${Array.from(state.enabledLevels).map(getLevelCode).join(', ')}`
+      : '');
 
   let countText = '';
   if (totalCount === 0) {

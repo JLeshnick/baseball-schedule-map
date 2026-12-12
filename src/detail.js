@@ -22,13 +22,23 @@ export function openDetailDrawer(group) {
   // Move focus into the drawer so keyboard / screen-reader users land on the new content
   dom.detailDrawer.focus({ preventScroll: true });
 
-  // Gently pan if the selected ballpark is occluded by the desktop detail drawer
-  if (view.map && window.innerWidth > 680 && group.venue?.lat != null && group.venue?.lng != null) {
+  // Keep selected ballpark cleanly visible:
+  // - Desktop (>680px): nudge left if occluded by the right-docked drawer
+  // - Mobile (<=680px): center the ballpark in the visible map area above the bottom-sheet drawer
+  if (view.map && group.venue?.lat != null && group.venue?.lng != null) {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const pt = view.map.latLngToContainerPoint([group.venue.lat, group.venue.lng]);
-    const mapW = view.map.getSize().x;
-    if (pt.x > mapW - 400) {
-      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      view.map.panBy([pt.x - (mapW - 416), 0], { animate: !reduced, duration: 0.25 });
+    const mapSize = view.map.getSize();
+    if (window.innerWidth > 680) {
+      if (pt.x > mapSize.x - 400) {
+        view.map.panBy([pt.x - (mapSize.x - 416), 0], { animate: !reduced, duration: 0.25 });
+      }
+    } else {
+      const drawerH = dom.detailDrawer.offsetHeight || Math.round(mapSize.y * 0.45);
+      const visibleH = Math.max(80, mapSize.y - drawerH);
+      const targetX = mapSize.x * 0.5;
+      const targetY = visibleH * 0.5;
+      view.map.panBy([pt.x - targetX, pt.y - targetY], { animate: !reduced, duration: 0.3 });
     }
   }
 
@@ -90,7 +100,7 @@ export function renderDetailDrawerContent(group) {
   const v = group.venue;
   dom.detailVenueName.textContent = v.name;
   const locParts = [v.city, v.state, v.country && v.country !== 'USA' ? v.country : ''].filter(Boolean);
-  dom.detailVenueLocation.textContent = locParts.join(', ');
+  dom.detailVenueLocation.textContent = locParts.length > 0 ? `· ${locParts.join(', ')}` : '';
 
   if (group.type === 'offday') {
     const levelText = getLevelLabel(group.team.sportId);
