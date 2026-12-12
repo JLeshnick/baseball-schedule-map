@@ -105,6 +105,8 @@ export function cacheDomReferences() {
   dom.calendarGrid = document.getElementById('calendar-grid');
   dom.btnCalPrev = document.getElementById('btn-cal-prev');
   dom.btnCalNext = document.getElementById('btn-cal-next');
+  dom.calendarFilterTip = document.getElementById('calendar-filter-tip');
+  dom.btnCalOpenFilters = document.getElementById('btn-cal-open-filters');
 
   dom.phaseBadge = document.getElementById('phase-badge');
   dom.specialDayTag = document.getElementById('special-day-tag');

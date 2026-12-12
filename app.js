@@ -1634,11 +1634,17 @@
       `);
     }
 
+    const showFilterTip = !focused && (
+      (state.enabledLevels.has(1) && state.selectedOrgs.size > 5) ||
+      (!state.enabledLevels.has(1) && monthGameCount > 120)
+    );
+    if (dom.calendarFilterTip) {
+      dom.calendarFilterTip.classList.toggle('hidden', !showFilterTip);
+    }
+
     if (dom.calendarSummary) {
       if (focused && focusedTeamName) {
         dom.calendarSummary.textContent = `${focusedTeamName} · ${monthHomeCount} Home · ${monthAwayCount} Away`;
-      } else if (state.selectedOrgs.size > 5 && state.milbOverrides.size === 0) {
-        dom.calendarSummary.textContent = `${monthGameCount.toLocaleString()} ${monthGameCount === 1 ? 'game' : 'games'} · Filter 1–5 teams for matchup bars`;
       } else {
         dom.calendarSummary.textContent = `${monthGameCount.toLocaleString()} ${monthGameCount === 1 ? 'game' : 'games'} in ${monthLabel}`;
       }
@@ -4269,6 +4275,7 @@
 
     dom.btnCalPrev?.addEventListener('click', () => stepCalendarMonth(-1));
     dom.btnCalNext?.addEventListener('click', () => stepCalendarMonth(1));
+    dom.btnCalOpenFilters?.addEventListener('click', () => setSidebarOpen(true));
 
     document.querySelectorAll('.table-days-btn').forEach(btn => {
       btn.addEventListener('click', () => setTableDays(btn.dataset.days));
@@ -5594,6 +5601,8 @@
     dom.calendarGrid = document.getElementById('calendar-grid');
     dom.btnCalPrev = document.getElementById('btn-cal-prev');
     dom.btnCalNext = document.getElementById('btn-cal-next');
+    dom.calendarFilterTip = document.getElementById('calendar-filter-tip');
+    dom.btnCalOpenFilters = document.getElementById('btn-cal-open-filters');
 
     dom.phaseBadge = document.getElementById('phase-badge');
     dom.specialDayTag = document.getElementById('special-day-tag');

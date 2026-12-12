@@ -966,11 +966,17 @@ export function renderCalendarView() {
     `);
   }
 
+  const showFilterTip = !focused && (
+    (state.enabledLevels.has(1) && state.selectedOrgs.size > 5) ||
+    (!state.enabledLevels.has(1) && monthGameCount > 120)
+  );
+  if (dom.calendarFilterTip) {
+    dom.calendarFilterTip.classList.toggle('hidden', !showFilterTip);
+  }
+
   if (dom.calendarSummary) {
     if (focused && focusedTeamName) {
       dom.calendarSummary.textContent = `${focusedTeamName} · ${monthHomeCount} Home · ${monthAwayCount} Away`;
-    } else if (state.selectedOrgs.size > 5 && state.milbOverrides.size === 0) {
-      dom.calendarSummary.textContent = `${monthGameCount.toLocaleString()} ${monthGameCount === 1 ? 'game' : 'games'} · Filter 1–5 teams for matchup bars`;
     } else {
       dom.calendarSummary.textContent = `${monthGameCount.toLocaleString()} ${monthGameCount === 1 ? 'game' : 'games'} in ${monthLabel}`;
     }

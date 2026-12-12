@@ -1237,6 +1237,24 @@ html[data-theme="light"] .icon-sun {
   gap: 4px;
 }
 
+.cal-filter-tip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 20px;
+  background-color: var(--bg-body);
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.cal-filter-tip strong {
+  color: var(--text-heading);
+  font-weight: 600;
+}
+
 .calendar-body {
   flex: 1;
   overflow-y: auto;
@@ -1432,8 +1450,31 @@ html[data-theme="light"] .icon-sun {
   display: none;
 }
 
-.games-list-drawer {
+.detail-drawer.games-list-drawer {
   z-index: 1015;
+}
+
+@media (min-width: 681px) {
+  .schedule-calendar-view {
+    transition: right var(--dur-med) var(--ease);
+  }
+
+  .map-stage.has-detail-open .schedule-calendar-view {
+    right: 380px;
+  }
+}
+
+@media (max-width: 680px) {
+  .map-stage.has-detail-open .schedule-calendar-view .calendar-body {
+    padding-bottom: 58vh;
+  }
+}
+
+.date-headline-picker .date-picker {
+  height: 30px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-heading);
 }
 
 .games-list-header-actions {
@@ -1525,6 +1566,15 @@ html[data-theme="light"] .icon-sun {
   .view-mode-btn {
     flex: 1;
     height: 24px;
+  }
+
+  .transport-row {
+    display: none;
+  }
+
+  .cal-filter-tip {
+    padding: 6px 10px;
+    font-size: 11px;
   }
 
   .calendar-body {
@@ -2802,8 +2852,8 @@ footer.control-bar {
 
 /* Transport Controls */
 .transport-row {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
+  justify-content: center;
   align-items: center;
   gap: 8px;
 }
@@ -3262,12 +3312,6 @@ footer.control-bar {
   }
 
   .transport-row {
-    display: flex;
-    justify-content: center;
-    flex-wrap: wrap;
-  }
-
-  .transport-spacer {
     display: none;
   }
 }

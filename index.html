@@ -515,6 +515,11 @@
             </div>
           </div>
 
+          <div class="cal-filter-tip hidden" id="calendar-filter-tip">
+            <span>Tip: select up to <strong>5 teams</strong> in Filters to show color-coded matchup bars on each date.</span>
+            <button type="button" id="btn-cal-open-filters" class="btn btn-secondary btn-xs">Open Filters</button>
+          </div>
+
           <div class="calendar-body" id="calendar-grid">
             <!-- Populated dynamically -->
           </div>
@@ -527,7 +532,10 @@
       <div class="control-bar-inner">
         <div class="control-bar-top">
           <div class="date-headline">
-            <h2 id="selected-date-label">Loading schedule</h2>
+            <span id="selected-date-label" class="sr-only">Loading schedule</span>
+            <label class="date-picker-wrap date-headline-picker" aria-label="Pick a specific date">
+              <input type="date" id="date-picker" class="date-picker" />
+            </label>
             <span class="phase-tag" id="phase-badge">Regular season</span>
             <span class="phase-tag special-day-tag hidden" id="special-day-tag"></span>
             <span class="timeline-legend hidden" id="timeline-legend">
@@ -582,8 +590,6 @@
         </div>
 
         <div class="transport-row">
-          <div class="transport-spacer" aria-hidden="true"></div>
-
           <div class="transport-group">
             <button type="button" id="btn-prev-day" class="btn btn-secondary btn-sm" title="Previous day">
               <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -614,12 +620,6 @@
                 <polyline points="9 18 15 12 9 6" />
               </svg>
             </button>
-          </div>
-
-          <div class="date-input-group">
-            <label class="date-picker-wrap" aria-label="Pick a specific date">
-              <input type="date" id="date-picker" class="date-picker" />
-            </label>
           </div>
         </div>
       </div>
