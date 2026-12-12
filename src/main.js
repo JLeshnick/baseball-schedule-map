@@ -1,7 +1,7 @@
 import { dom } from './state.js';
 import { html, setHtml } from './utils.js';
 import { applyUrlState } from './url.js';
-import { bindKeyboardShortcuts, SHORTCUTS, updateStaleBanner } from './ui.js';
+import { bindKeyboardShortcuts, SHORTCUTS, updateStaleBanner, initFloatingTooltips } from './ui.js';
 import { bindDrawerSwipe } from './detail.js';
 import { startLiveRefresh } from './api.js';
 import { loadEnabledLevels } from './schedule.js';
@@ -89,6 +89,13 @@ export function cacheDomReferences() {
   dom.gamesListBody = document.getElementById('games-list-body');
   dom.btnGamesListClose = document.getElementById('btn-games-list-close');
 
+  dom.scheduleTableView = document.getElementById('schedule-table-view');
+  dom.scheduleTableSummary = document.getElementById('schedule-table-summary');
+  dom.scheduleTableBody = document.getElementById('schedule-table-body');
+  dom.tableSearchInput = document.getElementById('table-search-input');
+  dom.btnClearTableSearch = document.getElementById('btn-clear-table-search');
+  dom.btnTableToggleCollapse = document.getElementById('btn-table-toggle-collapse');
+
   dom.phaseBadge = document.getElementById('phase-badge');
   dom.specialDayTag = document.getElementById('special-day-tag');
   dom.timelineLegend = document.getElementById('timeline-legend');
@@ -169,6 +176,7 @@ export function init() {
   bindEvents();
   bindKeyboardShortcuts();
   bindDrawerSwipe();
+  initFloatingTooltips();
   renderShortcutsList();
 
   // A deep-linked season must be honoured even if it has no games; otherwise fall back to last year

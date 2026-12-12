@@ -119,6 +119,9 @@ Living checklist for improving **Baseball Schedule Map**. Update checkboxes (`- 
   - Keep the address bar and Share links minimal and human-friendly (`?date=2026-07-04`, inferring `season` from the date year), dropping all `season`, `levels`, `orgs`, `milb`, display-toggle, and viewport query params.
 - [x] **7.7 Spatial-grid de-overlapper & zoom throttling for dense maps** (`src/markers.js`, `src/map.js`)
   - Replaced the $O(N^2)$ pair loop with a spatial hash grid for >32 venues and deferred continuous-zoom repositioning when >50 markers are active, keeping full team-logo matchup pills stacked neatly at all zoom levels.
+- [x] **7.8 Schedule Table view (grouped by day & league) + viewport-safe toolbar/league tooltips** (`index.html`, `src/detail.js`, `src/ui.js`, `src/events.js`, `styles.css`)
+  - Added a top-bar `Map` / `Table` view switch with `1 day` / `7 days` / `14 days` window, grouping games by day and (when >1 league is active) by league; clicking any game switches to Map view on that date, flies to the park, and opens its scorecard.
+  - Replaced CSS pseudo-element tooltips with a global viewport-clamped floating tooltip (`#ui-tooltip`) across all league chips and top-toolbar buttons so tooltips never clip out of the sidebar or off-screen.
 
 ---
 
@@ -146,9 +149,8 @@ Living checklist for improving **Baseball Schedule Map**. Update checkboxes (`- 
   - Support string-safe level keys (or reserved numeric IDs) consistently in `url.js`.
 - [ ] **9.3 Move large schedule caching out of `localStorage`** (`src/api.js`, `sw.js`)
   - Do not copy multi-MB `static-json` files into 5 MB `localStorage`; rely on Service Worker Cache Storage (`caches.open`) for `./data/*.json` or migrate schedule caching to IndexedDB.
-- [ ] **9.4 Collapsible league groups & lazy sidebar rendering** (`src/sidebar.js`, `index.html`, `styles.css`)
-  - Add collapsible conference/league sections in **Filters → Teams** with `loading="lazy"` on sidebar logos so enabling 300+ college teams doesn't fire 300 eager image requests or bloat the DOM.
-  - Keep only **MLB** enabled by default on fresh load.
+- [x] **9.4 Collapsible league groups & lazy sidebar rendering** (`src/sidebar.js`, `index.html`, `styles.css`)
+  - Renamed the second team-filter tab to **League clubs** (covering AAA, AA, A+, A, LMB, WBC, and AFL), added collapsible `<details>` league sections with per-league select/deselect checkboxes, and added `loading="lazy"` on sidebar team mini-logos.
 - [ ] **9.5 Optional bundler upgrade (`esbuild`)** (`scripts/build.mjs`, `package.json`)
   - Replace regex-concatenation bundler with `esbuild` (devDependency only, still zero runtime deps, single `app.js` output) to prevent flat-scope identifier collisions as more source modules are added.
 - [ ] **9.6 Automated & Manual QA (Phase 9)**

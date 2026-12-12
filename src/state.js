@@ -96,6 +96,10 @@ export const state = {
   playTimerId: null,
 
   // UI selection
+  viewMode: 'map',                     // 'map' | 'table'
+  tableDays: 7,                        // 1 | 7 | 14 | 'all'
+  tableSearchQuery: '',
+  tableRenderLimit: 250,
   sidebarOpen: false,
   activeVenueKey: null,
   currentRenderedVenues: [],

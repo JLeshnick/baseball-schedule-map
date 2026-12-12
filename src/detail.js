@@ -1,9 +1,9 @@
 import { state, dom, view } from './state.js';
-import { TEAM_BY_ID } from './teams.js';
-import { formatDisplayDate, formatLocalFirstPitch, getLevelCode, getLevelLabel, getTeamHomepageUrl, html, raw, setHtml } from './utils.js';
+import { LEVELS, TEAM_BY_ID } from './teams.js';
+import { formatDisplayDate, formatShortDate, formatLocalFirstPitch, getLevelCode, getLevelLabel, getTeamHomepageUrl, html, raw, setHtml } from './utils.js';
 import { getCachedGameDetail, fetchGameDetails } from './api.js';
-import { renderTimelineDecorations } from './scrubber.js';
-import { isPostponedOrCancelled, isSuspendedGame, isDelayedGame, isLiveGame, isFinalGame, isNeutralSiteGame, gameTypeLabel } from './schedule.js';
+import { renderTimelineDecorations, setDateByYMD } from './scrubber.js';
+import { getVisibleGamesForDate, isGameMatchingFilter, isPostponedOrCancelled, isSuspendedGame, isDelayedGame, isLiveGame, isFinalGame, isNeutralSiteGame, gameTypeLabel } from './schedule.js';
 import { buildLogoImgHtml, renderCurrentDate } from './markers.js';
 
 // --------------------------------------------------------------------------
@@ -438,6 +438,262 @@ export function renderGamesListContent() {
         else view.map.flyTo([grp.venue.lat, grp.venue.lng], targetZoom, { duration: 0.55 });
       }
       openDetailDrawer(grp);
+    });
+  });
+}
+
+// --------------------------------------------------------------------------
+// 8c. Full-Stage Schedule Table View (Grouped by Day & League)
+// --------------------------------------------------------------------------
+export function setViewMode(mode) {
+  const next = mode === 'table' ? 'table' : 'map';
+  state.viewMode = next;
+  const isTable = next === 'table';
+
+  if (dom.scheduleTableView) {
+    dom.scheduleTableView.classList.toggle('hidden', !isTable);
+    dom.scheduleTableView.parentElement?.classList.toggle('is-table-mode', isTable);
+  }
+  document.querySelectorAll('.view-mode-btn').forEach(btn => {
+    const active = btn.dataset.viewMode === next;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+
+  if (isTable) {
+    closeDetailDrawer();
+    closeGamesListDrawer();
+    renderScheduleTableView();
+  } else if (view.map) {
+    setTimeout(() => view.map.invalidateSize({ pan: false }), 60);
+  }
+}
+
+export function setTableDays(days) {
+  const next = days === 'all' ? 'all' : Number(days);
+  if (next !== 'all' && ![1, 7, 14].includes(next)) return;
+  state.tableDays = next;
+  state.tableRenderLimit = 250;
+  document.querySelectorAll('.table-days-btn').forEach(btn => {
+    const active = String(btn.dataset.days) === String(next);
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  if (state.viewMode === 'table') {
+    renderScheduleTableView();
+  }
+}
+
+function gameMatchesTableSearch(g, ymd, displayDateLower, queryTokens) {
+  if (queryTokens.length === 0) return true;
+  const v = g.venue;
+  const hay = [
+    displayDateLower,
+    ymd,
+    g.away.name,
+    g.away.abbr,
+    g.home.name,
+    g.home.abbr,
+    v.name,
+    v.city,
+    v.state,
+    v.country,
+    getLevelCode(g.sp),
+    getLevelLabel(g.sp),
+    g.dst
+  ].filter(Boolean).join(' ').toLowerCase();
+  return queryTokens.every(tok => hay.includes(tok));
+}
+
+export function renderScheduleTableView() {
+  if (!dom.scheduleTableView || !dom.scheduleTableBody) return;
+
+  if (!state.selectedDate || state.activeDates.length === 0) {
+    if (dom.scheduleTableSummary) dom.scheduleTableSummary.textContent = 'No games scheduled';
+    setHtml(dom.scheduleTableBody, html`<div class="empty-sidebar-note"><p>No games available for the selected league in ${state.season}.</p></div>`);
+    return;
+  }
+
+  const isFullSeason = state.tableDays === 'all';
+  const startIdx = Math.max(0, state.selectedDateIndex);
+  const windowDates = isFullSeason
+    ? state.activeDates
+    : state.activeDates.slice(startIdx, startIdx + state.tableDays);
+  const multiLeague = state.enabledLevels.size > 1;
+  const levelOrder = new Map(LEVELS.map((l, idx) => [l.id, idx]));
+  const queryTokens = (state.tableSearchQuery || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+
+  const rank = g => {
+    if (isLiveGame(g)) return 0;
+    if (!isFinalGame(g) && !isPostponedOrCancelled(g)) return 1;
+    if (isFinalGame(g)) return 2;
+    return 3;
+  };
+
+  let totalMatchedGames = 0;
+  let renderedGames = 0;
+  const maxRender = state.tableRenderLimit || 250;
+  const dayBlocks = [];
+
+  for (const ymd of windowDates) {
+    const rawMatching = getVisibleGamesForDate(ymd).filter(isGameMatchingFilter);
+    if (rawMatching.length === 0) continue;
+
+    const displayDate = formatDisplayDate(ymd);
+    const displayDateLower = displayDate.toLowerCase();
+    const matching = queryTokens.length > 0
+      ? rawMatching.filter(g => gameMatchesTableSearch(g, ymd, displayDateLower, queryTokens))
+      : rawMatching;
+    if (matching.length === 0) continue;
+
+    totalMatchedGames += matching.length;
+    if (renderedGames >= maxRender) continue;
+
+    const remaining = maxRender - renderedGames;
+    const slice = matching.length > remaining ? matching.slice(0, remaining) : matching;
+    renderedGames += slice.length;
+
+    const renderRows = list => {
+      list.sort((a, b) => rank(a) - rank(b) || (a.dt || '').localeCompare(b.dt || ''));
+      return list.map(g => {
+        const live = isLiveGame(g);
+        const final = isFinalGame(g);
+        const ppd = isPostponedOrCancelled(g);
+        const showScore = (live || final) && g.away.score !== null && g.home.score !== null;
+        const statusText = ppd ? 'PPD' : (live ? 'Live' : (final ? 'Final' : formatLocalFirstPitch(g.dt, g.tba)));
+        const statusCls = live ? 'st-live' : (ppd ? 'st-postponed' : '');
+        const v = g.venue;
+        const venueKey = `v-${v.id}-${v.lat.toFixed(3)}-${v.lng.toFixed(3)}`;
+        const locParts = [v.city, v.state, v.country && v.country !== 'USA' ? v.country : ''].filter(Boolean);
+        const venueSub = locParts.join(', ');
+
+        return html`
+          <button type="button" class="schedule-table-row" data-date="${ymd}" data-venue-key="${venueKey}" data-lat="${v.lat}" data-lng="${v.lng}">
+            <span class="st-col-status">
+              <span class="game-status-text ${statusCls}">${statusText}</span>
+            </span>
+            <span class="st-col-matchup">
+              <span class="st-team ${final && g.home.win && !g.away.win ? 'is-loser' : ''}">
+                <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.away.id, g.away.abbr, 'team-mini-logo', { lazy: true })}</span>
+                <span class="st-team-name">${g.away.name}</span>
+                ${showScore ? html`<span class="st-score">${g.away.score}</span>` : ''}
+              </span>
+              <span class="st-at">@</span>
+              <span class="st-team ${final && g.away.win && !g.home.win ? 'is-loser' : ''}">
+                <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.home.id, g.home.abbr, 'team-mini-logo', { lazy: true })}</span>
+                <span class="st-team-name">${g.home.name}</span>
+                ${showScore ? html`<span class="st-score">${g.home.score}</span>` : ''}
+              </span>
+            </span>
+            <span class="st-col-venue">
+              <span class="st-venue-name">${v.name}</span>
+              ${venueSub ? html`<span class="st-venue-city">${venueSub}</span>` : ''}
+            </span>
+            <span class="st-col-action">Map ↗</span>
+          </button>
+        `;
+      });
+    };
+
+    let dayContent;
+    if (multiLeague) {
+      const byLevel = new Map();
+      for (const g of slice) {
+        if (!byLevel.has(g.sp)) byLevel.set(g.sp, []);
+        byLevel.get(g.sp).push(g);
+      }
+      const sortedLevels = Array.from(byLevel.entries()).sort(
+        ([a], [b]) => (levelOrder.get(a) ?? 99) - (levelOrder.get(b) ?? 99)
+      );
+      dayContent = sortedLevels.map(([sp, list]) => html`
+        <details class="table-league-group" open>
+          <summary class="table-league-header">
+            <span class="table-chevron" aria-hidden="true">▸</span>
+            <span class="detail-badge badge-level">${getLevelCode(sp)}</span>
+            <span class="table-league-name">${getLevelLabel(sp)}</span>
+            <span class="table-league-count">${list.length}</span>
+          </summary>
+          <div class="table-rows">${renderRows(list)}</div>
+        </details>
+      `);
+    } else {
+      dayContent = html`<div class="table-rows">${renderRows(slice)}</div>`;
+    }
+
+    dayBlocks.push(html`
+      <details class="table-day-group" open>
+        <summary class="table-day-header">
+          <span class="table-day-title">
+            <span class="table-chevron" aria-hidden="true">▸</span>
+            <span>${displayDate}</span>
+          </span>
+          <span class="table-day-count">${matching.length} ${matching.length === 1 ? 'game' : 'games'}</span>
+        </summary>
+        <div class="table-day-content">${dayContent}</div>
+      </details>
+    `);
+  }
+
+  if (dom.scheduleTableSummary) {
+    const first = windowDates[0];
+    const last = windowDates[windowDates.length - 1];
+    const rangeLabel = isFullSeason
+      ? `${state.season} season`
+      : (first === last ? formatShortDate(first) : `${formatShortDate(first)} – ${formatShortDate(last)}`);
+    dom.scheduleTableSummary.textContent = `${rangeLabel} · ${totalMatchedGames.toLocaleString()} ${totalMatchedGames === 1 ? 'game' : 'games'}`;
+  }
+
+  if (dayBlocks.length === 0) {
+    const msg = queryTokens.length > 0
+      ? `No games matching "${state.tableSearchQuery.trim()}" in this range.`
+      : 'No matching games in this date range.';
+    setHtml(dom.scheduleTableBody, html`<div class="empty-sidebar-note"><p>${msg}</p></div>`);
+    return;
+  }
+
+  const moreFooter = totalMatchedGames > renderedGames
+    ? html`
+        <div class="table-load-more">
+          <span class="table-load-more-note">Showing ${renderedGames.toLocaleString()} of ${totalMatchedGames.toLocaleString()} games</span>
+          <button type="button" id="btn-table-load-more" class="btn btn-secondary btn-sm">Load more games</button>
+        </div>
+      `
+    : '';
+
+  setHtml(dom.scheduleTableBody, html`${dayBlocks}${moreFooter}`);
+
+  if (dom.btnTableToggleCollapse) {
+    dom.btnTableToggleCollapse.textContent = 'Collapse all';
+    dom.btnTableToggleCollapse.dataset.collapsed = 'false';
+  }
+
+  const loadMoreBtn = document.getElementById('btn-table-load-more');
+  if (loadMoreBtn) {
+    loadMoreBtn.addEventListener('click', () => {
+      state.tableRenderLimit = (state.tableRenderLimit || 250) + 250;
+      renderScheduleTableView();
+    });
+  }
+
+  dom.scheduleTableBody.querySelectorAll('.schedule-table-row').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const targetDate = btn.dataset.date;
+      const venueKey = btn.dataset.venueKey;
+      const lat = Number(btn.dataset.lat);
+      const lng = Number(btn.dataset.lng);
+
+      setViewMode('map');
+      if (targetDate && targetDate !== state.selectedDate) {
+        setDateByYMD(targetDate);
+      }
+      const grp = state.currentRenderedVenues.find(v => v.key === venueKey);
+      if (view.map && Number.isFinite(lat) && Number.isFinite(lng)) {
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const targetZoom = Math.max(view.map.getZoom(), 6);
+        if (reduced) view.map.setView([lat, lng], targetZoom, { animate: false });
+        else view.map.flyTo([lat, lng], targetZoom, { duration: 0.55 });
+      }
+      if (grp) openDetailDrawer(grp);
     });
   });
 }

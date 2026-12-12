@@ -63,7 +63,7 @@ export function buildOrgSidebarList() {
         <label class="team-row" style="--team-color: ${team.color}" data-team-row="${team.id}" data-search="${(team.name + ' ' + team.abbr + ' ' + team.venue.city).toLowerCase()}">
           <input type="checkbox" class="org-checkbox" data-team-id="${team.id}" data-division="${divName}" data-league="${team.league}" checked />
           <span class="team-mini-logo-wrap">
-            ${buildLogoImgHtml(team.id, team.abbr, 'team-mini-logo')}
+            ${buildLogoImgHtml(team.id, team.abbr, 'team-mini-logo', { lazy: true })}
           </span>
           <span class="team-row-text">
             <span class="team-row-name">${team.name}</span>
@@ -129,7 +129,7 @@ export function rebuildMilbSidebarList() {
   if (enabledMilbLevels.length === 0) {
     setHtml(dom.sidebarMilbList, html`
       <div class="empty-sidebar-note">
-        <p>Enable AAA, AA, A+, or A above to browse and filter Minor League clubs.</p>
+        <p>Enable AAA, AA, A+, A, LMB, WBC, or AFL above to browse and filter clubs.</p>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-enable-aaa-shortcut">Enable Triple-A</button>
       </div>
     `);
@@ -156,16 +156,19 @@ export function rebuildMilbSidebarList() {
     const leagueBlocks = Array.from(byLeague.entries())
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([leagueName, list]) => {
+        const selectedCount = list.filter(c => isTeamSelected(c.id, lvl.id, c.parentOrgId)).length;
+        const allChecked = selectedCount === list.length;
+        const leagueKey = `${lvl.id}:${leagueName}`;
         const rows = list.map(club => {
           const checked = isTeamSelected(club.id, lvl.id, club.parentOrgId);
           const color = getTeamAccentColor(club.id, club.parentOrgId);
           const sub = club.parentOrgAbbr ? `${club.parentOrgAbbr} affiliate` : lvl.code;
-          const searchStr = `${club.name} ${club.abbr} ${club.parentOrgName} ${club.parentOrgAbbr} ${leagueName}`.toLowerCase();
+          const searchStr = `${club.name} ${club.abbr} ${club.parentOrgName} ${club.parentOrgAbbr} ${leagueName} ${lvl.code} ${lvl.label}`.toLowerCase();
           return html`
             <label class="team-row" style="--team-color: ${color}" data-milb-row="${club.id}" data-search="${searchStr}">
-              <input type="checkbox" class="milb-checkbox" data-team-id="${club.id}" data-sport-id="${lvl.id}" ${checked ? 'checked' : ''} />
+              <input type="checkbox" class="milb-checkbox" data-team-id="${club.id}" data-sport-id="${lvl.id}" data-league-key="${leagueKey}" ${checked ? 'checked' : ''} />
               <span class="team-mini-logo-wrap">
-                ${buildLogoImgHtml(club.id, club.abbr, 'team-mini-logo')}
+                ${buildLogoImgHtml(club.id, club.abbr, 'team-mini-logo', { lazy: true })}
               </span>
               <span class="team-row-text">
                 <span class="team-row-name">${club.name}</span>
@@ -178,13 +181,16 @@ export function rebuildMilbSidebarList() {
         });
 
         return html`
-          <div class="division-block" data-milb-league-block="${leagueName}">
-            <div class="division-header">
-              <span class="division-toggle-label">${leagueName}</span>
-              <span class="division-count">${list.length}</span>
-            </div>
+          <details class="division-block league-details" data-milb-league-block="${leagueKey}" open>
+            <summary class="division-header league-summary">
+              <label class="division-toggle-label">
+                <input type="checkbox" class="milb-league-checkbox" data-league-key="${leagueKey}" ${allChecked ? 'checked' : ''} />
+                <span>${leagueName}</span>
+              </label>
+              <span class="division-count" data-milb-league-count="${leagueKey}">${selectedCount}/${list.length}</span>
+            </summary>
             <div class="division-teams">${rows}</div>
-          </div>
+          </details>
         `;
       });
 
@@ -193,7 +199,7 @@ export function rebuildMilbSidebarList() {
 
   setHtml(dom.sidebarMilbList, sections.length > 0
     ? html`${sections}`
-    : html`<div class="empty-sidebar-note"><p>No Minor League clubs found for ${state.season}.</p></div>`);
+    : html`<div class="empty-sidebar-note"><p>No clubs found for the selected leagues in ${state.season}.</p></div>`);
 
   dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
     cb.addEventListener('change', () => {
@@ -204,7 +210,21 @@ export function rebuildMilbSidebarList() {
     });
   });
 
+  dom.sidebarMilbList.querySelectorAll('.milb-league-checkbox').forEach(cb => {
+    cb.addEventListener('click', e => e.stopPropagation());
+    cb.addEventListener('change', () => {
+      const leagueKey = cb.dataset.leagueKey;
+      const checked = cb.checked;
+      dom.sidebarMilbList.querySelectorAll(`.milb-checkbox[data-league-key="${CSS.escape(leagueKey)}"]`).forEach(itemCb => {
+        state.milbOverrides.set(Number(itemCb.dataset.teamId), checked);
+      });
+      syncFilterUI();
+      renderCurrentDate();
+    });
+  });
+
   bindTraceButtons(dom.sidebarMilbList);
+  syncFilterUI();
   applySidebarSearch();
 }
 
@@ -297,6 +317,16 @@ export function syncFilterUI() {
     const sched = state.levelCache.get(cacheKey(state.season, sp));
     const club = sched?.teams?.[id];
     cb.checked = isTeamSelected(id, sp, club?.parentOrgId);
+  });
+
+  dom.sidebarMilbList.querySelectorAll('.milb-league-checkbox').forEach(cb => {
+    const leagueKey = cb.dataset.leagueKey;
+    const items = Array.from(dom.sidebarMilbList.querySelectorAll(`.milb-checkbox[data-league-key="${CSS.escape(leagueKey)}"]`));
+    const checkedCount = items.filter(i => i.checked).length;
+    cb.checked = items.length > 0 && checkedCount === items.length;
+    cb.indeterminate = checkedCount > 0 && checkedCount < items.length;
+    const countEl = dom.sidebarMilbList.querySelector(`[data-milb-league-count="${CSS.escape(leagueKey)}"]`);
+    if (countEl) countEl.textContent = `${checkedCount}/${items.length}`;
   });
 
   ['AL', 'NL'].forEach(league => {

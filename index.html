@@ -32,7 +32,7 @@
           class="control-btn sidebar-toggle-btn"
           aria-expanded="false"
           aria-controls="team-sidebar"
-          title="Toggle team and level filters"
+          data-tooltip="Toggle team &amp; league filters (F)"
         >
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3" y="4" width="18" height="16" rx="2" />
@@ -53,7 +53,12 @@
       </div>
 
       <div class="nav-right">
-        <label class="season-select-wrap" aria-label="Select season">
+        <div class="view-mode-switch" role="group" aria-label="View mode">
+          <button type="button" id="btn-view-map" class="view-mode-btn active" data-view-mode="map" aria-pressed="true" data-tooltip="Ballpark map view">Map</button>
+          <button type="button" id="btn-view-table" class="view-mode-btn" data-view-mode="table" aria-pressed="false" data-tooltip="Schedule table grouped by day &amp; league">Table</button>
+        </div>
+
+        <label class="season-select-wrap" aria-label="Select season" data-tooltip="Select season">
           <span class="sr-only">Season</span>
           <select id="season-select" class="select-input">
             <option value="2025">2025</option>
@@ -66,7 +71,7 @@
           type="button"
           id="btn-share-view"
           class="icon-btn"
-          title="Share current view link"
+          data-tooltip="Copy link to this date"
           aria-label="Share current view"
         >
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -82,7 +87,7 @@
           type="button"
           id="btn-theme-toggle"
           class="icon-btn"
-          title="Switch light and dark theme"
+          data-tooltip="Switch light &amp; dark theme"
           aria-label="Toggle theme"
         >
           <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -106,7 +111,7 @@
             type="button"
             id="btn-more-menu"
             class="icon-btn"
-            title="More options"
+            data-tooltip="More options"
             aria-label="More options"
             aria-expanded="false"
             aria-haspopup="menu"
@@ -229,7 +234,7 @@
             <!-- Sub-Tabs: MLB Organizations vs Individual MiLB Clubs -->
             <div class="sub-tab-nav sidebar-sub-tabs" role="tablist" aria-label="Team filter view" id="sidebar-tablist">
               <button type="button" class="sub-tab-btn active" id="tab-orgs-btn" role="tab" aria-selected="true" aria-controls="sidebar-divisions" tabindex="0" data-sidebar-tab="orgs">MLB organizations</button>
-              <button type="button" class="sub-tab-btn" id="tab-milb-btn" role="tab" aria-selected="false" aria-controls="sidebar-milb-list" tabindex="-1" data-sidebar-tab="milb">MiLB clubs</button>
+              <button type="button" class="sub-tab-btn" id="tab-milb-btn" role="tab" aria-selected="false" aria-controls="sidebar-milb-list" tabindex="-1" data-sidebar-tab="milb">League clubs</button>
             </div>
 
             <!-- Search + Quick Actions -->
@@ -433,6 +438,38 @@
             </button>
           </div>
           <div class="detail-body games-list-body" id="games-list-body">
+            <!-- Populated dynamically -->
+          </div>
+        </section>
+        <!-- Full-Stage Schedule Table View (Grouped by Day & League) -->
+        <section class="schedule-table-view hidden" id="schedule-table-view" aria-label="Schedule table view">
+          <div class="schedule-table-toolbar">
+            <div class="schedule-table-heading">
+              <h2>Schedule</h2>
+              <span class="schedule-table-summary" id="schedule-table-summary"></span>
+            </div>
+
+            <div class="schedule-table-controls">
+              <div class="search-wrap table-search-wrap">
+                <svg class="icon search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" />
+                  <line x1="20" y1="20" x2="16.65" y2="16.65" />
+                </svg>
+                <input type="text" id="table-search-input" class="text-input" placeholder="Search teams, parks, cities, dates" aria-label="Search schedule table" autocomplete="off" />
+                <button type="button" id="btn-clear-table-search" class="search-clear-btn hidden" aria-label="Clear table search">&times;</button>
+              </div>
+
+              <div class="sub-tab-nav table-days-nav" role="group" aria-label="Schedule date window">
+                <button type="button" class="sub-tab-btn table-days-btn" data-days="1" aria-pressed="false">1 day</button>
+                <button type="button" class="sub-tab-btn table-days-btn active" data-days="7" aria-pressed="true">7 days</button>
+                <button type="button" class="sub-tab-btn table-days-btn" data-days="14" aria-pressed="false">14 days</button>
+                <button type="button" class="sub-tab-btn table-days-btn" data-days="all" aria-pressed="false" data-tooltip="Full season schedule">Season</button>
+              </div>
+
+              <button type="button" id="btn-table-toggle-collapse" class="btn btn-secondary btn-sm table-collapse-btn" data-collapsed="false">Collapse all</button>
+            </div>
+          </div>
+          <div class="schedule-table-body" id="schedule-table-body">
             <!-- Populated dynamically -->
           </div>
         </section>

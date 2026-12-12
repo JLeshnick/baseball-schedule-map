@@ -164,3 +164,84 @@ export function bindKeyboardShortcuts() {
     }
   });
 }
+
+// --------------------------------------------------------------------------
+// Viewport-clamped floating tooltip (never clips inside sidebars or off-screen)
+// --------------------------------------------------------------------------
+export function initFloatingTooltips() {
+  if (typeof document === 'undefined') return;
+  let tip = document.getElementById('ui-tooltip');
+  if (!tip) {
+    tip = document.createElement('div');
+    tip.id = 'ui-tooltip';
+    tip.className = 'ui-tooltip hidden';
+    tip.setAttribute('role', 'tooltip');
+    document.body.appendChild(tip);
+  }
+
+  let activeTarget = null;
+
+  const hide = () => {
+    activeTarget = null;
+    tip.classList.add('hidden');
+  };
+
+  const show = target => {
+    const text = target?.getAttribute?.('data-tooltip');
+    if (!text) {
+      hide();
+      return;
+    }
+    activeTarget = target;
+    tip.textContent = text;
+    tip.classList.remove('hidden');
+
+    const rect = target.getBoundingClientRect();
+    const tipRect = tip.getBoundingClientRect();
+    const margin = 8;
+    const gap = 8;
+
+    let left = rect.left + (rect.width - tipRect.width) / 2;
+    left = Math.max(margin, Math.min(window.innerWidth - tipRect.width - margin, left));
+
+    let top = rect.top - tipRect.height - gap;
+    if (top < margin) {
+      top = rect.bottom + gap;
+    }
+    if (top + tipRect.height > window.innerHeight - margin) {
+      top = Math.max(margin, window.innerHeight - tipRect.height - margin);
+    }
+
+    tip.style.left = `${Math.round(left)}px`;
+    tip.style.top = `${Math.round(top)}px`;
+  };
+
+  document.addEventListener('pointerover', e => {
+    if (e.pointerType === 'touch') return;
+    const target = e.target?.closest?.('[data-tooltip]');
+    if (target) show(target);
+    else if (activeTarget) hide();
+  });
+
+  document.addEventListener('pointerout', e => {
+    if (!activeTarget) return;
+    const next = e.relatedTarget?.closest?.('[data-tooltip]');
+    if (next !== activeTarget) {
+      if (next) show(next);
+      else hide();
+    }
+  });
+
+  document.addEventListener('focusin', e => {
+    const target = e.target?.closest?.('[data-tooltip]');
+    if (target) show(target);
+  });
+
+  document.addEventListener('focusout', () => {
+    if (activeTarget) hide();
+  });
+
+  document.addEventListener('pointerdown', hide, true);
+  window.addEventListener('scroll', hide, true);
+  window.addEventListener('resize', hide);
+}

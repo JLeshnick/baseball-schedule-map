@@ -7,7 +7,7 @@ import { loadEnabledLevels, toggleLevel, setLevelsPreset, rebuildActiveDateRange
 import { renderTimelineDecorations, setDateByIndex, setDateByYMD, stopTimelapse, toggleTimelapse, setPlaySpeed, jumpToNextGameDay } from './scrubber.js';
 import { setMarkerSize, applyTheme, setMapStyle, resetMapView } from './map.js';
 import { renderTravelRoutes, renderCurrentDate } from './markers.js';
-import { closeDetailDrawer, toggleGamesListDrawer, closeGamesListDrawer } from './detail.js';
+import { closeDetailDrawer, toggleGamesListDrawer, closeGamesListDrawer, setViewMode, setTableDays, renderScheduleTableView } from './detail.js';
 import { applySidebarSearch, setSidebarMainTab, setSidebarTab, syncFilterUI, setSidebarOpen, syncLevelControlsUI } from './sidebar.js';
 import { openShortcutsHelp, showToast } from './ui.js';
 
@@ -238,6 +238,46 @@ export function bindEvents() {
   dom.btnDetailClose.addEventListener('click', closeDetailDrawer);
   dom.btnGamesList?.addEventListener('click', toggleGamesListDrawer);
   dom.btnGamesListClose?.addEventListener('click', closeGamesListDrawer);
+
+  document.querySelectorAll('.view-mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => setViewMode(btn.dataset.viewMode));
+  });
+
+  document.querySelectorAll('.table-days-btn').forEach(btn => {
+    btn.addEventListener('click', () => setTableDays(btn.dataset.days));
+  });
+
+  let tableSearchTimer = null;
+  dom.tableSearchInput?.addEventListener('input', () => {
+    state.tableSearchQuery = dom.tableSearchInput.value;
+    state.tableRenderLimit = 250;
+    dom.btnClearTableSearch?.classList.toggle('hidden', !state.tableSearchQuery);
+    clearTimeout(tableSearchTimer);
+    tableSearchTimer = setTimeout(() => {
+      if (state.viewMode === 'table') renderScheduleTableView();
+    }, 120);
+  });
+
+  dom.btnClearTableSearch?.addEventListener('click', () => {
+    if (!dom.tableSearchInput) return;
+    dom.tableSearchInput.value = '';
+    state.tableSearchQuery = '';
+    state.tableRenderLimit = 250;
+    dom.btnClearTableSearch.classList.add('hidden');
+    if (state.viewMode === 'table') renderScheduleTableView();
+    dom.tableSearchInput.focus();
+  });
+
+  dom.btnTableToggleCollapse?.addEventListener('click', () => {
+    if (!dom.scheduleTableBody) return;
+    const isCollapsed = dom.btnTableToggleCollapse.dataset.collapsed === 'true';
+    const nextOpen = isCollapsed;
+    dom.scheduleTableBody.querySelectorAll('details.table-day-group').forEach(el => {
+      el.open = nextOpen;
+    });
+    dom.btnTableToggleCollapse.dataset.collapsed = String(!nextOpen);
+    dom.btnTableToggleCollapse.textContent = nextOpen ? 'Collapse all' : 'Expand all';
+  });
 
   // Org quick actions
   dom.btnSelectAll.addEventListener('click', () => {

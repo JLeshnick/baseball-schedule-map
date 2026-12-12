@@ -7,16 +7,17 @@ import { cacheKey } from './api.js';
 import { getLoadedSchedulesForEnabledLevels, getVisibleGamesForDate, isTeamSelected, isGameMatchingFilter, isPostponedOrCancelled, isLiveGame, isFinalGame, isRemoteInternationalCoords, detectDayPhase, pickDefaultDate } from './schedule.js';
 import { updateFocusedTeamLegend } from './scrubber.js';
 import { getEffectiveMarkerScale } from './map.js';
-import { openDetailDrawer, closeDetailDrawer, renderDetailDrawerContent, renderGamesListContent } from './detail.js';
+import { openDetailDrawer, closeDetailDrawer, renderDetailDrawerContent, renderGamesListContent, renderScheduleTableView } from './detail.js';
 import { updateSidebarDailyStatuses } from './sidebar.js';
 
-export function buildLogoImgHtml(teamId, abbr, sizeClass = 'marker-logo-img') {
+export function buildLogoImgHtml(teamId, abbr, sizeClass = 'marker-logo-img', { lazy = false } = {}) {
   const label = abbr || 'TM';
   // Broken images are swapped for the text fallback by a delegated listener (see installLogoFallback).
   return html`
     <img
       class="${sizeClass}"
       data-team-logo
+      ${lazy ? raw('loading="lazy"') : ''}
       src="${teamLogoUrl(teamId)}"
       alt="${label}"
     /><span class="marker-logo-fallback" style="display:none;">${label}</span>
@@ -472,6 +473,9 @@ export function renderCurrentDate() {
     if (dom.gamesListDrawer && !dom.gamesListDrawer.classList.contains('hidden')) {
       renderGamesListContent();
     }
+    if (state.viewMode === 'table') {
+      renderScheduleTableView();
+    }
     dom.selectedDateLabel.textContent = state.loadingLevels.size > 0
       ? 'Loading schedule'
       : `No ${state.season} games found`;
@@ -732,6 +736,9 @@ export function renderCurrentDate() {
 
   if (dom.gamesListDrawer && !dom.gamesListDrawer.classList.contains('hidden')) {
     renderGamesListContent();
+  }
+  if (state.viewMode === 'table') {
+    renderScheduleTableView();
   }
 
   updateOutOfViewChips();
