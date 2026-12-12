@@ -26,11 +26,10 @@ An interactive ballpark map and schedule explorer showing where **MLB**, **Minor
 - **Map styles & themes:** Switch between **Canvas**, **Terrain**, and **Satellite** basemaps (Esri tiles, no API key), **Small / Normal / Large** marker sizes, **Light / Dark** themes, off-day home-park pins, and dim-unselected mode.
 - **Live game polling:** While viewing today, live scores and open scorecard linescores refresh automatically every minute (paused in background tabs).
 
-### 📋 Schedule Table View
-- Switch between **Map** and **Table** right in the top toolbar.
-- Browse **1 day**, **7 days**, **14 days**, or the **Full Season** — grouped into collapsible **Day** and **League** sections.
-- **Instant full-season search** across team names, abbreviations, ballparks, cities/states, leagues, dates (e.g. `"July 4"`), and statuses (`"Live"`, `"Final"`, `"PPD"`).
-- Click any game row to jump straight to that ballpark on the map and open its scorecard.
+### 📋 Schedule Table & Monthly Calendar Views
+- Switch between **Map**, **Table**, and **Calendar** right in the top toolbar.
+- **Table view:** Browse **1 day**, **7 days**, **14 days**, or the **Full Season** — grouped into collapsible **Day** and **League** sections with instant full-season search across teams, ballparks, cities/states, leagues, dates, and statuses. Click any row to jump straight to that ballpark on the map.
+- **Calendar view:** Monthly 7-day grid with quick month pills. Shows game counts & league badges across all active leagues, or automatically transforms into a color-coded **Home/Away pocket schedule** (opponent logo, score/time, doubleheaders) when focused on a single team. Click any day to view it on the map.
 
 ### ⏱️ Season Timeline & Travel Routes
 - Scrub any day of the season, jump to clickable holiday/milestone ticks (**Opening Day**, **Jackie Robinson Day**, **Memorial Day**, **July 4**, **All-Star Game**, **Labor Day**, **Postseason**), or run a **1x / 2x / 4x** timelapse.

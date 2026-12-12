@@ -1195,6 +1195,263 @@ html[data-theme="light"] .icon-sun {
   }
 }
 
+/* Full-Stage Monthly Calendar View */
+.calendar-controls {
+  gap: 10px;
+}
+
+.cal-month-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.cal-month-pill {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-input);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+.cal-month-pill:hover {
+  color: var(--text-heading);
+  border-color: var(--border-focus);
+}
+
+.cal-month-pill.active {
+  background-color: var(--bg-hover);
+  border-color: var(--accent);
+  color: var(--text-heading);
+}
+
+.cal-nav-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.calendar-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 20px 24px;
+  max-width: 1180px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0 2px;
+}
+
+.cal-weekdays span {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.cal-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  flex: 1;
+}
+
+.cal-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: stretch;
+  gap: 6px;
+  min-height: 92px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background-color: var(--bg-card);
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+
+.cal-cell:hover:not(.is-outside) {
+  background-color: var(--bg-hover);
+  border-color: var(--border-focus);
+}
+
+.cal-cell.is-outside {
+  opacity: 0.25;
+  cursor: default;
+  pointer-events: none;
+}
+
+.cal-cell.is-selected {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.cal-cell.is-today .cal-day-num {
+  background-color: var(--accent);
+  color: #09090b;
+  padding: 0 5px;
+  border-radius: var(--radius-xs);
+}
+
+.cal-cell.cal-is-home,
+.cal-cell.cal-is-away {
+  border-left: 3px solid var(--cal-accent, var(--accent));
+}
+
+.cal-cell-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.cal-day-num {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.cal-special-tag {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 72%;
+}
+
+.cal-multi-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cal-game-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.cal-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background-color: var(--accent);
+  flex-shrink: 0;
+}
+
+.cal-league-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.cal-lg-chip {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  background-color: var(--badge-bg);
+  color: var(--text-muted);
+}
+
+.cal-team-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cal-team-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cal-ha-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.cal-opp-abbr {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.cal-dh-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 0 4px;
+  border-radius: var(--radius-xs);
+  background-color: var(--badge-bg);
+  color: var(--text-heading);
+}
+
+.cal-team-sub {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.cal-off-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  opacity: 0.65;
+}
+
+@media (max-width: 760px) {
+  .calendar-body {
+    padding: 10px 8px 20px;
+  }
+
+  .cal-days,
+  .cal-weekdays {
+    gap: 4px;
+  }
+
+  .cal-cell {
+    min-height: 72px;
+    padding: 5px;
+  }
+
+  .cal-special-tag,
+  .cal-league-pills {
+    display: none;
+  }
+
+  .cal-game-count {
+    font-size: 11px;
+  }
+}
+
 .level-check-chip.is-loading {
   border-color: var(--warning);
 }

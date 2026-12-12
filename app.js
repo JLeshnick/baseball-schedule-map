@@ -353,10 +353,12 @@
     playTimerId: null,
 
     // UI selection
-    viewMode: 'map',                     // 'map' | 'table'
+    viewMode: 'map',                     // 'map' | 'table' | 'calendar'
     tableDays: 7,                        // 1 | 7 | 14 | 'all'
     tableSearchQuery: '',
     tableRenderLimit: 250,
+    calendarYear: null,
+    calendarMonth: null,                 // 0..11
     sidebarOpen: false,
     activeVenueKey: null,
     currentRenderedVenues: [],
@@ -1124,14 +1126,19 @@
   // 8c. Full-Stage Schedule Table View (Grouped by Day & League)
   // --------------------------------------------------------------------------
   function setViewMode(mode) {
-    const next = mode === 'table' ? 'table' : 'map';
+    const next = mode === 'table' || mode === 'calendar' ? mode : 'map';
     state.viewMode = next;
     const isTable = next === 'table';
+    const isCalendar = next === 'calendar';
 
     if (dom.scheduleTableView) {
       dom.scheduleTableView.classList.toggle('hidden', !isTable);
-      dom.scheduleTableView.parentElement?.classList.toggle('is-table-mode', isTable);
     }
+    if (dom.scheduleCalendarView) {
+      dom.scheduleCalendarView.classList.toggle('hidden', !isCalendar);
+    }
+    dom.scheduleTableView?.parentElement?.classList.toggle('is-table-mode', isTable || isCalendar);
+
     document.querySelectorAll('.view-mode-btn').forEach(btn => {
       const active = btn.dataset.viewMode === next;
       btn.classList.toggle('active', active);
@@ -1142,6 +1149,11 @@
       closeDetailDrawer();
       closeGamesListDrawer();
       renderScheduleTableView();
+    } else if (isCalendar) {
+      closeDetailDrawer();
+      closeGamesListDrawer();
+      syncCalendarMonthToSelected();
+      renderCalendarView();
     } else if (view.map) {
       setTimeout(() => view.map.invalidateSize({ pan: false }), 60);
     }
@@ -1379,6 +1391,245 @@
           else view.map.flyTo([lat, lng], targetZoom, { duration: 0.55 });
         }
         if (grp) openDetailDrawer(grp);
+      });
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // 8d. Full-Stage Month Calendar View (Single-Team Pocket Schedule + Multi-League Overview)
+  // --------------------------------------------------------------------------
+  function syncCalendarMonthToSelected() {
+    if (state.selectedDate) {
+      const d = parseYMD(state.selectedDate);
+      state.calendarYear = d.getFullYear();
+      state.calendarMonth = d.getMonth();
+    } else {
+      state.calendarYear = state.season;
+      state.calendarMonth = 3; // April fallback
+    }
+  }
+
+  function stepCalendarMonth(delta) {
+    if (state.calendarYear == null || state.calendarMonth == null) {
+      syncCalendarMonthToSelected();
+    }
+    const next = new Date(state.calendarYear, state.calendarMonth + delta, 1, 12);
+    state.calendarYear = next.getFullYear();
+    state.calendarMonth = next.getMonth();
+    renderCalendarView();
+  }
+
+  function setCalendarYearMonth(year, month) {
+    state.calendarYear = year;
+    state.calendarMonth = month;
+    renderCalendarView();
+  }
+
+  function renderCalendarView() {
+    if (!dom.scheduleCalendarView || !dom.calendarGrid) return;
+
+    if (state.calendarYear == null || state.calendarMonth == null) {
+      syncCalendarMonthToSelected();
+    }
+
+    // Keep calendar anchored to the selected season if user switched seasons
+    if (state.selectedDate) {
+      const selYear = Number(state.selectedDate.slice(0, 4));
+      if (Math.abs(state.calendarYear - selYear) > 1) {
+        syncCalendarMonthToSelected();
+      }
+    }
+
+    const year = state.calendarYear;
+    const month = state.calendarMonth;
+    const monthStart = new Date(year, month, 1, 12);
+    const monthLabel = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(monthStart);
+
+    if (dom.calendarMonthTitle) dom.calendarMonthTitle.textContent = monthLabel;
+
+    // Render quick month pills for all months present in activeDates
+    if (dom.calendarMonthPills) {
+      const monthKeys = [];
+      const seen = new Set();
+      for (const ymd of state.activeDates) {
+        const ym = ymd.slice(0, 7);
+        if (!seen.has(ym)) {
+          seen.add(ym);
+          const [y, m] = ym.split('-').map(Number);
+          const shortM = new Intl.DateTimeFormat(undefined, { month: 'short' }).format(new Date(y, m - 1, 1, 12));
+          monthKeys.push({ y, m: m - 1, label: shortM });
+        }
+      }
+      setHtml(dom.calendarMonthPills, html`${monthKeys.map(item => html`
+        <button
+          type="button"
+          class="cal-month-pill ${item.y === year && item.m === month ? 'active' : ''}"
+          data-cal-year="${item.y}"
+          data-cal-month="${item.m}"
+        >${item.label}</button>
+      `)}`);
+      dom.calendarMonthPills.querySelectorAll('.cal-month-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          setCalendarYearMonth(Number(btn.dataset.calYear), Number(btn.dataset.calMonth));
+        });
+      });
+    }
+
+    const focused = getSingleFocusedTeam();
+    let focusedColors = null;
+    let focusedTeamName = '';
+    if (focused) {
+      const sched = state.levelCache.get(cacheKey(state.season, focused.sportId));
+      const teamMeta = sched?.teams?.[focused.teamId] || TEAM_BY_ID.get(focused.teamId);
+      focusedTeamName = teamMeta?.name || '';
+      focusedColors = getTeamHomeAwayColors(focused.teamId, teamMeta?.parentOrgId);
+    }
+
+    const todayYMD = getTodayYMD();
+    const firstDow = monthStart.getDay(); // 0=Sun..6=Sat
+    const daysInMonth = new Date(year, month + 1, 0, 12).getDate();
+    const totalCells = Math.ceil((firstDow + daysInMonth) / 7) * 7;
+    const gridStart = new Date(year, month, 1 - firstDow, 12);
+
+    const levelOrder = new Map(LEVELS.map((l, idx) => [l.id, idx]));
+    const multiLeague = state.enabledLevels.size > 1;
+    let monthGameCount = 0;
+    let monthHomeCount = 0;
+    let monthAwayCount = 0;
+
+    const cells = [];
+    for (let i = 0; i < totalCells; i++) {
+      const cellDate = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i, 12);
+      const ymd = formatYMD(cellDate);
+      const inMonth = cellDate.getMonth() === month;
+      const isSelected = ymd === state.selectedDate;
+      const isToday = ymd === todayYMD;
+      const special = state.specialDatesMap.get(ymd);
+
+      const matching = inMonth ? getVisibleGamesForDate(ymd).filter(isGameMatchingFilter) : [];
+      if (inMonth) monthGameCount += matching.length;
+
+      let bodyHtml = '';
+      let cellStyle = '';
+      let cellExtraClass = '';
+
+      if (inMonth && focused) {
+        const teamGames = matching.filter(g => g.sp === focused.sportId && (g.home.id === focused.teamId || g.away.id === focused.teamId));
+        if (teamGames.length > 0) {
+          const g = teamGames[0];
+          const isHome = g.home.id === focused.teamId;
+          if (isHome) monthHomeCount += teamGames.length;
+          else monthAwayCount += teamGames.length;
+
+          const opp = isHome ? g.away : g.home;
+          const ppd = isPostponedOrCancelled(g);
+          const final = isFinalGame(g);
+          const live = isLiveGame(g);
+          const teamSide = isHome ? g.home : g.away;
+          const oppSide = isHome ? g.away : g.home;
+          const accent = isHome ? focusedColors.home : focusedColors.away;
+          cellStyle = `--cal-accent: ${accent}`;
+          cellExtraClass = isHome ? 'cal-is-home' : 'cal-is-away';
+
+          let subLine = formatLocalFirstPitch(g.dt, g.tba);
+          if (ppd) subLine = 'PPD';
+          else if (final && teamSide.score !== null && oppSide.score !== null) {
+            subLine = `${teamSide.win ? 'W' : 'L'} ${teamSide.score}–${oppSide.score}`;
+          } else if (live && teamSide.score !== null && oppSide.score !== null) {
+            subLine = `Live ${teamSide.score}–${oppSide.score}`;
+          }
+
+          bodyHtml = html`
+            <div class="cal-team-card">
+              <span class="cal-team-top">
+                <span class="cal-ha-tag">${isHome ? 'vs' : '@'}</span>
+                <span class="team-mini-logo-wrap">${buildLogoImgHtml(opp.id, opp.abbr, 'team-mini-logo', { lazy: true, sportId: g.sp })}</span>
+                <span class="cal-opp-abbr">${opp.abbr}</span>
+                ${teamGames.length > 1 ? html`<span class="cal-dh-tag">${teamGames.length}x</span>` : ''}
+              </span>
+              <span class="cal-team-sub ${live ? 'st-live' : (ppd ? 'st-postponed' : '')}">${subLine}</span>
+            </div>
+          `;
+        } else {
+          bodyHtml = html`<span class="cal-off-label">Off</span>`;
+        }
+      } else if (inMonth) {
+        if (matching.length > 0) {
+          const anyLive = matching.some(isLiveGame);
+          let badgesHtml = '';
+          if (multiLeague) {
+            const counts = new Map();
+            for (const g of matching) counts.set(g.sp, (counts.get(g.sp) || 0) + 1);
+            const sorted = Array.from(counts.entries())
+              .sort(([a], [b]) => (levelOrder.get(a) ?? 99) - (levelOrder.get(b) ?? 99))
+              .slice(0, 3);
+            badgesHtml = html`
+              <span class="cal-league-pills">
+                ${sorted.map(([sp, cnt]) => html`<span class="cal-lg-chip">${cnt} ${getLevelCode(sp)}</span>`)}
+              </span>
+            `;
+          }
+          bodyHtml = html`
+            <div class="cal-multi-body">
+              <span class="cal-game-count">
+                ${anyLive ? html`<span class="cal-live-dot" aria-label="Live games"></span>` : ''}
+                ${matching.length} ${matching.length === 1 ? 'game' : 'games'}
+              </span>
+              ${badgesHtml}
+            </div>
+          `;
+        } else {
+          bodyHtml = html`<span class="cal-off-label">Off</span>`;
+        }
+      }
+
+      const classes = ['cal-cell'];
+      if (!inMonth) classes.push('is-outside');
+      if (isSelected) classes.push('is-selected');
+      if (isToday) classes.push('is-today');
+      if (cellExtraClass) classes.push(cellExtraClass);
+
+      cells.push(html`
+        <button
+          type="button"
+          class="${classes.join(' ')}"
+          style="${cellStyle}"
+          data-cal-date="${ymd}"
+          ${!inMonth ? raw('tabindex="-1"') : ''}
+        >
+          <span class="cal-cell-head">
+            <span class="cal-day-num">${cellDate.getDate()}</span>
+            ${special && inMonth ? html`<span class="cal-special-tag" title="${special.label}">${special.label}</span>` : ''}
+          </span>
+          ${bodyHtml}
+        </button>
+      `);
+    }
+
+    if (dom.calendarSummary) {
+      if (focused && focusedTeamName) {
+        dom.calendarSummary.textContent = `${focusedTeamName} · ${monthHomeCount} Home · ${monthAwayCount} Away`;
+      } else {
+        dom.calendarSummary.textContent = `${monthGameCount.toLocaleString()} ${monthGameCount === 1 ? 'game' : 'games'} in ${monthLabel}`;
+      }
+    }
+
+    const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    setHtml(dom.calendarGrid, html`
+      <div class="cal-weekdays" aria-hidden="true">
+        ${weekdays.map(d => html`<span>${d}</span>`)}
+      </div>
+      <div class="cal-days">
+        ${cells}
+      </div>
+    `);
+
+    dom.calendarGrid.querySelectorAll('.cal-cell:not(.is-outside)').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const ymd = btn.dataset.calDate;
+        if (!ymd) return;
+        setViewMode('map');
+        setDateByYMD(ymd);
       });
     });
   }
@@ -2483,6 +2734,8 @@
       }
       if (state.viewMode === 'table') {
         renderScheduleTableView();
+      } else if (state.viewMode === 'calendar') {
+        renderCalendarView();
       }
       dom.selectedDateLabel.textContent = state.loadingLevels.size > 0
         ? 'Loading schedule'
@@ -2739,6 +2992,8 @@
     }
     if (state.viewMode === 'table') {
       renderScheduleTableView();
+    } else if (state.viewMode === 'calendar') {
+      renderCalendarView();
     }
 
     updateOutOfViewChips();
@@ -3977,6 +4232,9 @@
     document.querySelectorAll('.view-mode-btn').forEach(btn => {
       btn.addEventListener('click', () => setViewMode(btn.dataset.viewMode));
     });
+
+    dom.btnCalPrev?.addEventListener('click', () => stepCalendarMonth(-1));
+    dom.btnCalNext?.addEventListener('click', () => stepCalendarMonth(1));
 
     document.querySelectorAll('.table-days-btn').forEach(btn => {
       btn.addEventListener('click', () => setTableDays(btn.dataset.days));
@@ -5281,6 +5539,14 @@
     dom.tableSearchInput = document.getElementById('table-search-input');
     dom.btnClearTableSearch = document.getElementById('btn-clear-table-search');
     dom.btnTableToggleCollapse = document.getElementById('btn-table-toggle-collapse');
+
+    dom.scheduleCalendarView = document.getElementById('schedule-calendar-view');
+    dom.calendarMonthTitle = document.getElementById('calendar-month-title');
+    dom.calendarSummary = document.getElementById('calendar-summary');
+    dom.calendarMonthPills = document.getElementById('calendar-month-pills');
+    dom.calendarGrid = document.getElementById('calendar-grid');
+    dom.btnCalPrev = document.getElementById('btn-cal-prev');
+    dom.btnCalNext = document.getElementById('btn-cal-next');
 
     dom.phaseBadge = document.getElementById('phase-badge');
     dom.specialDayTag = document.getElementById('special-day-tag');

@@ -53,7 +53,9 @@ test('UX controls (Games list drawer and Schedule table view) exist in index.htm
   assert.ok(html.includes('id="games-list-drawer"'));
   assert.ok(html.includes('id="btn-view-map"'));
   assert.ok(html.includes('id="btn-view-table"'));
+  assert.ok(html.includes('id="btn-view-calendar"'));
   assert.ok(html.includes('id="schedule-table-view"'));
+  assert.ok(html.includes('id="schedule-calendar-view"'));
   assert.ok(html.includes('id="table-search-input"'));
   assert.ok(html.includes('data-days="all"'));
   assert.ok(html.includes('id="welcome-dialog"'));

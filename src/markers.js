@@ -7,7 +7,7 @@ import { cacheKey } from './api.js';
 import { getLoadedSchedulesForEnabledLevels, getVisibleGamesForDate, isTeamSelected, isGameMatchingFilter, isPostponedOrCancelled, isLiveGame, isFinalGame, isRemoteInternationalCoords, detectDayPhase } from './schedule.js';
 import { updateFocusedTeamLegend } from './scrubber.js';
 import { getEffectiveMarkerScale } from './map.js';
-import { openDetailDrawer, closeDetailDrawer, renderDetailDrawerContent, renderGamesListContent, renderScheduleTableView } from './detail.js';
+import { openDetailDrawer, closeDetailDrawer, renderDetailDrawerContent, renderGamesListContent, renderScheduleTableView, renderCalendarView } from './detail.js';
 import { updateSidebarDailyStatuses } from './sidebar.js';
 
 export function buildLogoImgHtml(teamId, abbr, sizeClass = 'marker-logo-img', { lazy = false, sportId = 1, logo = '' } = {}) {
@@ -480,6 +480,8 @@ export function renderCurrentDate() {
     }
     if (state.viewMode === 'table') {
       renderScheduleTableView();
+    } else if (state.viewMode === 'calendar') {
+      renderCalendarView();
     }
     dom.selectedDateLabel.textContent = state.loadingLevels.size > 0
       ? 'Loading schedule'
@@ -736,6 +738,8 @@ export function renderCurrentDate() {
   }
   if (state.viewMode === 'table') {
     renderScheduleTableView();
+  } else if (state.viewMode === 'calendar') {
+    renderCalendarView();
   }
 
   updateOutOfViewChips();

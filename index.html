@@ -57,6 +57,7 @@
         <div class="view-mode-switch" role="group" aria-label="View mode">
           <button type="button" id="btn-view-map" class="view-mode-btn active" data-view-mode="map" aria-pressed="true" data-tooltip="Ballpark map view">Map</button>
           <button type="button" id="btn-view-table" class="view-mode-btn" data-view-mode="table" aria-pressed="false" data-tooltip="Schedule table grouped by day &amp; league">Table</button>
+          <button type="button" id="btn-view-calendar" class="view-mode-btn" data-view-mode="calendar" aria-pressed="false" data-tooltip="Monthly calendar overview">Calendar</button>
         </div>
 
         <label class="season-select-wrap" aria-label="Select season" data-tooltip="Select season">
@@ -485,6 +486,36 @@
             <!-- Populated dynamically -->
           </div>
         </section>
+
+        <!-- Full-Stage Monthly Calendar View -->
+        <section class="schedule-table-view schedule-calendar-view hidden" id="schedule-calendar-view" aria-label="Monthly calendar view">
+          <div class="schedule-table-toolbar">
+            <div class="schedule-table-heading">
+              <h2 id="calendar-month-title">Calendar</h2>
+              <span class="schedule-table-summary" id="calendar-summary"></span>
+            </div>
+
+            <div class="schedule-table-controls calendar-controls">
+              <div class="cal-month-pills" id="calendar-month-pills" role="group" aria-label="Jump to month"></div>
+              <div class="cal-nav-btns">
+                <button type="button" id="btn-cal-prev" class="icon-btn icon-btn-sm" data-tooltip="Previous month" aria-label="Previous month">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="15 18 9 12 15 6" />
+                  </svg>
+                </button>
+                <button type="button" id="btn-cal-next" class="icon-btn icon-btn-sm" data-tooltip="Next month" aria-label="Next month">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="9 18 15 12 9 6" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="calendar-body" id="calendar-grid">
+            <!-- Populated dynamically -->
+          </div>
+        </section>
       </main>
     </div>
 
@@ -658,8 +689,8 @@
               <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
             </span>
             <div>
-              <strong>Switch to Schedule Table view</strong>
-              <p>Use <em>Table</em> in the top bar to browse 1-day, 7-day, 14-day, or full-season schedules grouped by day &amp; league, with instant search.</p>
+              <strong>Switch to Table or Calendar view</strong>
+              <p>Use <em>Table</em> for searchable 1-day to full-season schedules, or <em>Calendar</em> for a monthly grid (with Home/Away pocket schedules when focused on 1 team).</p>
             </div>
           </li>
         </ul>

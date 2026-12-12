@@ -7,7 +7,7 @@ import { loadEnabledLevels, toggleLevel, setLevelsPreset, rebuildActiveDateRange
 import { renderTimelineDecorations, setDateByIndex, setDateByYMD, stopTimelapse, toggleTimelapse, setPlaySpeed, jumpToNextGameDay } from './scrubber.js';
 import { setMarkerSize, applyTheme, setMapStyle, resetMapView } from './map.js';
 import { renderTravelRoutes, renderCurrentDate } from './markers.js';
-import { closeDetailDrawer, toggleGamesListDrawer, closeGamesListDrawer, setViewMode, setTableDays, renderScheduleTableView } from './detail.js';
+import { closeDetailDrawer, toggleGamesListDrawer, closeGamesListDrawer, setViewMode, setTableDays, renderScheduleTableView, stepCalendarMonth } from './detail.js';
 import { applySidebarSearch, setSidebarMainTab, setSidebarTab, syncFilterUI, setSidebarOpen, syncLevelControlsUI } from './sidebar.js';
 import { openWelcomeDialog, setWelcomeTab, markWelcomeSeen, showToast } from './ui.js';
 
@@ -258,6 +258,9 @@ export function bindEvents() {
   document.querySelectorAll('.view-mode-btn').forEach(btn => {
     btn.addEventListener('click', () => setViewMode(btn.dataset.viewMode));
   });
+
+  dom.btnCalPrev?.addEventListener('click', () => stepCalendarMonth(-1));
+  dom.btnCalNext?.addEventListener('click', () => stepCalendarMonth(1));
 
   document.querySelectorAll('.table-days-btn').forEach(btn => {
     btn.addEventListener('click', () => setTableDays(btn.dataset.days));

@@ -97,6 +97,14 @@ export function cacheDomReferences() {
   dom.btnClearTableSearch = document.getElementById('btn-clear-table-search');
   dom.btnTableToggleCollapse = document.getElementById('btn-table-toggle-collapse');
 
+  dom.scheduleCalendarView = document.getElementById('schedule-calendar-view');
+  dom.calendarMonthTitle = document.getElementById('calendar-month-title');
+  dom.calendarSummary = document.getElementById('calendar-summary');
+  dom.calendarMonthPills = document.getElementById('calendar-month-pills');
+  dom.calendarGrid = document.getElementById('calendar-grid');
+  dom.btnCalPrev = document.getElementById('btn-cal-prev');
+  dom.btnCalNext = document.getElementById('btn-cal-next');
+
   dom.phaseBadge = document.getElementById('phase-badge');
   dom.specialDayTag = document.getElementById('special-day-tag');
   dom.timelineLegend = document.getElementById('timeline-legend');
