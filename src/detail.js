@@ -22,23 +22,29 @@ export function openDetailDrawer(group) {
   // Move focus into the drawer so keyboard / screen-reader users land on the new content
   dom.detailDrawer.focus({ preventScroll: true });
 
-  // Keep selected ballpark cleanly visible:
-  // - Desktop (>680px): nudge left if occluded by the right-docked drawer
-  // - Mobile (<=680px): center the ballpark in the visible map area above the bottom-sheet drawer
+  // Zoom closer & center the selected ballpark in the visible map area (accounting for the open drawer)
   if (view.map && group.venue?.lat != null && group.venue?.lng != null) {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const pt = view.map.latLngToContainerPoint([group.venue.lat, group.venue.lng]);
-    const mapSize = view.map.getSize();
-    if (window.innerWidth > 680) {
-      if (pt.x > mapSize.x - 400) {
-        view.map.panBy([pt.x - (mapSize.x - 416), 0], { animate: !reduced, duration: 0.25 });
-      }
+    const curZoom = view.map.getZoom();
+    const isMobile = window.innerWidth <= 680;
+    const targetZoom = Math.max(curZoom, isMobile ? 7.5 : 6.5);
+    const targetPt = view.map.project([group.venue.lat, group.venue.lng], targetZoom);
+
+    if (isMobile) {
+      const mapSize = view.map.getSize();
+      const drawerH = dom.detailDrawer.offsetHeight || Math.round(mapSize.y * 0.42);
+      // Shift map center downward in screen space so the ballpark sits centered ABOVE the bottom sheet
+      targetPt.y += drawerH * 0.5;
     } else {
-      const drawerH = dom.detailDrawer.offsetHeight || Math.round(mapSize.y * 0.45);
-      const visibleH = Math.max(80, mapSize.y - drawerH);
-      const targetX = mapSize.x * 0.5;
-      const targetY = visibleH * 0.5;
-      view.map.panBy([pt.x - targetX, pt.y - targetY], { animate: !reduced, duration: 0.3 });
+      // Shift map center right in screen space so the ballpark sits centered LEFT of the 380px right drawer
+      targetPt.x += 190;
+    }
+
+    const centeredLatLng = view.map.unproject(targetPt, targetZoom);
+    if (reduced) {
+      view.map.setView(centeredLatLng, targetZoom, { animate: false });
+    } else {
+      view.map.flyTo(centeredLatLng, targetZoom, { duration: 0.45 });
     }
   }
 

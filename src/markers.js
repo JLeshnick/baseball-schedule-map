@@ -1093,6 +1093,8 @@ export function updateOutOfViewChips() {
 
   const bounds = view.map.getBounds();
   const remoteOffscreen = state.currentRenderedVenues.filter(grp => {
+    const primary = grp.entries?.[0]?.game;
+    if (!primary || primary.sp !== 1) return false;
     const { lat, lng } = grp.venue;
     return isRemoteInternationalCoords(lat, lng) && !bounds.contains([lat, lng]);
   });
