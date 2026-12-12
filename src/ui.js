@@ -1,4 +1,4 @@
-import { state, dom } from './state.js';
+import { state, dom, STORAGE_WELCOME_KEY } from './state.js';
 import { setDateByIndex, setDateByYMD, stopTimelapse, toggleTimelapse, jumpToNextGameDay } from './scrubber.js';
 import { pickDefaultDate } from './schedule.js';
 import { closeDetailDrawer, closeGamesListDrawer } from './detail.js';
@@ -100,13 +100,40 @@ export function closeShortcutsHelp() {
   else dom.shortcutsDialog.removeAttribute('open');
 }
 
+export function openWelcomeDialog() {
+  if (!dom.welcomeDialog) return;
+  if (typeof dom.welcomeDialog.showModal === 'function') {
+    if (!dom.welcomeDialog.open) dom.welcomeDialog.showModal();
+  } else {
+    dom.welcomeDialog.setAttribute('open', '');
+  }
+}
+
+export function markWelcomeSeen() {
+  try {
+    localStorage.setItem(STORAGE_WELCOME_KEY, '1');
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function maybeShowWelcomeOnFirstVisit() {
+  if (!dom.welcomeDialog) return;
+  try {
+    if (localStorage.getItem(STORAGE_WELCOME_KEY) === '1') return;
+  } catch {
+    // Show once if storage unavailable
+  }
+  openWelcomeDialog();
+}
+
 export function bindKeyboardShortcuts() {
   document.addEventListener('keydown', e => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
 
     // Escape works everywhere (dialogs close themselves natively)
     if (e.key === 'Escape') {
-      if (dom.shortcutsDialog?.open) return;
+      if (dom.shortcutsDialog?.open || dom.welcomeDialog?.open) return;
       if (state.activeVenueKey) {
         closeDetailDrawer();
         e.preventDefault();
@@ -121,7 +148,7 @@ export function bindKeyboardShortcuts() {
       return;
     }
 
-    if (isTypingTarget(e.target) || dom.shortcutsDialog?.open) return;
+    if (isTypingTarget(e.target) || dom.shortcutsDialog?.open || dom.welcomeDialog?.open) return;
 
     switch (e.key) {
       case 'ArrowLeft':

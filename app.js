@@ -306,6 +306,7 @@
   const STORAGE_THEME_KEY = 'baseball_sched_theme';
   const STORAGE_MAP_STYLE_KEY = 'baseball_sched_map_style';
   const STORAGE_MARKER_SIZE_KEY = 'baseball_sched_marker_size';
+  const STORAGE_WELCOME_KEY = 'baseball_sched_welcome_seen';
   const MARKER_SIZE_SCALES = { small: 0.85, normal: 1.0, large: 1.24 };
   const SPEED_INTERVALS_MS = { 1: 900, 2: 420, 4: 180 };
 
@@ -3903,6 +3904,18 @@
       openShortcutsHelp();
     });
 
+    dom.btnWelcomeGuide?.addEventListener('click', () => {
+      setMoreMenuOpen(false);
+      openWelcomeDialog();
+    });
+
+    dom.welcomeDialog?.addEventListener('close', markWelcomeSeen);
+    dom.welcomeDialog?.addEventListener('click', e => {
+      if (e.target === dom.welcomeDialog) {
+        dom.welcomeDialog.close();
+      }
+    });
+
     dom.navMoreMenu?.querySelectorAll('a.nav-more-item').forEach(link => {
       link.addEventListener('click', () => setMoreMenuOpen(false));
     });
@@ -4976,13 +4989,40 @@
     else dom.shortcutsDialog.removeAttribute('open');
   }
 
+  function openWelcomeDialog() {
+    if (!dom.welcomeDialog) return;
+    if (typeof dom.welcomeDialog.showModal === 'function') {
+      if (!dom.welcomeDialog.open) dom.welcomeDialog.showModal();
+    } else {
+      dom.welcomeDialog.setAttribute('open', '');
+    }
+  }
+
+  function markWelcomeSeen() {
+    try {
+      localStorage.setItem(STORAGE_WELCOME_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function maybeShowWelcomeOnFirstVisit() {
+    if (!dom.welcomeDialog) return;
+    try {
+      if (localStorage.getItem(STORAGE_WELCOME_KEY) === '1') return;
+    } catch {
+      // Show once if storage unavailable
+    }
+    openWelcomeDialog();
+  }
+
   function bindKeyboardShortcuts() {
     document.addEventListener('keydown', e => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
 
       // Escape works everywhere (dialogs close themselves natively)
       if (e.key === 'Escape') {
-        if (dom.shortcutsDialog?.open) return;
+        if (dom.shortcutsDialog?.open || dom.welcomeDialog?.open) return;
         if (state.activeVenueKey) {
           closeDetailDrawer();
           e.preventDefault();
@@ -4997,7 +5037,7 @@
         return;
       }
 
-      if (isTypingTarget(e.target) || dom.shortcutsDialog?.open) return;
+      if (isTypingTarget(e.target) || dom.shortcutsDialog?.open || dom.welcomeDialog?.open) return;
 
       switch (e.key) {
         case 'ArrowLeft':
@@ -5239,6 +5279,8 @@
     dom.shortcutsDialog = document.getElementById('shortcuts-dialog');
     dom.shortcutsList = document.getElementById('shortcuts-list');
     dom.btnShortcuts = document.getElementById('btn-shortcuts');
+    dom.welcomeDialog = document.getElementById('welcome-dialog');
+    dom.btnWelcomeGuide = document.getElementById('btn-welcome-guide');
     dom.detailGrab = document.getElementById('detail-grab');
   }
 
@@ -5291,6 +5333,7 @@
     bindDrawerSwipe();
     initFloatingTooltips();
     renderShortcutsList();
+    maybeShowWelcomeOnFirstVisit();
 
     // A deep-linked season must be honoured even if it has no games; otherwise fall back to last year
     loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: !fromUrl.season, preferResetDate: !fromUrl.date })

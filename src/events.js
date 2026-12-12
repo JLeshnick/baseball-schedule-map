@@ -9,7 +9,7 @@ import { setMarkerSize, applyTheme, setMapStyle, resetMapView } from './map.js';
 import { renderTravelRoutes, renderCurrentDate } from './markers.js';
 import { closeDetailDrawer, toggleGamesListDrawer, closeGamesListDrawer, setViewMode, setTableDays, renderScheduleTableView } from './detail.js';
 import { applySidebarSearch, setSidebarMainTab, setSidebarTab, syncFilterUI, setSidebarOpen, syncLevelControlsUI } from './sidebar.js';
-import { openShortcutsHelp, showToast } from './ui.js';
+import { openShortcutsHelp, openWelcomeDialog, markWelcomeSeen, showToast } from './ui.js';
 
 // --------------------------------------------------------------------------
 // 12. Season Dropdown & Event Wiring
@@ -182,6 +182,18 @@ export function bindEvents() {
   dom.btnShortcuts?.addEventListener('click', () => {
     setMoreMenuOpen(false);
     openShortcutsHelp();
+  });
+
+  dom.btnWelcomeGuide?.addEventListener('click', () => {
+    setMoreMenuOpen(false);
+    openWelcomeDialog();
+  });
+
+  dom.welcomeDialog?.addEventListener('close', markWelcomeSeen);
+  dom.welcomeDialog?.addEventListener('click', e => {
+    if (e.target === dom.welcomeDialog) {
+      dom.welcomeDialog.close();
+    }
   });
 
   dom.navMoreMenu?.querySelectorAll('a.nav-more-item').forEach(link => {

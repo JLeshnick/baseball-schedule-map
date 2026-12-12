@@ -1,7 +1,7 @@
 import { dom } from './state.js';
 import { html, setHtml } from './utils.js';
 import { applyUrlState } from './url.js';
-import { bindKeyboardShortcuts, SHORTCUTS, updateStaleBanner, initFloatingTooltips } from './ui.js';
+import { bindKeyboardShortcuts, SHORTCUTS, updateStaleBanner, initFloatingTooltips, maybeShowWelcomeOnFirstVisit } from './ui.js';
 import { bindDrawerSwipe } from './detail.js';
 import { startLiveRefresh } from './api.js';
 import { loadEnabledLevels } from './schedule.js';
@@ -126,6 +126,8 @@ export function cacheDomReferences() {
   dom.shortcutsDialog = document.getElementById('shortcuts-dialog');
   dom.shortcutsList = document.getElementById('shortcuts-list');
   dom.btnShortcuts = document.getElementById('btn-shortcuts');
+  dom.welcomeDialog = document.getElementById('welcome-dialog');
+  dom.btnWelcomeGuide = document.getElementById('btn-welcome-guide');
   dom.detailGrab = document.getElementById('detail-grab');
 }
 
@@ -178,6 +180,7 @@ export function init() {
   bindDrawerSwipe();
   initFloatingTooltips();
   renderShortcutsList();
+  maybeShowWelcomeOnFirstVisit();
 
   // A deep-linked season must be honoured even if it has no games; otherwise fall back to last year
   loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: !fromUrl.season, preferResetDate: !fromUrl.date })

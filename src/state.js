@@ -51,6 +51,7 @@ export const CACHE_PREFIX = 'mlb_sched_map_v2_';
 export const STORAGE_THEME_KEY = 'baseball_sched_theme';
 export const STORAGE_MAP_STYLE_KEY = 'baseball_sched_map_style';
 export const STORAGE_MARKER_SIZE_KEY = 'baseball_sched_marker_size';
+export const STORAGE_WELCOME_KEY = 'baseball_sched_welcome_seen';
 export const MARKER_SIZE_SCALES = { small: 0.85, normal: 1.0, large: 1.24 };
 export const SPEED_INTERVALS_MS = { 1: 900, 2: 420, 4: 180 };
 
