@@ -79,3 +79,12 @@ test('resolveCoordinates: special neutral-site dictionary wins over nothing', ()
   const r = resolveCoordinates({ id: 1, name: 'Field of Dreams' }, 1, 11, new Map());
   assert.ok(r && Math.abs(r.lat - 42.4979) < 0.01);
 });
+
+test('preserves dayNight and series game metadata', async () => {
+  const g = game({ dayNight: 'night', seriesGameNumber: 2, gamesInSeries: 3 });
+  const out = await normalizeSchedulePayload(2026, 1, payload(['2026-04-01', [g]]));
+  const norm = out.gamesByDate['2026-04-01'][0];
+  assert.equal(norm.dn, 'night');
+  assert.equal(norm.sgn, 2);
+  assert.equal(norm.gis, 3);
+});

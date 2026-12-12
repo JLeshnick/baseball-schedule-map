@@ -4,7 +4,7 @@ import { state } from '../src/state.js';
 import { MLB_TEAMS } from '../src/teams.js';
 import {
   isPostponedOrCancelled, isSuspendedGame, isDelayedGame, isLiveGame, isFinalGame,
-  isGameMatchingFilter, isTeamSelected, detectDayPhase, gameTypeLabel, isRemoteInternationalCoords
+  isGameMatchingFilter, isTeamSelected, isDayGame, detectDayPhase, gameTypeLabel, isRemoteInternationalCoords
 } from '../src/schedule.js';
 import { buildRouteLatLngs } from '../src/markers.js';
 import { resolveCoordinates } from '../src/api.js';
@@ -131,4 +131,9 @@ test('computeSpecialDates includes milestones & holidays without "Busiest day"',
   for (const info of special.values()) {
     assert.ok(!info.label.includes('Busiest day'));
   }
+});
+
+test('isDayGame prefers MLB Stats API dayNight over viewer local timezone', () => {
+  assert.equal(isDayGame(g({ dn: 'night', dt: '2026-07-04T17:10:00Z' })), false);
+  assert.equal(isDayGame(g({ dn: 'day', dt: '2026-07-04T23:10:00Z' })), true);
 });

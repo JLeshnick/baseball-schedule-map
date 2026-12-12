@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeUrlState, encodeUrlState } from '../src/url.js';
+import { decodeUrlState, encodeUrlState, applyUrlState } from '../src/url.js';
+import { state } from '../src/state.js';
 import { MLB_TEAMS } from '../src/teams.js';
 
 const ALL = MLB_TEAMS.map(t => t.id);
@@ -60,4 +61,22 @@ test('malformed or hostile values are dropped, not trusted', () => {
 test('zoom is clamped', () => {
   assert.equal(decodeUrlState('?map=10,10,99').map.zoom, 16);
   assert.equal(decodeUrlState('?map=10,10,-3').map.zoom, 2);
+});
+
+test('applyUrlState resets omitted URL flags back to defaults (popstate safety)', () => {
+  applyUrlState('?season=2025&full=1&travel=1&offday=1&dim=1&dn=night&team=1_147&levels=1,11');
+  assert.equal(state.includeFullCalendar, true);
+  assert.equal(state.showTravelRoutes, true);
+  assert.equal(state.dayNightFilter, 'night');
+  assert.equal(state.fullSeasonRouteTeamKey, '1_147');
+
+  applyUrlState('?season=2026');
+  assert.equal(state.season, 2026);
+  assert.equal(state.includeFullCalendar, false);
+  assert.equal(state.showTravelRoutes, false);
+  assert.equal(state.showOffDayTeams, false);
+  assert.equal(state.dimUnselected, false);
+  assert.equal(state.dayNightFilter, 'all');
+  assert.equal(state.fullSeasonRouteTeamKey, '');
+  assert.deepEqual(Array.from(state.enabledLevels), [1]);
 });

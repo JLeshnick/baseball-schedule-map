@@ -13,6 +13,7 @@ import { buildLogoImgHtml, renderCurrentDate } from './markers.js';
 let returnFocusEl = null;
 
 export function openDetailDrawer(group) {
+  closeGamesListDrawer();
   const wasOpen = !dom.detailDrawer.classList.contains('hidden');
   if (!wasOpen) returnFocusEl = document.activeElement;
   state.activeVenueKey = group.key;
@@ -50,6 +51,21 @@ export function openDetailDrawer(group) {
         });
     }
   }
+}
+
+export function refreshActiveDrawerDetails() {
+  if (!state.activeVenueKey || dom.detailDrawer?.classList.contains('hidden')) return;
+  const active = state.currentRenderedVenues.find(v => v.key === state.activeVenueKey);
+  if (!active || active.type !== 'game' || !active.entries?.length) return;
+  const pks = active.entries.map(e => e.game.pk).filter(Boolean);
+  if (pks.length === 0) return;
+  fetchGameDetails(pks)
+    .then(() => {
+      if (state.activeVenueKey === active.key) renderDetailDrawerContent(active);
+    })
+    .catch(() => {
+      // Best-effort refresh
+    });
 }
 
 export function closeDetailDrawer() {
@@ -159,6 +175,9 @@ export function renderDetailDrawerContent(group) {
     if (g.home.rec) homeMetaParts.push(g.home.rec);
 
     const notes = [];
+    if (g.sgn > 0 && g.gis > 1) {
+      notes.push(`Game ${g.sgn} of ${g.gis}`);
+    }
     if (g.desc && g.desc !== primaryType && !g.desc.toLowerCase().includes('regular season')) {
       notes.push(g.desc);
     }
@@ -321,4 +340,107 @@ export function bindDrawerSwipe() {
   };
   grab.addEventListener('pointerup', end);
   grab.addEventListener('pointercancel', end);
+}
+
+// --------------------------------------------------------------------------
+// 8b. Toggleable "Games Today" List Drawer
+// --------------------------------------------------------------------------
+export function openGamesListDrawer() {
+  if (!dom.gamesListDrawer) return;
+  closeDetailDrawer();
+  renderGamesListContent();
+  dom.gamesListDrawer.classList.remove('hidden');
+  dom.gamesListDrawer.parentElement?.classList.add('has-detail-open');
+  dom.btnGamesList?.setAttribute('aria-expanded', 'true');
+  dom.gamesListDrawer.focus({ preventScroll: true });
+}
+
+export function closeGamesListDrawer() {
+  if (!dom.gamesListDrawer || dom.gamesListDrawer.classList.contains('hidden')) return;
+  dom.gamesListDrawer.classList.add('hidden');
+  if (dom.detailDrawer?.classList.contains('hidden')) {
+    dom.gamesListDrawer.parentElement?.classList.remove('has-detail-open');
+  }
+  dom.btnGamesList?.setAttribute('aria-expanded', 'false');
+}
+
+export function toggleGamesListDrawer() {
+  if (!dom.gamesListDrawer) return;
+  if (dom.gamesListDrawer.classList.contains('hidden')) openGamesListDrawer();
+  else closeGamesListDrawer();
+}
+
+export function renderGamesListContent() {
+  if (!dom.gamesListDrawer || !dom.gamesListBody) return;
+  const rows = [];
+  for (const grp of state.currentRenderedVenues) {
+    if (grp.type !== 'game') continue;
+    for (const entry of grp.entries) {
+      if (entry.dimmed) continue;
+      rows.push({ grp, g: entry.game });
+    }
+  }
+
+  const rank = g => {
+    if (isLiveGame(g)) return 0;
+    if (!isFinalGame(g) && !isPostponedOrCancelled(g)) return 1;
+    if (isFinalGame(g)) return 2;
+    return 3;
+  };
+  rows.sort((a, b) => rank(a.g) - rank(b.g) || a.g.sp - b.g.sp || (a.g.dt || '').localeCompare(b.g.dt || ''));
+
+  if (dom.gamesListTitle) {
+    dom.gamesListTitle.textContent = `${rows.length} ${rows.length === 1 ? 'game' : 'games'}`;
+  }
+  if (dom.gamesListSub) {
+    dom.gamesListSub.textContent = state.selectedDate ? formatDisplayDate(state.selectedDate) : '';
+  }
+
+  if (rows.length === 0) {
+    setHtml(dom.gamesListBody, html`<div class="empty-sidebar-note"><p>No matching games on this date.</p></div>`);
+    return;
+  }
+
+  const showLevel = state.enabledLevels.size > 1;
+  setHtml(dom.gamesListBody, html`${rows.map(({ grp, g }) => {
+    const live = isLiveGame(g);
+    const final = isFinalGame(g);
+    const ppd = isPostponedOrCancelled(g);
+    const showScore = (live || final) && g.away.score !== null && g.home.score !== null;
+    const statusText = ppd ? 'PPD' : (live ? 'Live' : (final ? 'Final' : formatLocalFirstPitch(g.dt, g.tba)));
+    const statusCls = live ? 'st-live' : (ppd ? 'st-postponed' : '');
+    const scoreText = showScore ? `${g.away.score}–${g.home.score}` : '@';
+
+    return html`
+      <button type="button" class="games-list-row" data-venue-key="${grp.key}">
+        <span class="games-list-matchup">
+          ${showLevel ? html`<span class="detail-badge badge-level">${getLevelCode(g.sp)}</span>` : ''}
+          <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.away.id, g.away.abbr, 'team-mini-logo')}</span>
+          <span class="games-list-abbr">${g.away.abbr}</span>
+          <span class="games-list-score">${scoreText}</span>
+          <span class="games-list-abbr">${g.home.abbr}</span>
+          <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.home.id, g.home.abbr, 'team-mini-logo')}</span>
+        </span>
+        <span class="games-list-meta">
+          <span class="game-status-text ${statusCls}">${statusText}</span>
+          <span class="games-list-venue">${grp.venue.city || grp.venue.name}</span>
+        </span>
+      </button>
+    `;
+  })}`);
+
+  dom.gamesListBody.querySelectorAll('.games-list-row').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const grp = state.currentRenderedVenues.find(v => v.key === btn.dataset.venueKey);
+      if (!grp) return;
+      closeGamesListDrawer();
+      if (view.map && grp.venue?.lat != null && grp.venue?.lng != null) {
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const targetZoom = Math.max(view.map.getZoom(), 6);
+        if (reduced) view.map.setView([grp.venue.lat, grp.venue.lng], targetZoom, { animate: false });
+        else view.map.flyTo([grp.venue.lat, grp.venue.lng], targetZoom, { duration: 0.55 });
+      }
+      openDetailDrawer(grp);
+    });
+  });
 }

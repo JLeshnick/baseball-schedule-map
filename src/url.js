@@ -1,5 +1,5 @@
 import { MLB_TEAMS, LEVEL_BY_ID } from './teams.js';
-import { state, dom, view } from './state.js';
+import { state, dom, view, getInitialSeason } from './state.js';
 
 // Pure (DOM-free) encode/decode of the shareable URL state. Unit-tested in test/urlcodec.test.js.
 //
@@ -136,26 +136,24 @@ function snapshotFromState() {
   return snap;
 }
 
-/** Apply a decoded URL state onto app state + form controls. Call once during init, before the first load. */
+/** Apply a decoded URL state onto app state + form controls. Resets omitted params to defaults so popstate works cleanly. */
 export function applyUrlState(search = window.location.search) {
   const u = decodeUrlState(search);
 
-  if (u.season) state.season = u.season;
-  if (u.levels) state.enabledLevels = new Set(u.levels);
-  if (u.orgs) state.selectedOrgs = new Set(u.orgs);
-  if (u.team) state.fullSeasonRouteTeamKey = u.team;
-  if (u.milb) state.milbOverrides = new Map(u.milb);
-  if (u.venue) state.pendingUrlVenueKey = u.venue;
-  if (u.dn) state.dayNightFilter = u.dn;
-  if (u.full) state.includeFullCalendar = true;
-  if (u.travel) state.showTravelRoutes = true;
-  if (u.offday) state.showOffDayTeams = true;
-  if (u.dim) state.dimUnselected = true;
-  if (u.date) state.pendingUrlDate = u.date;
-  if (u.map) {
-    state.pendingMapView = u.map;
-    state.mapMovedByUser = true;
-  }
+  state.season = u.season || getInitialSeason();
+  state.enabledLevels = new Set(u.levels || [1]);
+  state.selectedOrgs = new Set(u.orgs ?? ALL_ORG_IDS);
+  state.fullSeasonRouteTeamKey = u.team || '';
+  state.milbOverrides = new Map(u.milb || []);
+  state.pendingUrlVenueKey = u.venue || null;
+  state.dayNightFilter = u.dn || 'all';
+  state.includeFullCalendar = Boolean(u.full);
+  state.showTravelRoutes = Boolean(u.travel);
+  state.showOffDayTeams = Boolean(u.offday);
+  state.dimUnselected = Boolean(u.dim);
+  state.pendingUrlDate = u.date || null;
+  state.pendingMapView = u.map || null;
+  state.mapMovedByUser = Boolean(u.map);
 
   if (dom.toggleFullCalendar) dom.toggleFullCalendar.checked = state.includeFullCalendar;
   if (dom.toggleTravelRoutes) dom.toggleTravelRoutes.checked = state.showTravelRoutes;

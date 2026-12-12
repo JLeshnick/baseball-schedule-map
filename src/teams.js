@@ -8,7 +8,7 @@ export const LEVELS = [
   { id: 13, code: 'A+',  label: 'High-A' },
   { id: 14, code: 'A',   label: 'Single-A' },
   { id: 51, code: 'WBC', label: 'World Baseball Classic' },
-  { id: 17, code: 'AFL', label: 'Arizona Fall League' }
+  { id: 17, code: 'AFL', label: 'Arizona Fall League', leagueId: 119 }
 ];
 
 export const LEVEL_BY_ID = new Map(LEVELS.map(l => [l.id, l]));

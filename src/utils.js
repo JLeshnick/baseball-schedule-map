@@ -63,16 +63,6 @@ export function formatLocalFirstPitch(isoString, timeTBA) {
   }).format(d);
 }
 
-export function getLocalTimeZoneShort() {
-  try {
-    const parts = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' }).formatToParts(new Date());
-    const tz = parts.find(p => p.type === 'timeZoneName');
-    return tz ? tz.value : '';
-  } catch {
-    return '';
-  }
-}
-
 export function teamLogoUrl(teamId) {
   return `https://www.mlbstatic.com/team-logos/${teamId}.svg`;
 }

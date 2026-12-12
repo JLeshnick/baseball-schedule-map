@@ -200,7 +200,7 @@
                 <div class="inline-links">
                   <button type="button" class="text-link-btn" id="btn-levels-mlb">MLB only</button>
                   <button type="button" class="text-link-btn" id="btn-levels-milb">All MiLB</button>
-                  <button type="button" class="text-link-btn" id="btn-levels-all">All</button>
+                  <button type="button" class="text-link-btn" id="btn-levels-all">MLB/MiLB</button>
                 </div>
               </div>
               <div class="sidebar-level-grid" id="sidebar-level-grid">
@@ -413,6 +413,24 @@
             <!-- Populated dynamically -->
           </div>
         </section>
+        <!-- Right-Docked Games Today List Drawer -->
+        <section class="detail-drawer games-list-drawer hidden" id="games-list-drawer" aria-labelledby="games-list-title" tabindex="-1">
+          <div class="detail-header">
+            <div class="detail-header-info">
+              <h2 id="games-list-title">Games</h2>
+              <p id="games-list-sub" class="detail-location"></p>
+            </div>
+            <button type="button" id="btn-games-list-close" class="icon-btn icon-btn-sm" aria-label="Close games list">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+          <div class="detail-body games-list-body" id="games-list-body">
+            <!-- Populated dynamically -->
+          </div>
+        </section>
       </main>
     </div>
 
@@ -432,7 +450,24 @@
           </div>
 
           <div class="game-stats">
-            <span class="games-count-mono" id="games-count-label">0 games</span>
+            <button
+              type="button"
+              id="btn-games-list"
+              class="games-count-btn"
+              aria-expanded="false"
+              aria-controls="games-list-drawer"
+              title="Browse today's games list"
+            >
+              <span class="games-count-mono" id="games-count-label">0 games</span>
+              <svg class="icon games-list-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="8" y1="6" x2="21" y2="6" />
+                <line x1="8" y1="12" x2="21" y2="12" />
+                <line x1="8" y1="18" x2="21" y2="18" />
+                <line x1="3" y1="6" x2="3.01" y2="6" />
+                <line x1="3" y1="12" x2="3.01" y2="12" />
+                <line x1="3" y1="18" x2="3.01" y2="18" />
+              </svg>
+            </button>
           </div>
         </div>
 
@@ -494,6 +529,7 @@
           </div>
 
           <div class="date-input-group">
+            <button type="button" id="btn-jump-today" class="btn btn-secondary btn-sm today-btn" title="Jump to today or Opening Day (T)">Today</button>
             <label class="date-picker-wrap" aria-label="Pick a specific date">
               <input type="date" id="date-picker" class="date-picker" />
             </label>
@@ -529,7 +565,7 @@
   <!-- Leaflet JS (self-hosted for offline PWA support) -->
   <script src="./assets/vendor/leaflet/leaflet.js"></script>
 
-  <!-- App Logic (bundled from js/ via `npm run build` so file:// and GitHub Pages both work) -->
+  <!-- App Logic (bundled from src/ via `npm run build` so file:// and GitHub Pages both work) -->
   <script src="./app.js"></script>
 </body>
 </html>

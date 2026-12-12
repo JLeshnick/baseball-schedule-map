@@ -1,7 +1,7 @@
 import { state, dom } from './state.js';
 import { setDateByIndex, setDateByYMD, stopTimelapse, toggleTimelapse, jumpToNextGameDay } from './scrubber.js';
 import { pickDefaultDate } from './schedule.js';
-import { closeDetailDrawer } from './detail.js';
+import { closeDetailDrawer, closeGamesListDrawer } from './detail.js';
 import { setSidebarOpen } from './sidebar.js';
 
 // --------------------------------------------------------------------------
@@ -33,10 +33,6 @@ export function hideError() {
 export function updateStaleBanner() {
   if (!dom.statusStale) return;
   dom.statusStale.classList.toggle('hidden', !state.usingStaleData);
-}
-
-export function updateFreshnessLabel() {
-  // Freshness/timezone hint removed from scrubber header to reduce clutter
 }
 
 let toastTimer = null;
@@ -113,6 +109,9 @@ export function bindKeyboardShortcuts() {
       if (dom.shortcutsDialog?.open) return;
       if (state.activeVenueKey) {
         closeDetailDrawer();
+        e.preventDefault();
+      } else if (dom.gamesListDrawer && !dom.gamesListDrawer.classList.contains('hidden')) {
+        closeGamesListDrawer();
         e.preventDefault();
       } else if (state.sidebarOpen) {
         setSidebarOpen(false);

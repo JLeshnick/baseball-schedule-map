@@ -5,7 +5,7 @@
 //
 // Bump CACHE_VERSION when changing the shell list. test/sw.test.js verifies the list matches.
 
-const CACHE_VERSION = 'v4';
+const CACHE_VERSION = 'v5';
 const SHELL_CACHE = `shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `runtime-${CACHE_VERSION}`;
 
@@ -28,7 +28,10 @@ const RUNTIME_HOSTS = new Set(['www.mlbstatic.com']);
 
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(SHELL_CACHE).then(cache => cache.addAll(SHELL_FILES)).then(() => self.skipWaiting())
+    caches
+      .open(SHELL_CACHE)
+      .then(cache => cache.addAll(SHELL_FILES.map(u => new Request(u, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -58,7 +61,7 @@ const NETWORK_FIRST_PATHS = new Set(['/', '/index.html', '/styles.css', '/app.js
 async function networkFirst(request, cacheName, fallbackKey = null) {
   const cache = await caches.open(cacheName);
   try {
-    const response = await fetch(request);
+    const response = await fetch(request, { cache: 'no-cache' });
     if (response && response.ok) {
       cache.put(fallbackKey || request, response.clone());
     }

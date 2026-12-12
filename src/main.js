@@ -1,7 +1,7 @@
 import { dom } from './state.js';
 import { html, setHtml } from './utils.js';
 import { applyUrlState } from './url.js';
-import { bindKeyboardShortcuts, SHORTCUTS, updateStaleBanner, updateFreshnessLabel } from './ui.js';
+import { bindKeyboardShortcuts, SHORTCUTS, updateStaleBanner } from './ui.js';
 import { bindDrawerSwipe } from './detail.js';
 import { startLiveRefresh } from './api.js';
 import { loadEnabledLevels } from './schedule.js';
@@ -82,6 +82,13 @@ export function cacheDomReferences() {
   dom.detailBody = document.getElementById('detail-body');
   dom.btnDetailClose = document.getElementById('btn-detail-close');
 
+  dom.btnGamesList = document.getElementById('btn-games-list');
+  dom.gamesListDrawer = document.getElementById('games-list-drawer');
+  dom.gamesListTitle = document.getElementById('games-list-title');
+  dom.gamesListSub = document.getElementById('games-list-sub');
+  dom.gamesListBody = document.getElementById('games-list-body');
+  dom.btnGamesListClose = document.getElementById('btn-games-list-close');
+
   dom.phaseBadge = document.getElementById('phase-badge');
   dom.specialDayTag = document.getElementById('special-day-tag');
   dom.timelineLegend = document.getElementById('timeline-legend');
@@ -98,6 +105,7 @@ export function cacheDomReferences() {
   dom.scrubberHistogram = document.getElementById('scrubber-histogram');
   dom.dateSlider = document.getElementById('date-slider');
   dom.datePicker = document.getElementById('date-picker');
+  dom.btnJumpToday = document.getElementById('btn-jump-today');
   dom.btnPrevDay = document.getElementById('btn-prev-day');
   dom.btnNextDay = document.getElementById('btn-next-day');
   dom.btnPlayPause = document.getElementById('btn-play-pause');
@@ -162,13 +170,11 @@ export function init() {
   bindKeyboardShortcuts();
   bindDrawerSwipe();
   renderShortcutsList();
-  updateFreshnessLabel();
 
   // A deep-linked season must be honoured even if it has no games; otherwise fall back to last year
   loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: !fromUrl.season, preferResetDate: !fromUrl.date })
     .then(() => {
       updateStaleBanner();
-      updateFreshnessLabel();
       startLiveRefresh();
     });
   registerServiceWorker();

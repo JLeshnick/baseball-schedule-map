@@ -1,16 +1,17 @@
 import { CACHE_PREFIX, state } from './state.js';
-import { MLB_TEAMS, TEAM_BY_ID, SPECIAL_VENUE_COORDS } from './teams.js';
+import { MLB_TEAMS, TEAM_BY_ID, SPECIAL_VENUE_COORDS, LEVEL_BY_ID } from './teams.js';
 import { getLevelLabel, getTodayYMD } from './utils.js';
 import { renderCurrentDate } from './markers.js';
 import { isLiveGame, isFinalGame, isPostponedOrCancelled, getVisibleGamesForDate } from './schedule.js';
-import { updateFreshnessLabel, updateStaleBanner } from './ui.js';
+import { updateStaleBanner } from './ui.js';
+import { refreshActiveDrawerDetails } from './detail.js';
 
 // --------------------------------------------------------------------------
 // 4. Caching & Multi-Level MLB Stats API Fetching (Zero API Keys)
 // --------------------------------------------------------------------------
 const SCHEDULE_FIELDS = [
-  'dates', 'date', 'games', 'gamePk', 'gameType', 'gameDate', 'doubleHeader', 'gameNumber',
-  'description', 'seriesDescription', 'rescheduleDate', 'rescheduledFrom',
+  'dates', 'date', 'games', 'gamePk', 'gameType', 'gameDate', 'dayNight', 'doubleHeader', 'gameNumber',
+  'seriesGameNumber', 'gamesInSeries', 'description', 'seriesDescription', 'rescheduleDate', 'rescheduledFrom',
   'status', 'startTimeTBD', 'abstractGameState', 'statusCode', 'detailedState', 'reason',
   'teams', 'away', 'home', 'score', 'isWinner', 'leagueRecord', 'wins', 'losses',
   'team', 'id', 'name', 'abbreviation', 'parentOrgId', 'parentOrgName', 'league', 'division',
@@ -75,17 +76,32 @@ export function writeLocalCache(season, sportId, normalized) {
   try {
     localStorage.setItem(key, serialized);
   } catch {
-    // Evict older cached level entries and retry once
+    // Evict oldest cached level entries one by one (LRU by fetchedAt) until it fits
     try {
       const entries = [];
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
         if (k && (k.startsWith(CACHE_PREFIX) || k.startsWith('mlb_sched_map_v1_')) && k !== key) {
-          entries.push(k);
+          let fetchedAt = 0;
+          try {
+            const parsed = JSON.parse(localStorage.getItem(k) || '');
+            fetchedAt = Number(parsed?.fetchedAt) || 0;
+          } catch {
+            fetchedAt = 0;
+          }
+          entries.push({ k, fetchedAt });
         }
       }
-      entries.forEach(k => localStorage.removeItem(k));
-      localStorage.setItem(key, serialized);
+      entries.sort((a, b) => a.fetchedAt - b.fetchedAt);
+      for (const entry of entries) {
+        localStorage.removeItem(entry.k);
+        try {
+          localStorage.setItem(key, serialized);
+          return;
+        } catch {
+          // Keep evicting until space is freed
+        }
+      }
     } catch {
       // In-memory cache still keeps scrubbing instantaneous
     }
@@ -243,6 +259,7 @@ export async function normalizeSchedulePayload(season, sportId, rawJson) {
         sp: sportId,
         gt: g.gameType || 'R',
         dt: g.gameDate || '',
+        dn: g.dayNight || '',
         tba: Boolean(g.status?.startTimeTBD),
         abs: g.status?.abstractGameState || 'Preview',
         sc: g.status?.statusCode || 'S',
@@ -252,6 +269,8 @@ export async function normalizeSchedulePayload(season, sportId, rawJson) {
         rescheduledFrom: g.rescheduledFrom || '',
         dh: g.doubleHeader && g.doubleHeader !== 'N' ? g.doubleHeader : '',
         gnum: g.gameNumber || 1,
+        sgn: typeof g.seriesGameNumber === 'number' ? g.seriesGameNumber : 0,
+        gis: typeof g.gamesInSeries === 'number' ? g.gamesInSeries : 0,
         desc: g.description || g.seriesDescription || '',
         league: homeInfo.leagueName || '',
         away: {
@@ -432,7 +451,9 @@ export async function fetchLevelSchedule(season, sportId, { forceRefresh = false
   }
 
   const promise = (async () => {
-    const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}&season=${encodeURIComponent(season)}&hydrate=team,venue(location)&fields=${SCHEDULE_FIELDS}`;
+    const leagueId = LEVEL_BY_ID.get(sportId)?.leagueId;
+    const leagueParam = leagueId ? `&leagueId=${encodeURIComponent(leagueId)}` : '';
+    const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}${leagueParam}&season=${encodeURIComponent(season)}&hydrate=team,venue(location)&fields=${SCHEDULE_FIELDS}`;
     try {
       const json = await fetchJsonWithRetry(url);
       const normalized = await normalizeSchedulePayload(season, sportId, json);
@@ -469,7 +490,9 @@ export async function refreshScheduleDate(season, sportId, ymd) {
   const cached = state.levelCache.get(key);
   if (!cached) return null;
 
-  const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}&startDate=${ymd}&endDate=${ymd}&hydrate=team,venue(location)&fields=${SCHEDULE_FIELDS}`;
+  const leagueId = LEVEL_BY_ID.get(sportId)?.leagueId;
+  const leagueParam = leagueId ? `&leagueId=${encodeURIComponent(leagueId)}` : '';
+  const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}${leagueParam}&startDate=${ymd}&endDate=${ymd}&hydrate=team,venue(location)&fields=${SCHEDULE_FIELDS}`;
   const json = await fetchJsonWithRetry(url, { retries: 1 });
   const fresh = await normalizeSchedulePayload(season, sportId, json);
 
@@ -515,9 +538,9 @@ export async function liveRefreshTick({ force = false } = {}) {
     if (state.selectedDate === ymd && state.season === season) {
       state.usingStaleData = false;
       renderCurrentDate();
+      refreshActiveDrawerDetails();
     }
     updateStaleBanner();
-    updateFreshnessLabel();
   } catch {
     // Keep showing what we have; the next tick will try again.
   } finally {
@@ -525,16 +548,24 @@ export async function liveRefreshTick({ force = false } = {}) {
   }
 }
 
+function onVisibilityChange() {
+  if (!document.hidden) liveRefreshTick();
+}
+
+function onOnline() {
+  liveRefreshTick({ force: true });
+}
+
 export function startLiveRefresh() {
   stopLiveRefresh();
   timerId = setInterval(() => liveRefreshTick(), LIVE_INTERVAL_MS);
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) liveRefreshTick();
-  });
-  window.addEventListener('online', () => liveRefreshTick({ force: true }));
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('online', onOnline);
 }
 
 export function stopLiveRefresh() {
   clearInterval(timerId);
   timerId = null;
+  document.removeEventListener('visibilitychange', onVisibilityChange);
+  window.removeEventListener('online', onOnline);
 }

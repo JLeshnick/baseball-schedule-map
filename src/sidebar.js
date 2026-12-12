@@ -1,6 +1,6 @@
 import { LEVELS, MLB_TEAMS, DIVISIONS_ORDER } from './teams.js';
 import { state, dom, view } from './state.js';
-import { getTeamAccentColor, getLevelCode, html, setHtml } from './utils.js';
+import { getTeamAccentColor, getLevelCode, html, raw, setHtml } from './utils.js';
 import { cacheKey } from './api.js';
 import { toggleLevel, isTeamSelected, isPostponedOrCancelled } from './schedule.js';
 import { renderTimelineDecorations } from './scrubber.js';
@@ -35,6 +35,26 @@ function clearMilbOverridesForOrgs(orgIds) {
   }
 }
 
+const TRACE_ICON_SVG = raw(
+  `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19h5a3.5 3.5 0 0 0 0-7h-3a3.5 3.5 0 0 1 0-7h5"/></svg>`
+);
+
+function bindTraceButtons(container) {
+  container.querySelectorAll('.team-trace-btn[data-trace-key]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      const key = btn.dataset.traceKey;
+      const next = state.fullSeasonRouteTeamKey === key ? '' : key;
+      state.fullSeasonRouteTeamKey = next;
+      if (dom.selectFullSeasonRoute) dom.selectFullSeasonRoute.value = next;
+      syncFilterUI();
+      renderTimelineDecorations();
+      renderCurrentDate();
+    });
+  });
+}
+
 export function buildOrgSidebarList() {
   const listHtml = DIVISIONS_ORDER.map(leagueBlock => {
     const divHtml = leagueBlock.divisions.map(divName => {
@@ -48,6 +68,7 @@ export function buildOrgSidebarList() {
           <span class="team-row-text">
             <span class="team-row-name">${team.name}</span>
           </span>
+          <button type="button" class="team-trace-btn" data-trace-key="1_${team.id}" title="Trace ${team.shortName} full-season route" aria-label="Trace ${team.name} full-season route">${TRACE_ICON_SVG}</button>
           <span class="team-status-tag" data-org-status="${team.id}">Off</span>
         </label>
       `);
@@ -98,6 +119,7 @@ export function buildOrgSidebarList() {
     });
   });
 
+  bindTraceButtons(dom.sidebarDivisions);
   syncFilterUI();
 }
 
@@ -149,6 +171,7 @@ export function rebuildMilbSidebarList() {
                 <span class="team-row-name">${club.name}</span>
                 <span class="team-row-sub">${sub}</span>
               </span>
+              <button type="button" class="team-trace-btn ${state.fullSeasonRouteTeamKey === `${lvl.id}_${club.id}` ? 'is-active' : ''}" data-trace-key="${lvl.id}_${club.id}" title="Trace ${club.name} full-season route" aria-label="Trace ${club.name} full-season route">${TRACE_ICON_SVG}</button>
               <span class="team-status-tag" data-milb-status="${club.id}">Off</span>
             </label>
           `;
@@ -181,6 +204,7 @@ export function rebuildMilbSidebarList() {
     });
   });
 
+  bindTraceButtons(dom.sidebarMilbList);
   applySidebarSearch();
 }
 
@@ -232,6 +256,7 @@ export function setSidebarTab(tab) {
   dom.orgQuickActions.classList.toggle('hidden', !isOrgs);
   dom.milbQuickActions.classList.toggle('hidden', isOrgs);
 
+  bindTraceButtons(dom.sidebarMilbList);
   applySidebarSearch();
 }
 
@@ -279,6 +304,12 @@ export function syncFilterUI() {
     const allIn = leagueTeams.every(t => state.selectedOrgs.has(t.id));
     const btn = league === 'AL' ? dom.btnToggleAL : dom.btnToggleNL;
     btn.classList.toggle('is-active', allIn);
+  });
+
+  document.querySelectorAll('.team-trace-btn[data-trace-key]').forEach(btn => {
+    const active = state.fullSeasonRouteTeamKey === btn.dataset.traceKey;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
   });
 
   if (state.activeDates.length > 0) {

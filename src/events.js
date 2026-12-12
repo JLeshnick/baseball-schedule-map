@@ -3,11 +3,11 @@ import { state, dom, view } from './state.js';
 import { applyUrlState } from './url.js';
 import { html, setHtml } from './utils.js';
 import { cacheKey } from './api.js';
-import { loadEnabledLevels, toggleLevel, setLevelsPreset, rebuildActiveDateRange } from './schedule.js';
+import { loadEnabledLevels, toggleLevel, setLevelsPreset, rebuildActiveDateRange, pickDefaultDate } from './schedule.js';
 import { renderTimelineDecorations, setDateByIndex, setDateByYMD, stopTimelapse, toggleTimelapse, setPlaySpeed, jumpToNextGameDay } from './scrubber.js';
 import { setMarkerSize, applyTheme, setMapStyle, resetMapView } from './map.js';
 import { renderTravelRoutes, renderCurrentDate } from './markers.js';
-import { closeDetailDrawer } from './detail.js';
+import { closeDetailDrawer, toggleGamesListDrawer, closeGamesListDrawer } from './detail.js';
 import { applySidebarSearch, setSidebarMainTab, setSidebarTab, syncFilterUI, setSidebarOpen, syncLevelControlsUI } from './sidebar.js';
 import { openShortcutsHelp, showToast } from './ui.js';
 
@@ -231,10 +231,13 @@ export function bindEvents() {
   dom.btnClearTracing?.addEventListener('click', () => {
     state.fullSeasonRouteTeamKey = '';
     if (dom.selectFullSeasonRoute) dom.selectFullSeasonRoute.value = '';
+    syncFilterUI();
     renderTimelineDecorations();
     renderCurrentDate();
   });
   dom.btnDetailClose.addEventListener('click', closeDetailDrawer);
+  dom.btnGamesList?.addEventListener('click', toggleGamesListDrawer);
+  dom.btnGamesListClose?.addEventListener('click', closeGamesListDrawer);
 
   // Org quick actions
   dom.btnSelectAll.addEventListener('click', () => {
@@ -290,6 +293,7 @@ export function bindEvents() {
 
   dom.selectFullSeasonRoute.addEventListener('change', () => {
     state.fullSeasonRouteTeamKey = dom.selectFullSeasonRoute.value;
+    syncFilterUI();
     renderTimelineDecorations();
     renderCurrentDate();
   });
@@ -323,6 +327,12 @@ export function bindEvents() {
   dom.datePicker.addEventListener('change', () => {
     stopTimelapse();
     if (dom.datePicker.value) setDateByYMD(dom.datePicker.value);
+  });
+
+  dom.btnJumpToday?.addEventListener('click', () => {
+    stopTimelapse();
+    const target = pickDefaultDate(state.activeDates);
+    if (target) setDateByYMD(target);
   });
 
   dom.btnPrevDay.addEventListener('click', () => {

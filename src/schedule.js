@@ -5,7 +5,7 @@ import { cacheKey, fetchLevelSchedule } from './api.js';
 import { renderTimelineDecorations, stopTimelapse } from './scrubber.js';
 import { renderCurrentDate } from './markers.js';
 import { syncLevelControlsUI, rebuildMilbSidebarList } from './sidebar.js';
-import { showLoading, hideLoading, showError, hideError, updateStaleBanner, updateFreshnessLabel } from './ui.js';
+import { showLoading, hideLoading, showError, hideError, updateStaleBanner } from './ui.js';
 import { populateFullSeasonRouteSelect } from './events.js';
 
 // --------------------------------------------------------------------------
@@ -25,6 +25,8 @@ export function isTeamSelected(teamId, sportId, parentOrgId) {
 }
 
 export function isDayGame(game) {
+  if (game?.dn === 'day') return true;
+  if (game?.dn === 'night') return false;
   if (!game?.dt || game.tba) return null;
   const d = new Date(game.dt);
   if (Number.isNaN(d.getTime()) || d.getUTCMinutes() === 33) return null;
@@ -249,7 +251,7 @@ export async function loadEnabledLevels({ forceRefresh = false, allowSeasonFallb
 
     // If upcoming season has zero games published yet, fall back to previous year
     const totalDates = results.reduce((sum, s) => sum + Object.keys(s.gamesByDate).length, 0);
-    if (totalDates === 0 && allowSeasonFallback && state.season > 2025) {
+    if (totalDates === 0 && allowSeasonFallback && state.season > 2005) {
       targetLevels.forEach(id => state.loadingLevels.delete(id));
       state.season = state.season - 1;
       dom.seasonSelect.value = String(state.season);
@@ -263,7 +265,6 @@ export async function loadEnabledLevels({ forceRefresh = false, allowSeasonFallb
     rebuildActiveDateRange({ preferResetDate });
     hideLoading();
     updateStaleBanner();
-    updateFreshnessLabel();
     renderCurrentDate();
   } catch (err) {
     targetLevels.forEach(id => state.loadingLevels.delete(id));

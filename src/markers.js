@@ -2,12 +2,12 @@ import { scheduleUrlSync } from './url.js';
 import { announce } from './ui.js';
 import { MLB_TEAMS, TEAM_BY_ID } from './teams.js';
 import { REGULAR_GAME_TYPES, state, dom, view } from './state.js';
-import { formatDisplayDate, formatLocalFirstPitch, teamLogoUrl, getTeamAccentColor, getLevelCode, html, raw, setHtml, clearHtml } from './utils.js';
+import { formatDisplayDate, formatLocalFirstPitch, getTodayYMD, teamLogoUrl, getTeamAccentColor, getLevelCode, html, raw, setHtml, clearHtml } from './utils.js';
 import { cacheKey } from './api.js';
-import { getLoadedSchedulesForEnabledLevels, getVisibleGamesForDate, isTeamSelected, isGameMatchingFilter, isPostponedOrCancelled, isLiveGame, isFinalGame, isRemoteInternationalCoords, detectDayPhase } from './schedule.js';
+import { getLoadedSchedulesForEnabledLevels, getVisibleGamesForDate, isTeamSelected, isGameMatchingFilter, isPostponedOrCancelled, isLiveGame, isFinalGame, isRemoteInternationalCoords, detectDayPhase, pickDefaultDate } from './schedule.js';
 import { updateFocusedTeamLegend } from './scrubber.js';
 import { getEffectiveMarkerScale } from './map.js';
-import { openDetailDrawer, closeDetailDrawer, renderDetailDrawerContent } from './detail.js';
+import { openDetailDrawer, closeDetailDrawer, renderDetailDrawerContent, renderGamesListContent } from './detail.js';
 import { updateSidebarDailyStatuses } from './sidebar.js';
 
 export function buildLogoImgHtml(teamId, abbr, sizeClass = 'marker-logo-img') {
@@ -262,8 +262,12 @@ export function renderFullSeasonSingleTeamRoute(teamKey) {
   }
 
   const trips = stops.length - 1;
-  dom.fullRouteMeta.textContent = `${trips} ${trips === 1 ? 'trip' : 'trips'} · ~${Math.round(totalMiles).toLocaleString()} mi`;
+  const metaText = `${trips} ${trips === 1 ? 'trip' : 'trips'} · ~${Math.round(totalMiles).toLocaleString()} mi`;
+  dom.fullRouteMeta.textContent = metaText;
   dom.fullRouteMeta.classList.remove('hidden');
+  if (dom.statusTracingText && teamInfo?.name) {
+    dom.statusTracingText.textContent = `Tracing: ${teamInfo.name} · ${metaText}`;
+  }
 }
 
 export function renderTravelRoutes() {
@@ -394,6 +398,13 @@ export function renderCurrentDate() {
   dom.selectedDateLabel.textContent = formatDisplayDate(ymd);
   dom.btnPrevDay.disabled = state.selectedDateIndex <= 0;
   dom.btnNextDay.disabled = state.selectedDateIndex >= state.activeDates.length - 1;
+
+  if (dom.btnJumpToday) {
+    const todayInSeason = state.activeDates.includes(getTodayYMD());
+    const defaultTarget = pickDefaultDate(state.activeDates);
+    dom.btnJumpToday.textContent = todayInSeason ? 'Today' : 'Opening Day';
+    dom.btnJumpToday.disabled = !defaultTarget || ymd === defaultTarget;
+  }
 
   // Phase & special-day label (hide generic "Regular season" to reduce noise)
   const phase = detectDayPhase(ymd, allDayGames);
@@ -623,6 +634,10 @@ export function renderCurrentDate() {
     else closeDetailDrawer();
   }
 
+  if (dom.gamesListDrawer && !dom.gamesListDrawer.classList.contains('hidden')) {
+    renderGamesListContent();
+  }
+
   updateOutOfViewChips();
   scheduleUrlSync();
 }
@@ -674,7 +689,13 @@ export function repositionExistingMarkers() {
 
     if (pos.showLeader) {
       if (record.leaderLine && record.anchorDot) {
+        const color = getLeaderColor(record.spec, defaultColor);
         record.leaderLine.setLatLngs([[record.spec.lat, record.spec.lng], [pos.lat, pos.lng]]);
+        record.leaderLine.setStyle({ color });
+        record.anchorDot.setStyle({
+          color,
+          fillColor: state.theme === 'dark' ? '#09090b' : '#ffffff'
+        });
       } else {
         const created = createLeaderForRecord(record.spec, pos, defaultColor);
         record.leaderLine = created.leaderLine;

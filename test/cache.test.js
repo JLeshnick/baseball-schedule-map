@@ -75,11 +75,13 @@ test('TTL: past seasons live longest, current season is short', () => {
   assert.ok(getCacheTTLMs(y + 1) > getCacheTTLMs(y));
 });
 
-test('quota exceeded: evicts other cached levels, then stores the new one', () => {
-  writeLocalCache(2026, 11, sched());
-  writeLocalCache(2026, 12, sched());
+test('quota exceeded: evicts oldest cached level first (LRU) and keeps newer entries', () => {
+  const now = Date.now();
+  writeLocalCache(2026, 11, sched(now - 5000));
+  writeLocalCache(2026, 12, sched(now - 1000));
   globalThis.__quotaFull = true; // store is "full" at 2 entries
-  assert.doesNotThrow(() => writeLocalCache(2026, 13, sched()));
+  assert.doesNotThrow(() => writeLocalCache(2026, 13, sched(now)));
   assert.ok(readLocalCache(2026, 13), 'new entry stored after eviction');
-  assert.equal(readLocalCache(2026, 11), null, 'older entries evicted');
+  assert.equal(readLocalCache(2026, 11), null, 'oldest entry evicted');
+  assert.ok(readLocalCache(2026, 12), 'newer entry preserved');
 });

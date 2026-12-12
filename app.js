@@ -13,7 +13,7 @@
     { id: 13, code: 'A+',  label: 'High-A' },
     { id: 14, code: 'A',   label: 'Single-A' },
     { id: 51, code: 'WBC', label: 'World Baseball Classic' },
-    { id: 17, code: 'AFL', label: 'Arizona Fall League' }
+    { id: 17, code: 'AFL', label: 'Arizona Fall League', leagueId: 119 }
   ];
 
   const LEVEL_BY_ID = new Map(LEVELS.map(l => [l.id, l]));
@@ -442,16 +442,6 @@
     }).format(d);
   }
 
-  function getLocalTimeZoneShort() {
-    try {
-      const parts = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' }).formatToParts(new Date());
-      const tz = parts.find(p => p.type === 'timeZoneName');
-      return tz ? tz.value : '';
-    } catch {
-      return '';
-    }
-  }
-
   function teamLogoUrl(teamId) {
     return `https://www.mlbstatic.com/team-logos/${teamId}.svg`;
   }
@@ -688,26 +678,24 @@
     return snap;
   }
 
-  /** Apply a decoded URL state onto app state + form controls. Call once during init, before the first load. */
+  /** Apply a decoded URL state onto app state + form controls. Resets omitted params to defaults so popstate works cleanly. */
   function applyUrlState(search = window.location.search) {
     const u = decodeUrlState(search);
 
-    if (u.season) state.season = u.season;
-    if (u.levels) state.enabledLevels = new Set(u.levels);
-    if (u.orgs) state.selectedOrgs = new Set(u.orgs);
-    if (u.team) state.fullSeasonRouteTeamKey = u.team;
-    if (u.milb) state.milbOverrides = new Map(u.milb);
-    if (u.venue) state.pendingUrlVenueKey = u.venue;
-    if (u.dn) state.dayNightFilter = u.dn;
-    if (u.full) state.includeFullCalendar = true;
-    if (u.travel) state.showTravelRoutes = true;
-    if (u.offday) state.showOffDayTeams = true;
-    if (u.dim) state.dimUnselected = true;
-    if (u.date) state.pendingUrlDate = u.date;
-    if (u.map) {
-      state.pendingMapView = u.map;
-      state.mapMovedByUser = true;
-    }
+    state.season = u.season || getInitialSeason();
+    state.enabledLevels = new Set(u.levels || [1]);
+    state.selectedOrgs = new Set(u.orgs ?? ALL_ORG_IDS);
+    state.fullSeasonRouteTeamKey = u.team || '';
+    state.milbOverrides = new Map(u.milb || []);
+    state.pendingUrlVenueKey = u.venue || null;
+    state.dayNightFilter = u.dn || 'all';
+    state.includeFullCalendar = Boolean(u.full);
+    state.showTravelRoutes = Boolean(u.travel);
+    state.showOffDayTeams = Boolean(u.offday);
+    state.dimUnselected = Boolean(u.dim);
+    state.pendingUrlDate = u.date || null;
+    state.pendingMapView = u.map || null;
+    state.mapMovedByUser = Boolean(u.map);
 
     if (dom.toggleFullCalendar) dom.toggleFullCalendar.checked = state.includeFullCalendar;
     if (dom.toggleTravelRoutes) dom.toggleTravelRoutes.checked = state.showTravelRoutes;
@@ -742,6 +730,7 @@
   let returnFocusEl = null;
 
   function openDetailDrawer(group) {
+    closeGamesListDrawer();
     const wasOpen = !dom.detailDrawer.classList.contains('hidden');
     if (!wasOpen) returnFocusEl = document.activeElement;
     state.activeVenueKey = group.key;
@@ -779,6 +768,21 @@
           });
       }
     }
+  }
+
+  function refreshActiveDrawerDetails() {
+    if (!state.activeVenueKey || dom.detailDrawer?.classList.contains('hidden')) return;
+    const active = state.currentRenderedVenues.find(v => v.key === state.activeVenueKey);
+    if (!active || active.type !== 'game' || !active.entries?.length) return;
+    const pks = active.entries.map(e => e.game.pk).filter(Boolean);
+    if (pks.length === 0) return;
+    fetchGameDetails(pks)
+      .then(() => {
+        if (state.activeVenueKey === active.key) renderDetailDrawerContent(active);
+      })
+      .catch(() => {
+        // Best-effort refresh
+      });
   }
 
   function closeDetailDrawer() {
@@ -888,6 +892,9 @@
       if (g.home.rec) homeMetaParts.push(g.home.rec);
 
       const notes = [];
+      if (g.sgn > 0 && g.gis > 1) {
+        notes.push(`Game ${g.sgn} of ${g.gis}`);
+      }
       if (g.desc && g.desc !== primaryType && !g.desc.toLowerCase().includes('regular season')) {
         notes.push(g.desc);
       }
@@ -1051,6 +1058,109 @@
     grab.addEventListener('pointerup', end);
     grab.addEventListener('pointercancel', end);
   }
+
+  // --------------------------------------------------------------------------
+  // 8b. Toggleable "Games Today" List Drawer
+  // --------------------------------------------------------------------------
+  function openGamesListDrawer() {
+    if (!dom.gamesListDrawer) return;
+    closeDetailDrawer();
+    renderGamesListContent();
+    dom.gamesListDrawer.classList.remove('hidden');
+    dom.gamesListDrawer.parentElement?.classList.add('has-detail-open');
+    dom.btnGamesList?.setAttribute('aria-expanded', 'true');
+    dom.gamesListDrawer.focus({ preventScroll: true });
+  }
+
+  function closeGamesListDrawer() {
+    if (!dom.gamesListDrawer || dom.gamesListDrawer.classList.contains('hidden')) return;
+    dom.gamesListDrawer.classList.add('hidden');
+    if (dom.detailDrawer?.classList.contains('hidden')) {
+      dom.gamesListDrawer.parentElement?.classList.remove('has-detail-open');
+    }
+    dom.btnGamesList?.setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleGamesListDrawer() {
+    if (!dom.gamesListDrawer) return;
+    if (dom.gamesListDrawer.classList.contains('hidden')) openGamesListDrawer();
+    else closeGamesListDrawer();
+  }
+
+  function renderGamesListContent() {
+    if (!dom.gamesListDrawer || !dom.gamesListBody) return;
+    const rows = [];
+    for (const grp of state.currentRenderedVenues) {
+      if (grp.type !== 'game') continue;
+      for (const entry of grp.entries) {
+        if (entry.dimmed) continue;
+        rows.push({ grp, g: entry.game });
+      }
+    }
+
+    const rank = g => {
+      if (isLiveGame(g)) return 0;
+      if (!isFinalGame(g) && !isPostponedOrCancelled(g)) return 1;
+      if (isFinalGame(g)) return 2;
+      return 3;
+    };
+    rows.sort((a, b) => rank(a.g) - rank(b.g) || a.g.sp - b.g.sp || (a.g.dt || '').localeCompare(b.g.dt || ''));
+
+    if (dom.gamesListTitle) {
+      dom.gamesListTitle.textContent = `${rows.length} ${rows.length === 1 ? 'game' : 'games'}`;
+    }
+    if (dom.gamesListSub) {
+      dom.gamesListSub.textContent = state.selectedDate ? formatDisplayDate(state.selectedDate) : '';
+    }
+
+    if (rows.length === 0) {
+      setHtml(dom.gamesListBody, html`<div class="empty-sidebar-note"><p>No matching games on this date.</p></div>`);
+      return;
+    }
+
+    const showLevel = state.enabledLevels.size > 1;
+    setHtml(dom.gamesListBody, html`${rows.map(({ grp, g }) => {
+      const live = isLiveGame(g);
+      const final = isFinalGame(g);
+      const ppd = isPostponedOrCancelled(g);
+      const showScore = (live || final) && g.away.score !== null && g.home.score !== null;
+      const statusText = ppd ? 'PPD' : (live ? 'Live' : (final ? 'Final' : formatLocalFirstPitch(g.dt, g.tba)));
+      const statusCls = live ? 'st-live' : (ppd ? 'st-postponed' : '');
+      const scoreText = showScore ? `${g.away.score}–${g.home.score}` : '@';
+
+      return html`
+        <button type="button" class="games-list-row" data-venue-key="${grp.key}">
+          <span class="games-list-matchup">
+            ${showLevel ? html`<span class="detail-badge badge-level">${getLevelCode(g.sp)}</span>` : ''}
+            <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.away.id, g.away.abbr, 'team-mini-logo')}</span>
+            <span class="games-list-abbr">${g.away.abbr}</span>
+            <span class="games-list-score">${scoreText}</span>
+            <span class="games-list-abbr">${g.home.abbr}</span>
+            <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.home.id, g.home.abbr, 'team-mini-logo')}</span>
+          </span>
+          <span class="games-list-meta">
+            <span class="game-status-text ${statusCls}">${statusText}</span>
+            <span class="games-list-venue">${grp.venue.city || grp.venue.name}</span>
+          </span>
+        </button>
+      `;
+    })}`);
+
+    dom.gamesListBody.querySelectorAll('.games-list-row').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const grp = state.currentRenderedVenues.find(v => v.key === btn.dataset.venueKey);
+        if (!grp) return;
+        closeGamesListDrawer();
+        if (view.map && grp.venue?.lat != null && grp.venue?.lng != null) {
+          const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          const targetZoom = Math.max(view.map.getZoom(), 6);
+          if (reduced) view.map.setView([grp.venue.lat, grp.venue.lng], targetZoom, { animate: false });
+          else view.map.flyTo([grp.venue.lat, grp.venue.lng], targetZoom, { duration: 0.55 });
+        }
+        openDetailDrawer(grp);
+      });
+    });
+  }
   // --- src/map.js ---
   function getEffectiveMarkerScale() {
     const base = MARKER_SIZE_SCALES[state.markerSize] || 1.0;
@@ -1100,7 +1210,10 @@
     syncMarkerSizeUI();
     applyMarkerScale();
 
-    view.map.on('click', () => closeDetailDrawer());
+    view.map.on('click', () => {
+      closeDetailDrawer();
+      closeGamesListDrawer();
+    });
     view.map.on('moveend', () => {
       updateOutOfViewChips();
       if (view.suppressNextMoveEnd) {
@@ -1262,6 +1375,26 @@
     }
   }
 
+  const TRACE_ICON_SVG = raw(
+    `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19h5a3.5 3.5 0 0 0 0-7h-3a3.5 3.5 0 0 1 0-7h5"/></svg>`
+  );
+
+  function bindTraceButtons(container) {
+    container.querySelectorAll('.team-trace-btn[data-trace-key]').forEach(btn => {
+      btn.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        const key = btn.dataset.traceKey;
+        const next = state.fullSeasonRouteTeamKey === key ? '' : key;
+        state.fullSeasonRouteTeamKey = next;
+        if (dom.selectFullSeasonRoute) dom.selectFullSeasonRoute.value = next;
+        syncFilterUI();
+        renderTimelineDecorations();
+        renderCurrentDate();
+      });
+    });
+  }
+
   function buildOrgSidebarList() {
     const listHtml = DIVISIONS_ORDER.map(leagueBlock => {
       const divHtml = leagueBlock.divisions.map(divName => {
@@ -1275,6 +1408,7 @@
             <span class="team-row-text">
               <span class="team-row-name">${team.name}</span>
             </span>
+            <button type="button" class="team-trace-btn" data-trace-key="1_${team.id}" title="Trace ${team.shortName} full-season route" aria-label="Trace ${team.name} full-season route">${TRACE_ICON_SVG}</button>
             <span class="team-status-tag" data-org-status="${team.id}">Off</span>
           </label>
         `);
@@ -1325,6 +1459,7 @@
       });
     });
 
+    bindTraceButtons(dom.sidebarDivisions);
     syncFilterUI();
   }
 
@@ -1376,6 +1511,7 @@
                   <span class="team-row-name">${club.name}</span>
                   <span class="team-row-sub">${sub}</span>
                 </span>
+                <button type="button" class="team-trace-btn ${state.fullSeasonRouteTeamKey === `${lvl.id}_${club.id}` ? 'is-active' : ''}" data-trace-key="${lvl.id}_${club.id}" title="Trace ${club.name} full-season route" aria-label="Trace ${club.name} full-season route">${TRACE_ICON_SVG}</button>
                 <span class="team-status-tag" data-milb-status="${club.id}">Off</span>
               </label>
             `;
@@ -1408,6 +1544,7 @@
       });
     });
 
+    bindTraceButtons(dom.sidebarMilbList);
     applySidebarSearch();
   }
 
@@ -1459,6 +1596,7 @@
     dom.orgQuickActions.classList.toggle('hidden', !isOrgs);
     dom.milbQuickActions.classList.toggle('hidden', isOrgs);
 
+    bindTraceButtons(dom.sidebarMilbList);
     applySidebarSearch();
   }
 
@@ -1506,6 +1644,12 @@
       const allIn = leagueTeams.every(t => state.selectedOrgs.has(t.id));
       const btn = league === 'AL' ? dom.btnToggleAL : dom.btnToggleNL;
       btn.classList.toggle('is-active', allIn);
+    });
+
+    document.querySelectorAll('.team-trace-btn[data-trace-key]').forEach(btn => {
+      const active = state.fullSeasonRouteTeamKey === btn.dataset.traceKey;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
     });
 
     if (state.activeDates.length > 0) {
@@ -1818,8 +1962,12 @@
     }
 
     const trips = stops.length - 1;
-    dom.fullRouteMeta.textContent = `${trips} ${trips === 1 ? 'trip' : 'trips'} · ~${Math.round(totalMiles).toLocaleString()} mi`;
+    const metaText = `${trips} ${trips === 1 ? 'trip' : 'trips'} · ~${Math.round(totalMiles).toLocaleString()} mi`;
+    dom.fullRouteMeta.textContent = metaText;
     dom.fullRouteMeta.classList.remove('hidden');
+    if (dom.statusTracingText && teamInfo?.name) {
+      dom.statusTracingText.textContent = `Tracing: ${teamInfo.name} · ${metaText}`;
+    }
   }
 
   function renderTravelRoutes() {
@@ -1950,6 +2098,13 @@
     dom.selectedDateLabel.textContent = formatDisplayDate(ymd);
     dom.btnPrevDay.disabled = state.selectedDateIndex <= 0;
     dom.btnNextDay.disabled = state.selectedDateIndex >= state.activeDates.length - 1;
+
+    if (dom.btnJumpToday) {
+      const todayInSeason = state.activeDates.includes(getTodayYMD());
+      const defaultTarget = pickDefaultDate(state.activeDates);
+      dom.btnJumpToday.textContent = todayInSeason ? 'Today' : 'Opening Day';
+      dom.btnJumpToday.disabled = !defaultTarget || ymd === defaultTarget;
+    }
 
     // Phase & special-day label (hide generic "Regular season" to reduce noise)
     const phase = detectDayPhase(ymd, allDayGames);
@@ -2179,6 +2334,10 @@
       else closeDetailDrawer();
     }
 
+    if (dom.gamesListDrawer && !dom.gamesListDrawer.classList.contains('hidden')) {
+      renderGamesListContent();
+    }
+
     updateOutOfViewChips();
     scheduleUrlSync();
   }
@@ -2230,7 +2389,13 @@
 
       if (pos.showLeader) {
         if (record.leaderLine && record.anchorDot) {
+          const color = getLeaderColor(record.spec, defaultColor);
           record.leaderLine.setLatLngs([[record.spec.lat, record.spec.lng], [pos.lat, pos.lng]]);
+          record.leaderLine.setStyle({ color });
+          record.anchorDot.setStyle({
+            color,
+            fillColor: state.theme === 'dark' ? '#09090b' : '#ffffff'
+          });
         } else {
           const created = createLeaderForRecord(record.spec, pos, defaultColor);
           record.leaderLine = created.leaderLine;
@@ -2563,8 +2728,8 @@
   // 4. Caching & Multi-Level MLB Stats API Fetching (Zero API Keys)
   // --------------------------------------------------------------------------
   const SCHEDULE_FIELDS = [
-    'dates', 'date', 'games', 'gamePk', 'gameType', 'gameDate', 'doubleHeader', 'gameNumber',
-    'description', 'seriesDescription', 'rescheduleDate', 'rescheduledFrom',
+    'dates', 'date', 'games', 'gamePk', 'gameType', 'gameDate', 'dayNight', 'doubleHeader', 'gameNumber',
+    'seriesGameNumber', 'gamesInSeries', 'description', 'seriesDescription', 'rescheduleDate', 'rescheduledFrom',
     'status', 'startTimeTBD', 'abstractGameState', 'statusCode', 'detailedState', 'reason',
     'teams', 'away', 'home', 'score', 'isWinner', 'leagueRecord', 'wins', 'losses',
     'team', 'id', 'name', 'abbreviation', 'parentOrgId', 'parentOrgName', 'league', 'division',
@@ -2629,17 +2794,32 @@
     try {
       localStorage.setItem(key, serialized);
     } catch {
-      // Evict older cached level entries and retry once
+      // Evict oldest cached level entries one by one (LRU by fetchedAt) until it fits
       try {
         const entries = [];
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i);
           if (k && (k.startsWith(CACHE_PREFIX) || k.startsWith('mlb_sched_map_v1_')) && k !== key) {
-            entries.push(k);
+            let fetchedAt = 0;
+            try {
+              const parsed = JSON.parse(localStorage.getItem(k) || '');
+              fetchedAt = Number(parsed?.fetchedAt) || 0;
+            } catch {
+              fetchedAt = 0;
+            }
+            entries.push({ k, fetchedAt });
           }
         }
-        entries.forEach(k => localStorage.removeItem(k));
-        localStorage.setItem(key, serialized);
+        entries.sort((a, b) => a.fetchedAt - b.fetchedAt);
+        for (const entry of entries) {
+          localStorage.removeItem(entry.k);
+          try {
+            localStorage.setItem(key, serialized);
+            return;
+          } catch {
+            // Keep evicting until space is freed
+          }
+        }
       } catch {
         // In-memory cache still keeps scrubbing instantaneous
       }
@@ -2797,6 +2977,7 @@
           sp: sportId,
           gt: g.gameType || 'R',
           dt: g.gameDate || '',
+          dn: g.dayNight || '',
           tba: Boolean(g.status?.startTimeTBD),
           abs: g.status?.abstractGameState || 'Preview',
           sc: g.status?.statusCode || 'S',
@@ -2806,6 +2987,8 @@
           rescheduledFrom: g.rescheduledFrom || '',
           dh: g.doubleHeader && g.doubleHeader !== 'N' ? g.doubleHeader : '',
           gnum: g.gameNumber || 1,
+          sgn: typeof g.seriesGameNumber === 'number' ? g.seriesGameNumber : 0,
+          gis: typeof g.gamesInSeries === 'number' ? g.gamesInSeries : 0,
           desc: g.description || g.seriesDescription || '',
           league: homeInfo.leagueName || '',
           away: {
@@ -2986,7 +3169,9 @@
     }
 
     const promise = (async () => {
-      const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}&season=${encodeURIComponent(season)}&hydrate=team,venue(location)&fields=${SCHEDULE_FIELDS}`;
+      const leagueId = LEVEL_BY_ID.get(sportId)?.leagueId;
+      const leagueParam = leagueId ? `&leagueId=${encodeURIComponent(leagueId)}` : '';
+      const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}${leagueParam}&season=${encodeURIComponent(season)}&hydrate=team,venue(location)&fields=${SCHEDULE_FIELDS}`;
       try {
         const json = await fetchJsonWithRetry(url);
         const normalized = await normalizeSchedulePayload(season, sportId, json);
@@ -3023,7 +3208,9 @@
     const cached = state.levelCache.get(key);
     if (!cached) return null;
 
-    const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}&startDate=${ymd}&endDate=${ymd}&hydrate=team,venue(location)&fields=${SCHEDULE_FIELDS}`;
+    const leagueId = LEVEL_BY_ID.get(sportId)?.leagueId;
+    const leagueParam = leagueId ? `&leagueId=${encodeURIComponent(leagueId)}` : '';
+    const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}${leagueParam}&startDate=${ymd}&endDate=${ymd}&hydrate=team,venue(location)&fields=${SCHEDULE_FIELDS}`;
     const json = await fetchJsonWithRetry(url, { retries: 1 });
     const fresh = await normalizeSchedulePayload(season, sportId, json);
 
@@ -3069,9 +3256,9 @@
       if (state.selectedDate === ymd && state.season === season) {
         state.usingStaleData = false;
         renderCurrentDate();
+        refreshActiveDrawerDetails();
       }
       updateStaleBanner();
-      updateFreshnessLabel();
     } catch {
       // Keep showing what we have; the next tick will try again.
     } finally {
@@ -3079,18 +3266,26 @@
     }
   }
 
+  function onVisibilityChange() {
+    if (!document.hidden) liveRefreshTick();
+  }
+
+  function onOnline() {
+    liveRefreshTick({ force: true });
+  }
+
   function startLiveRefresh() {
     stopLiveRefresh();
     timerId = setInterval(() => liveRefreshTick(), LIVE_INTERVAL_MS);
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) liveRefreshTick();
-    });
-    window.addEventListener('online', () => liveRefreshTick({ force: true }));
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('online', onOnline);
   }
 
   function stopLiveRefresh() {
     clearInterval(timerId);
     timerId = null;
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    window.removeEventListener('online', onOnline);
   }
   // --- src/events.js ---
   // --------------------------------------------------------------------------
@@ -3313,10 +3508,13 @@
     dom.btnClearTracing?.addEventListener('click', () => {
       state.fullSeasonRouteTeamKey = '';
       if (dom.selectFullSeasonRoute) dom.selectFullSeasonRoute.value = '';
+      syncFilterUI();
       renderTimelineDecorations();
       renderCurrentDate();
     });
     dom.btnDetailClose.addEventListener('click', closeDetailDrawer);
+    dom.btnGamesList?.addEventListener('click', toggleGamesListDrawer);
+    dom.btnGamesListClose?.addEventListener('click', closeGamesListDrawer);
 
     // Org quick actions
     dom.btnSelectAll.addEventListener('click', () => {
@@ -3372,6 +3570,7 @@
 
     dom.selectFullSeasonRoute.addEventListener('change', () => {
       state.fullSeasonRouteTeamKey = dom.selectFullSeasonRoute.value;
+      syncFilterUI();
       renderTimelineDecorations();
       renderCurrentDate();
     });
@@ -3405,6 +3604,12 @@
     dom.datePicker.addEventListener('change', () => {
       stopTimelapse();
       if (dom.datePicker.value) setDateByYMD(dom.datePicker.value);
+    });
+
+    dom.btnJumpToday?.addEventListener('click', () => {
+      stopTimelapse();
+      const target = pickDefaultDate(state.activeDates);
+      if (target) setDateByYMD(target);
     });
 
     dom.btnPrevDay.addEventListener('click', () => {
@@ -3469,6 +3674,8 @@
   }
 
   function isDayGame(game) {
+    if (game?.dn === 'day') return true;
+    if (game?.dn === 'night') return false;
     if (!game?.dt || game.tba) return null;
     const d = new Date(game.dt);
     if (Number.isNaN(d.getTime()) || d.getUTCMinutes() === 33) return null;
@@ -3693,7 +3900,7 @@
 
       // If upcoming season has zero games published yet, fall back to previous year
       const totalDates = results.reduce((sum, s) => sum + Object.keys(s.gamesByDate).length, 0);
-      if (totalDates === 0 && allowSeasonFallback && state.season > 2025) {
+      if (totalDates === 0 && allowSeasonFallback && state.season > 2005) {
         targetLevels.forEach(id => state.loadingLevels.delete(id));
         state.season = state.season - 1;
         dom.seasonSelect.value = String(state.season);
@@ -3707,7 +3914,6 @@
       rebuildActiveDateRange({ preferResetDate });
       hideLoading();
       updateStaleBanner();
-      updateFreshnessLabel();
       renderCurrentDate();
     } catch (err) {
       targetLevels.forEach(id => state.loadingLevels.delete(id));
@@ -4220,10 +4426,6 @@
     dom.statusStale.classList.toggle('hidden', !state.usingStaleData);
   }
 
-  function updateFreshnessLabel() {
-    // Freshness/timezone hint removed from scrubber header to reduce clutter
-  }
-
   let toastTimer = null;
   function showToast(message, durationMs = 2400) {
     if (!dom.statusToast || !dom.statusToastText) return;
@@ -4298,6 +4500,9 @@
         if (dom.shortcutsDialog?.open) return;
         if (state.activeVenueKey) {
           closeDetailDrawer();
+          e.preventDefault();
+        } else if (dom.gamesListDrawer && !dom.gamesListDrawer.classList.contains('hidden')) {
+          closeGamesListDrawer();
           e.preventDefault();
         } else if (state.sidebarOpen) {
           setSidebarOpen(false);
@@ -4424,6 +4629,13 @@
     dom.detailBody = document.getElementById('detail-body');
     dom.btnDetailClose = document.getElementById('btn-detail-close');
 
+    dom.btnGamesList = document.getElementById('btn-games-list');
+    dom.gamesListDrawer = document.getElementById('games-list-drawer');
+    dom.gamesListTitle = document.getElementById('games-list-title');
+    dom.gamesListSub = document.getElementById('games-list-sub');
+    dom.gamesListBody = document.getElementById('games-list-body');
+    dom.btnGamesListClose = document.getElementById('btn-games-list-close');
+
     dom.phaseBadge = document.getElementById('phase-badge');
     dom.specialDayTag = document.getElementById('special-day-tag');
     dom.timelineLegend = document.getElementById('timeline-legend');
@@ -4440,6 +4652,7 @@
     dom.scrubberHistogram = document.getElementById('scrubber-histogram');
     dom.dateSlider = document.getElementById('date-slider');
     dom.datePicker = document.getElementById('date-picker');
+    dom.btnJumpToday = document.getElementById('btn-jump-today');
     dom.btnPrevDay = document.getElementById('btn-prev-day');
     dom.btnNextDay = document.getElementById('btn-next-day');
     dom.btnPlayPause = document.getElementById('btn-play-pause');
@@ -4504,13 +4717,11 @@
     bindKeyboardShortcuts();
     bindDrawerSwipe();
     renderShortcutsList();
-    updateFreshnessLabel();
 
     // A deep-linked season must be honoured even if it has no games; otherwise fall back to last year
     loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: !fromUrl.season, preferResetDate: !fromUrl.date })
       .then(() => {
         updateStaleBanner();
-        updateFreshnessLabel();
         startLiveRefresh();
       });
     registerServiceWorker();

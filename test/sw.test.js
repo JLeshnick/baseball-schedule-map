@@ -38,8 +38,17 @@ test('decluttered toolbar & scrubber markup stay clean', () => {
   assert.match(html, /class="scrubber-histogram hidden"/);
 });
 
-test('service worker serves core shell code network-first to prevent HTML/JS desync', () => {
+test('service worker serves core shell code network-first with HTTP cache revalidation', () => {
   assert.match(sw, /NETWORK_FIRST_PATHS/);
   assert.match(sw, /\/app\.js/);
   assert.match(sw, /\/styles\.css/);
+  assert.match(sw, /cache:\s*'no-cache'/);
+  assert.match(sw, /cache:\s*'reload'/);
+});
+
+test('UX controls (Today button and Games list drawer) exist in index.html', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.ok(html.includes('id="btn-jump-today"'));
+  assert.ok(html.includes('id="btn-games-list"'));
+  assert.ok(html.includes('id="games-list-drawer"'));
 });
