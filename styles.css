@@ -192,6 +192,20 @@ header.nav-bar {
   text-overflow: ellipsis;
 }
 
+.brand-subtitle {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-muted);
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
+}
+
+@media (max-width: 1080px) {
+  .brand-subtitle {
+    display: none;
+  }
+}
+
 .brand-mark {
   width: 18px;
   height: 18px;
@@ -2977,17 +2991,29 @@ footer.control-bar {
 
 /* Keyboard shortcuts dialog */
 .shortcuts-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
   width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
   padding: 0;
   border: 1px solid var(--border-focus);
   border-radius: var(--radius);
   background-color: var(--bg-card);
   color: var(--text-main);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.55);
 }
 
 .welcome-dialog {
-  width: min(500px, calc(100vw - 28px));
+  width: min(520px, calc(100vw - 28px));
+}
+
+.welcome-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 10px 18px 0;
 }
 
 .welcome-brand {

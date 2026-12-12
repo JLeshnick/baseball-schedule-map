@@ -127,7 +127,12 @@ export function cacheDomReferences() {
   dom.shortcutsList = document.getElementById('shortcuts-list');
   dom.btnShortcuts = document.getElementById('btn-shortcuts');
   dom.welcomeDialog = document.getElementById('welcome-dialog');
-  dom.btnWelcomeGuide = document.getElementById('btn-welcome-guide');
+  dom.btnHelpGuide = document.getElementById('btn-help-guide');
+  dom.welcomeTabGuide = document.getElementById('welcome-tab-guide');
+  dom.welcomeTabShortcuts = document.getElementById('welcome-tab-shortcuts');
+  dom.welcomePanelGuide = document.getElementById('welcome-panel-guide');
+  dom.welcomePanelShortcuts = document.getElementById('welcome-panel-shortcuts');
+  dom.welcomeShortcutsList = document.getElementById('welcome-shortcuts-list');
   dom.detailGrab = document.getElementById('detail-grab');
 }
 
@@ -143,8 +148,9 @@ function installLogoFallback() {
 }
 
 function renderShortcutsList() {
-  if (!dom.shortcutsList) return;
-  setHtml(dom.shortcutsList, html`${SHORTCUTS.map(s => html`<div><dt><kbd>${s.keys}</kbd></dt><dd>${s.label}</dd></div>`)}`);
+  const markup = html`${SHORTCUTS.map(s => html`<div><dt><kbd>${s.keys}</kbd></dt><dd>${s.label}</dd></div>`)}`;
+  if (dom.shortcutsList) setHtml(dom.shortcutsList, markup);
+  if (dom.welcomeShortcutsList) setHtml(dom.welcomeShortcutsList, markup);
 }
 
 function registerServiceWorker() {

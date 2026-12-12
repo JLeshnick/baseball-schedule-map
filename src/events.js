@@ -9,7 +9,7 @@ import { setMarkerSize, applyTheme, setMapStyle, resetMapView } from './map.js';
 import { renderTravelRoutes, renderCurrentDate } from './markers.js';
 import { closeDetailDrawer, toggleGamesListDrawer, closeGamesListDrawer, setViewMode, setTableDays, renderScheduleTableView } from './detail.js';
 import { applySidebarSearch, setSidebarMainTab, setSidebarTab, syncFilterUI, setSidebarOpen, syncLevelControlsUI } from './sidebar.js';
-import { openShortcutsHelp, openWelcomeDialog, markWelcomeSeen, showToast } from './ui.js';
+import { openWelcomeDialog, setWelcomeTab, markWelcomeSeen, showToast } from './ui.js';
 
 // --------------------------------------------------------------------------
 // 12. Season Dropdown & Event Wiring
@@ -181,13 +181,16 @@ export function bindEvents() {
 
   dom.btnShortcuts?.addEventListener('click', () => {
     setMoreMenuOpen(false);
-    openShortcutsHelp();
+    openWelcomeDialog('shortcuts');
   });
 
-  dom.btnWelcomeGuide?.addEventListener('click', () => {
+  dom.btnHelpGuide?.addEventListener('click', () => {
     setMoreMenuOpen(false);
-    openWelcomeDialog();
+    openWelcomeDialog('guide');
   });
+
+  dom.welcomeTabGuide?.addEventListener('click', () => setWelcomeTab('guide'));
+  dom.welcomeTabShortcuts?.addEventListener('click', () => setWelcomeTab('shortcuts'));
 
   dom.welcomeDialog?.addEventListener('close', markWelcomeSeen);
   dom.welcomeDialog?.addEventListener('click', e => {
@@ -201,6 +204,7 @@ export function bindEvents() {
   });
 
   dom.btnShareView?.addEventListener('click', async () => {
+    setMoreMenuOpen(false);
     const url = window.location.href;
     if (navigator.share) {
       try {

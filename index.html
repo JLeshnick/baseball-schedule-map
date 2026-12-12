@@ -48,7 +48,8 @@
             <path d="M7.5 5.5c2.5 3.5 2.5 9.5 0 13" />
             <path d="M16.5 5.5c-2.5 3.5-2.5 9.5 0 13" />
           </svg>
-          <span>Baseball Schedule Map</span>
+          <span class="brand-name">Baseball Schedule Map</span>
+          <span class="brand-subtitle">MLB, MiLB, NCAA D1 &amp; International</span>
         </div>
       </div>
 
@@ -69,17 +70,15 @@
 
         <button
           type="button"
-          id="btn-share-view"
+          id="btn-help-guide"
           class="icon-btn"
-          data-tooltip="Copy link to this date"
-          aria-label="Share current view"
+          data-tooltip="Help, guide &amp; shortcuts (?)"
+          aria-label="Help and feature guide"
         >
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="18" cy="5" r="3" />
-            <circle cx="6" cy="12" r="3" />
-            <circle cx="18" cy="19" r="3" />
-            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+            <line x1="12" y1="17" x2="12.01" y2="17" />
           </svg>
         </button>
 
@@ -125,6 +124,17 @@
           </button>
 
           <div class="nav-more-menu hidden" id="nav-more-menu" role="menu" aria-label="More options">
+            <button type="button" id="btn-share-view" class="nav-more-item" role="menuitem">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="18" cy="5" r="3" />
+                <circle cx="6" cy="12" r="3" />
+                <circle cx="18" cy="19" r="3" />
+                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+              </svg>
+              <span>Share link</span>
+            </button>
+
             <button type="button" id="btn-reset-view" class="nav-more-item" role="menuitem">
               <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="3" />
@@ -139,15 +149,6 @@
                 <polyline points="21 3 21 9 15 9" />
               </svg>
               <span>Refresh schedule</span>
-            </button>
-
-            <button type="button" id="btn-welcome-guide" class="nav-more-item" role="menuitem">
-              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="10" />
-                <line x1="12" y1="16" x2="12" y2="12" />
-                <line x1="12" y1="8" x2="12.01" y2="8" />
-              </svg>
-              <span>Welcome &amp; guide</span>
             </button>
 
             <button type="button" id="btn-shortcuts" class="nav-more-item" role="menuitem">
@@ -182,7 +183,7 @@
       <div class="sidebar-backdrop hidden" id="sidebar-backdrop" aria-hidden="true"></div>
 
       <!-- Collapsible Left Filter Sidebar -->
-      <aside class="team-sidebar" id="team-sidebar" aria-label="Team and league filters" inert>
+      <aside class="team-sidebar" id="team-sidebar" aria-label="Team and league filters" tabindex="-1" inert>
         <div class="sidebar-header">
           <div>
             <h2>Filters &amp; settings</h2>
@@ -614,51 +615,62 @@
         </button>
       </div>
 
-      <p class="welcome-intro">
-        An interactive ballpark map and schedule explorer showing where <strong>MLB</strong>, <strong>Minor League (AAA–A)</strong>, <strong>NCAA Division I</strong>, <strong>Mexican League (LMB)</strong>, <strong>WBC</strong>, and <strong>Arizona Fall League</strong> teams play on any date from 2005 to today.
-      </p>
+      <div class="welcome-tabs" role="tablist" aria-label="Help sections">
+        <button type="button" class="sub-tab-btn active" id="welcome-tab-guide" role="tab" aria-selected="true" data-help-tab="guide">Quick guide</button>
+        <button type="button" class="sub-tab-btn" id="welcome-tab-shortcuts" role="tab" aria-selected="false" data-help-tab="shortcuts">Keyboard shortcuts</button>
+      </div>
 
-      <ul class="welcome-features">
-        <li>
-          <span class="welcome-feat-icon" aria-hidden="true">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-          </span>
-          <div>
-            <strong>Click any ballpark pin</strong>
-            <p>See live scores, inning &amp; base runners, probable pitchers, TV broadcasts, tickets, and Gameday/ESPN links.</p>
-          </div>
-        </li>
-        <li>
-          <span class="welcome-feat-icon" aria-hidden="true">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-          </span>
-          <div>
-            <strong>Scrub or timelapse the season</strong>
-            <p>Drag the bottom date slider, jump to holidays &amp; Opening Day, or hit <em>Play</em> (1x–4x) to watch teams travel across the map.</p>
-          </div>
-        </li>
-        <li>
-          <span class="welcome-feat-icon" aria-hidden="true">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
-          </span>
-          <div>
-            <strong>Filter leagues, teams &amp; trace routes</strong>
-            <p>Open <em>Filters</em> to mix leagues, narrow by conference or farm system, and trace any team's full-season road trips and mileage.</p>
-          </div>
-        </li>
-        <li>
-          <span class="welcome-feat-icon" aria-hidden="true">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
-          </span>
-          <div>
-            <strong>Switch to Schedule Table view</strong>
-            <p>Use <em>Table</em> in the top bar to browse 1-day, 7-day, 14-day, or full-season schedules grouped by day &amp; league, with instant search.</p>
-          </div>
-        </li>
-      </ul>
+      <div id="welcome-panel-guide" role="tabpanel" aria-labelledby="welcome-tab-guide">
+        <p class="welcome-intro">
+          An interactive ballpark map and schedule explorer showing where <strong>MLB</strong>, <strong>Minor League (AAA–A)</strong>, <strong>NCAA Division I</strong>, <strong>Mexican League (LMB)</strong>, <strong>WBC</strong>, and <strong>Arizona Fall League</strong> teams play on any date from 2005 to today.
+        </p>
+
+        <ul class="welcome-features">
+          <li>
+            <span class="welcome-feat-icon" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+            </span>
+            <div>
+              <strong>Click any ballpark pin</strong>
+              <p>See live scores, inning &amp; base runners, probable pitchers, TV broadcasts, tickets, and Gameday/ESPN links.</p>
+            </div>
+          </li>
+          <li>
+            <span class="welcome-feat-icon" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+            </span>
+            <div>
+              <strong>Filter leagues, teams &amp; trace routes</strong>
+              <p>Open <em>Filters</em> to mix leagues, narrow by conference or farm system, and trace any team's full-season road trips and mileage.</p>
+            </div>
+          </li>
+          <li>
+            <span class="welcome-feat-icon" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            </span>
+            <div>
+              <strong>Scrub or timelapse the season</strong>
+              <p>Drag the bottom date slider, jump to holidays &amp; Opening Day, or hit <em>Play</em> (1x–4x) to watch teams travel across the map.</p>
+            </div>
+          </li>
+          <li>
+            <span class="welcome-feat-icon" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+            </span>
+            <div>
+              <strong>Switch to Schedule Table view</strong>
+              <p>Use <em>Table</em> in the top bar to browse 1-day, 7-day, 14-day, or full-season schedules grouped by day &amp; league, with instant search.</p>
+            </div>
+          </li>
+        </ul>
+      </div>
+
+      <div id="welcome-panel-shortcuts" class="hidden" role="tabpanel" aria-labelledby="welcome-tab-shortcuts">
+        <dl class="shortcuts-list" id="welcome-shortcuts-list"></dl>
+      </div>
 
       <div class="welcome-footer">
-        <span class="welcome-hint">Reopen anytime from the <strong>⋮</strong> menu.</span>
+        <span class="welcome-hint">Reopen anytime via the <strong>?</strong> button or key.</span>
         <button type="submit" class="btn btn-primary btn-sm" autofocus>Explore the map</button>
       </div>
     </form>

@@ -73,15 +73,28 @@ export const SHORTCUTS = [
   { keys: '?', label: 'Show keyboard shortcuts' }
 ];
 
-function isTypingTarget(el) {
+function isTextTypingTarget(el) {
+  if (!el) return false;
+  if (el.isContentEditable) return true;
+  const tag = el.tagName;
+  if (tag === 'TEXTAREA') return true;
+  if (tag === 'INPUT') {
+    const type = (el.type || 'text').toLowerCase();
+    return !['checkbox', 'radio', 'range', 'button', 'submit', 'reset'].includes(type);
+  }
+  return false;
+}
+
+function isNativeControlForKey(el, key) {
   if (!el) return false;
   const tag = el.tagName;
-  if (el.isContentEditable) return true;
-  if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (tag === 'SELECT') return true;
   if (tag === 'INPUT') {
-    // range sliders and checkboxes handle their own arrows/space natively
-    return true;
+    const type = (el.type || '').toLowerCase();
+    if (type === 'range' && (key === 'ArrowLeft' || key === 'ArrowRight')) return true;
+    if ((type === 'checkbox' || type === 'radio') && key === ' ') return true;
   }
+  if ((tag === 'BUTTON' || tag === 'A' || tag === 'SUMMARY') && key === ' ') return true;
   return false;
 }
 
@@ -100,8 +113,19 @@ export function closeShortcutsHelp() {
   else dom.shortcutsDialog.removeAttribute('open');
 }
 
-export function openWelcomeDialog() {
+export function setWelcomeTab(tab = 'guide') {
+  const isGuide = tab !== 'shortcuts';
+  dom.welcomeTabGuide?.classList.toggle('active', isGuide);
+  dom.welcomeTabGuide?.setAttribute('aria-selected', String(isGuide));
+  dom.welcomeTabShortcuts?.classList.toggle('active', !isGuide);
+  dom.welcomeTabShortcuts?.setAttribute('aria-selected', String(!isGuide));
+  dom.welcomePanelGuide?.classList.toggle('hidden', !isGuide);
+  dom.welcomePanelShortcuts?.classList.toggle('hidden', isGuide);
+}
+
+export function openWelcomeDialog(tab = 'guide') {
   if (!dom.welcomeDialog) return;
+  setWelcomeTab(tab);
   if (typeof dom.welcomeDialog.showModal === 'function') {
     if (!dom.welcomeDialog.open) dom.welcomeDialog.showModal();
   } else {
@@ -148,7 +172,18 @@ export function bindKeyboardShortcuts() {
       return;
     }
 
-    if (isTypingTarget(e.target) || dom.shortcutsDialog?.open || dom.welcomeDialog?.open) return;
+    if (isTextTypingTarget(e.target)) return;
+
+    // Allow '?' to toggle the Help modal both open and closed (starting on Quick guide)
+    if (e.key === '?') {
+      if (dom.welcomeDialog?.open) dom.welcomeDialog.close();
+      else openWelcomeDialog('guide');
+      e.preventDefault();
+      return;
+    }
+
+    if (dom.shortcutsDialog?.open || dom.welcomeDialog?.open) return;
+    if (isNativeControlForKey(e.target, e.key)) return;
 
     switch (e.key) {
       case 'ArrowLeft':
@@ -162,8 +197,6 @@ export function bindKeyboardShortcuts() {
         e.preventDefault();
         break;
       case ' ':
-        // Let focused buttons keep their native Space-to-activate behaviour
-        if (e.target.tagName === 'BUTTON' || e.target.tagName === 'A') return;
         toggleTimelapse();
         e.preventDefault();
         break;
@@ -182,10 +215,6 @@ export function bindKeyboardShortcuts() {
       case 'f':
       case 'F':
         setSidebarOpen(!state.sidebarOpen);
-        break;
-      case '?':
-        openShortcutsHelp();
-        e.preventDefault();
         break;
       default:
     }

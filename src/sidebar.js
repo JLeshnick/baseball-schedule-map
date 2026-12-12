@@ -448,10 +448,9 @@ export function setSidebarOpen(open) {
   dom.btnSidebarToggle.setAttribute('aria-expanded', String(open));
   dom.sidebarBackdrop.classList.toggle('hidden', !open || window.innerWidth > 880);
 
-  // Keyboard users: move focus into the panel on open, and back to the toggle on close
+  // Move focus into the panel container on open (not the text input, so pressing F toggles it right back closed)
   if (open) {
-    const target = state.sidebarMainTab === 'teams' ? dom.teamSearchInput : dom.mainTabTeams;
-    setTimeout(() => target?.focus({ preventScroll: true }), 60);
+    setTimeout(() => dom.teamSidebar?.focus({ preventScroll: true }), 60);
   }
 
   // Resize Leaflet cleanly after desktop docked sidebar transition

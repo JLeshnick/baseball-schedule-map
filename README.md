@@ -1,27 +1,47 @@
 # Baseball Schedule Map
 
-**[Launch the Live App](https://jleshnick.github.io/baseball-schedule-map/)**
+**[Launch Live App →](https://jleshnick.github.io/baseball-schedule-map/)**
 
-An interactive, client-side web app that maps where Major League Baseball (MLB), Minor League Baseball (MiLB), World Baseball Classic (WBC), and Arizona Fall League (AFL) teams play on any date from **2005 to the present**. Zero backend, zero runtime dependencies, and zero API keys required — ready for **GitHub Pages**.
+An interactive ballpark map and schedule explorer showing where **MLB**, **Minor League (AAA–A)**, **NCAA Division I**, **Mexican League (LMB)**, **World Baseball Classic**, and **Arizona Fall League** teams play on any date from **2005 to the present**.
 
-## Features
+100% client-side, zero runtime dependencies, zero API keys — installable as an offline-capable PWA and hosted directly on **GitHub Pages**.
 
-- **Multi-Level Coverage:** Toggle any combination of **MLB** (`1`), **Triple-A** (`11`), **Double-A** (`12`), **High-A** (`13`), **Single-A** (`14`), **NCAA Division I** (`22`), **Mexican League / LMB** (`23`), **WBC** (`51`), and **AFL** (`17`) inside **Filters → Teams**.
-- **3-Tab Filter & Settings Sidebar:**
-  - **Teams:** Filter by the **30 MLB organizations** (grouped by AL/NL division) to track an entire farm system, or switch to **MiLB clubs** to search and toggle individual affiliates.
-  - **Appearance:** Choose **Terrain**, **Canvas**, or **Satellite** basemaps (Esri tiles, no API key), **Small / Normal / Large** marker sizes, **Show off-day teams at home park**, and **Dim unselected matchups**.
-  - **More:** Toggle **recent travel trails** or trace a **single team's full-season route** (including trans-Pacific flights), filter by **All / Day / Night** first pitch, and expand the slider to **Spring Training & Postseason**.
-- **Season Time Scrubber & Timelapse:**
-  - Full-width date slider with a Home/Away color strip + W–L record when focused on a single team, clickable holiday/milestone ticks, `Prev day` / `Next day`, synced calendar picker, and `1x` / `2x` / `4x` timelapse.
-- **Rich Ballpark Scorecard Drawer:**
-  - Click any marker to view venue location, level & doubleheader/shared-venue badges, local-timezone first pitch, team homepage links, **MLB Gameday** links, and a **Route** toggle.
-  - Hydrates on demand with **probable pitchers**, **live inning/outs + base-runner diamond**, **W/L/S decisions**, and **TV broadcasts**.
-- **Shareable Links & Live Today Polling:**
-  - One-click **Share** button copies or shares a clean, date-only URL (`?date=YYYY-MM-DD`).
-  - While viewing today, only today's games re-poll every minute (paused in background tabs).
-- **Offline-Capable PWA:**
-  - Self-hosted Leaflet, fonts, and icons precached by `sw.js`, plus venue-deduplicated `localStorage` schedule caching with automatic stale-data fallback.
-- **Accessible:** Focusable, labelled markers, keyboard shortcuts (`?`), live-region announcements, reduced-motion support, and mobile swipe-to-dismiss drawer.
+---
+
+## Supported Leagues
+
+| Group | Leagues | Coverage | Source |
+| --- | --- | --- | --- |
+| **Pro Affiliated** | **MLB**, **AAA**, **AA**, **A+**, **A** | All 30 MLB orgs & full farm systems (`2005–Present`) | Live MLB Stats API |
+| **College** | **NCAA Division I (`D1`)** | 87 flagship ballparks (all SEC, ACC, Big 12, Big Ten + 24 top mid-majors), 300 schools | Daily GitHub Action (`data/2026_ncaa_d1.json`) |
+| **International & Fall** | **Mexican League (`LMB`)**, **WBC**, **Arizona Fall League (`AFL`)** | 20 LMB parks across Mexico & Laredo TX, WBC venues worldwide, AFL parks | Live MLB Stats API |
+
+---
+
+## What You Can Do
+
+### 🗺️ Interactive Ballpark Map
+- **Click any ballpark pin** for a rich scorecard drawer: venue location, series context (`Game 2 of 3`), local-timezone first pitch, live inning/outs & base-runner diamond, probable pitchers, W/L/S decisions, TV broadcasts, tickets, and **Gameday / ESPN** links.
+- **Smart stacking & zoom scaling:** Spatial-grid de-overlapping keeps team-logo matchup pills stacked cleanly even when multiple leagues overlap, with leader lines back to exact stadium coordinates.
+- **Map styles & themes:** Switch between **Canvas**, **Terrain**, and **Satellite** basemaps (Esri tiles, no API key), **Small / Normal / Large** marker sizes, **Light / Dark** themes, off-day home-park pins, and dim-unselected mode.
+- **Live game polling:** While viewing today, live scores and open scorecard linescores refresh automatically every minute (paused in background tabs).
+
+### 📋 Schedule Table View
+- Switch between **Map** and **Table** right in the top toolbar.
+- Browse **1 day**, **7 days**, **14 days**, or the **Full Season** — grouped into collapsible **Day** and **League** sections.
+- **Instant full-season search** across team names, abbreviations, ballparks, cities/states, leagues, dates (e.g. `"July 4"`), and statuses (`"Live"`, `"Final"`, `"PPD"`).
+- Click any game row to jump straight to that ballpark on the map and open its scorecard.
+
+### ⏱️ Season Timeline & Travel Routes
+- Scrub any day of the season, jump to clickable holiday/milestone ticks (**Opening Day**, **Jackie Robinson Day**, **Memorial Day**, **July 4**, **All-Star Game**, **Labor Day**, **Postseason**), or run a **1x / 2x / 4x** timelapse.
+- **Curved travel arcs:** Enable recent team trails or click any team's route icon in **Filters** to trace its **full-season road trips** (including trans-Pacific `±180°` flights), total trip count, mileage, Home/Away timeline strip, and live W–L record.
+
+### 🔍 Multi-League Filtering & Clean Sharing
+- **3-tab Filters sidebar (`Teams`, `Appearance`, `More`):** Filter by MLB divisions/organizations or switch to **League clubs** with league filter pills, collapsible conferences/leagues, and per-league toggle checkboxes.
+- **Date-only sharing:** Clean, readable links (`?date=2026-07-04`) via **⋮ → Share link**.
+- **Built-in Help & Guide:** Click **`?`** in the header (or press `?`) anytime for a quick feature guide and keyboard shortcuts.
+
+---
 
 ## Keyboard Shortcuts
 
@@ -29,34 +49,42 @@ An interactive, client-side web app that maps where Major League Baseball (MLB),
 | --- | --- |
 | `←` / `→` | Previous / next day |
 | `Space` | Play / pause timelapse |
-| `T` | Jump to today / Opening Day |
+| `T` | Jump to today or Opening Day |
 | `N` | Jump to next game day |
 | `F` | Open / close filters |
 | `Esc` | Close drawer, filters, or dialog |
-| `?` | Show shortcuts |
+| `?` | Open help guide & shortcuts |
 
-## Project Layout
+---
+
+## Project Structure
 
 ```text
-index.html                  markup & CSP
-styles.css                  design tokens & responsive layout
-app.js                      bundled script for file:// & GitHub Pages (built from src/)
-sw.js, manifest.webmanifest PWA service worker & manifest
-assets/                     self-hosted Leaflet, icons & fonts
-src/                        ES modules (api, detail, events, main, map, markers, schedule, scrubber, sidebar, state, teams, ui, url, utils)
-scripts/build.mjs           zero-dependency bundler + vm.Script check (src/ -> app.js)
-test/                       node:test unit tests
-IMPROVEMENT_PLAN.md         completed & tracked roadmap
+index.html                  App shell, CSP, modals & markup
+styles.css                  Zinc/graphite design tokens & responsive layout
+app.js                      Bundled browser script (built from src/ via npm run build)
+sw.js, manifest.webmanifest Offline PWA service worker (network-first shell) & manifest
+src/                        ES modules (api, detail, events, main, map, markers, schedule,
+                            scrubber, sidebar, state, teams, ui, url, utils)
+data/                       Curated NCAA D1 venue dictionary & generated D1 schedule JSON
+assets/                     Self-hosted Leaflet 1.9.4, icons & Inter/JetBrains Mono fonts
+scripts/                    build.mjs (bundler + vm.Script check), fetch-ncaa-d1.mjs
+test/                       node:test unit test suite
+.github/workflows/          CI (build/lint/test) & scheduled GitHub Pages deploy
+IMPROVEMENT_PLAN.md         Tracked roadmap & completed phases
 ```
 
-## Development
+---
+
+## Local Development
 
 ```bash
-npm install          # dev tooling only (eslint, prettier)
-npm start            # serve locally via python3 -m http.server 8000
-npm run build        # bundle src/ modules into app.js (required after editing src/)
-npm run lint         # ESLint check
-npm test             # node --test test/*.test.js
+npm install                                      # dev tooling only (eslint, prettier)
+npm start                                        # serve locally at http://localhost:8000
+npm run build                                    # bundle src/ -> app.js (required after editing src/)
+npm run lint                                     # ESLint check
+npm test                                         # node --test test/*.test.js
+node scripts/fetch-ncaa-d1.mjs --season 2026     # refresh NCAA D1 schedule JSON
 ```
 
-CI (`.github/workflows/ci.yml`) builds `app.js`, verifies it is up to date (`git diff --exit-code app.js`), and runs `npm run lint` + `npm test` on every push and PR.
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) verifies `app.js` is up to date (`git diff --exit-code app.js`) and runs `npm run lint` + `npm test` on every push and PR.
