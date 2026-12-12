@@ -336,6 +336,7 @@
     milbOverrides: new Map(),            // teamId -> boolean (explicit overrides from MiLB clubs tab)
     sidebarMainTab: 'teams',             // 'teams' | 'appearance' | 'more'
     sidebarTab: 'orgs',                  // 'orgs' | 'milb'
+    sidebarClubLevelFilter: 'all',       // 'all' | sportId
     searchQuery: '',
 
     // Active dates & scrubber
@@ -1684,9 +1685,10 @@
     const enabledMilbLevels = LEVELS.filter(l => l.id !== 1 && state.enabledLevels.has(l.id));
 
     if (enabledMilbLevels.length === 0) {
+      state.sidebarClubLevelFilter = 'all';
       setHtml(dom.sidebarMilbList, html`
         <div class="empty-sidebar-note">
-          <p>Enable AAA, AA, A+, A, LMB, WBC, or AFL above to browse and filter clubs.</p>
+          <p>Enable AAA, AA, A+, A, D1, LMB, WBC, or AFL above to browse and filter clubs.</p>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-enable-aaa-shortcut">Enable Triple-A</button>
         </div>
       `);
@@ -1695,9 +1697,37 @@
       return;
     }
 
+    if (
+      state.sidebarClubLevelFilter !== 'all' &&
+      !enabledMilbLevels.some(l => l.id === state.sidebarClubLevelFilter)
+    ) {
+      state.sidebarClubLevelFilter = 'all';
+    }
+
+    const levelsToShow = state.sidebarClubLevelFilter === 'all'
+      ? enabledMilbLevels
+      : enabledMilbLevels.filter(l => l.id === state.sidebarClubLevelFilter);
+
+    const totalVisibleClubs = levelsToShow.reduce((sum, lvl) => {
+      const sched = state.levelCache.get(cacheKey(state.season, lvl.id));
+      return sum + Object.keys(sched?.teams || {}).length;
+    }, 0);
+    const startOpen = totalVisibleClubs <= 35;
+
+    const pillBar = enabledMilbLevels.length > 1
+      ? html`
+          <div class="club-level-pills" role="group" aria-label="Filter clubs by league">
+            <button type="button" class="club-level-pill ${state.sidebarClubLevelFilter === 'all' ? 'active' : ''}" data-club-level="all">All</button>
+            ${enabledMilbLevels.map(lvl => html`
+              <button type="button" class="club-level-pill ${state.sidebarClubLevelFilter === lvl.id ? 'active' : ''}" data-club-level="${lvl.id}" data-tooltip="${lvl.label}">${lvl.code}</button>
+            `)}
+          </div>
+        `
+      : '';
+
     const sections = [];
 
-    for (const lvl of enabledMilbLevels) {
+    for (const lvl of levelsToShow) {
       const sched = state.levelCache.get(cacheKey(state.season, lvl.id));
       const clubs = Object.values(sched?.teams || {}).sort((a, b) => a.name.localeCompare(b.name));
       if (clubs.length === 0) continue;
@@ -1738,14 +1768,18 @@
           });
 
           return html`
-            <details class="division-block league-details" data-milb-league-block="${leagueKey}" open>
+            <details class="division-block league-details" data-milb-league-block="${leagueKey}" ${startOpen ? raw('open') : ''}>
               <summary class="division-header league-summary">
-                <label class="division-toggle-label">
+                <span class="league-summary-toggle">
                   ${SIDEBAR_CHEVRON_SVG}
-                  <input type="checkbox" class="milb-league-checkbox" data-league-key="${leagueKey}" ${allChecked ? 'checked' : ''} />
-                  <span>${leagueName}</span>
-                </label>
-                <span class="division-count" data-milb-league-count="${leagueKey}">${selectedCount}/${list.length}</span>
+                  <span class="league-summary-name">${leagueName}</span>
+                </span>
+                <span class="league-summary-right">
+                  <span class="division-count" data-milb-league-count="${leagueKey}">${selectedCount}/${list.length}</span>
+                  <label class="league-cb-hit" data-tooltip="Toggle all in ${leagueName}">
+                    <input type="checkbox" class="milb-league-checkbox" data-league-key="${leagueKey}" ${allChecked ? 'checked' : ''} aria-label="Toggle all clubs in ${leagueName}" />
+                  </label>
+                </span>
               </summary>
               <div class="division-teams">${rows}</div>
             </details>
@@ -1756,8 +1790,21 @@
     }
 
     setHtml(dom.sidebarMilbList, sections.length > 0
-      ? html`${sections}`
-      : html`<div class="empty-sidebar-note"><p>No clubs found for the selected leagues in ${state.season}.</p></div>`);
+      ? html`${pillBar}${sections}`
+      : html`${pillBar}<div class="empty-sidebar-note"><p>No clubs found for the selected leagues in ${state.season}.</p></div>`);
+
+    if (dom.btnMilbToggleCollapse) {
+      dom.btnMilbToggleCollapse.textContent = startOpen ? 'Collapse all' : 'Expand all';
+      dom.btnMilbToggleCollapse.dataset.collapsed = String(!startOpen);
+    }
+
+    dom.sidebarMilbList.querySelectorAll('.club-level-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const val = btn.dataset.clubLevel;
+        state.sidebarClubLevelFilter = val === 'all' ? 'all' : Number(val);
+        rebuildMilbSidebarList();
+      });
+    });
 
     dom.sidebarMilbList.querySelectorAll('.milb-checkbox').forEach(cb => {
       cb.addEventListener('change', () => {
@@ -1767,6 +1814,10 @@
         syncFilterUI();
         renderCurrentDate();
       });
+    });
+
+    dom.sidebarMilbList.querySelectorAll('.league-cb-hit').forEach(lbl => {
+      lbl.addEventListener('click', e => e.stopPropagation());
     });
 
     dom.sidebarMilbList.querySelectorAll('.milb-league-checkbox').forEach(cb => {
@@ -1799,6 +1850,9 @@
     container.querySelectorAll('.division-block').forEach(block => {
       const anyVisible = block.querySelector('.team-row:not(.hidden)') !== null;
       block.classList.toggle('hidden', !anyVisible);
+      if (q && anyVisible && block.tagName === 'DETAILS') {
+        block.open = true;
+      }
     });
   }
 
@@ -3492,7 +3546,7 @@
       try {
         const response = await fetch(url, { signal: ctrl.signal });
         if (response.ok) return await response.json();
-        lastErr = Object.assign(new Error(`MLB Stats API HTTP ${response.status}`), { status: response.status });
+        lastErr = Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
       } catch (err) {
         lastErr = err.name === 'AbortError' ? new Error('request timed out') : err;
       } finally {
@@ -3530,7 +3584,16 @@
         let normalized;
         if (src.type === 'static-json') {
           const url = `./data/${encodeURIComponent(season)}_${encodeURIComponent(src.dataKey)}.json`;
-          const json = await fetchJsonWithRetry(url, { retries: 1 });
+          let json = null;
+          try {
+            json = await fetchJsonWithRetry(url, { retries: 1 });
+          } catch (err) {
+            if (err?.status === 404) {
+              json = { gamesByDate: {}, teams: {}, homeVenues: {} };
+            } else {
+              throw err;
+            }
+          }
           normalized = {
             v: 2,
             season,
@@ -3980,6 +4043,16 @@
       });
       syncFilterUI();
       renderCurrentDate();
+    });
+
+    dom.btnMilbToggleCollapse?.addEventListener('click', () => {
+      const isCollapsed = dom.btnMilbToggleCollapse.dataset.collapsed === 'true';
+      const nextOpen = isCollapsed;
+      dom.sidebarMilbList.querySelectorAll('details.league-details').forEach(el => {
+        el.open = nextOpen;
+      });
+      dom.btnMilbToggleCollapse.dataset.collapsed = String(!nextOpen);
+      dom.btnMilbToggleCollapse.textContent = nextOpen ? 'Collapse all' : 'Expand all';
     });
 
     dom.toggleTravelRoutes.addEventListener('change', () => {
@@ -5084,6 +5157,7 @@
     dom.milbQuickActions = document.getElementById('milb-quick-actions');
     dom.btnMilbSelectAll = document.getElementById('btn-milb-select-all');
     dom.btnMilbClearAll = document.getElementById('btn-milb-clear-all');
+    dom.btnMilbToggleCollapse = document.getElementById('btn-milb-toggle-collapse');
 
     dom.statusLoading = document.getElementById('status-loading');
     dom.statusLoadingText = document.getElementById('status-loading-text');

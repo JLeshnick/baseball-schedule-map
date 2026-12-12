@@ -72,8 +72,16 @@ test('static-json level source fetches ./data JSON and skips live polling', asyn
     assert.equal(fetchedUrl, './data/2026_ncaa_d1.json');
     assert.equal(sched.teams[10].name, 'Test U');
     assert.equal(await refreshScheduleDate(2026, testId, '2026-04-01'), null);
+
+    // Missing season (e.g. 2027) 404 resolves cleanly to an empty schedule instead of throwing
+    globalThis.fetch = async () => fail(404);
+    state.levelCache.delete(`2027_${testId}`);
+    const empty = await fetchLevelSchedule(2027, testId, { forceRefresh: true });
+    assert.deepEqual(empty.gamesByDate, {});
+    assert.deepEqual(empty.teams, {});
   } finally {
     LEVEL_BY_ID.delete(testId);
     state.levelCache.delete(`2026_${testId}`);
+    state.levelCache.delete(`2027_${testId}`);
   }
 });

@@ -326,6 +326,16 @@ export function bindEvents() {
     renderCurrentDate();
   });
 
+  dom.btnMilbToggleCollapse?.addEventListener('click', () => {
+    const isCollapsed = dom.btnMilbToggleCollapse.dataset.collapsed === 'true';
+    const nextOpen = isCollapsed;
+    dom.sidebarMilbList.querySelectorAll('details.league-details').forEach(el => {
+      el.open = nextOpen;
+    });
+    dom.btnMilbToggleCollapse.dataset.collapsed = String(!nextOpen);
+    dom.btnMilbToggleCollapse.textContent = nextOpen ? 'Collapse all' : 'Expand all';
+  });
+
   dom.toggleTravelRoutes.addEventListener('change', () => {
     state.showTravelRoutes = dom.toggleTravelRoutes.checked;
     renderTravelRoutes();

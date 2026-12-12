@@ -81,6 +81,7 @@ export const state = {
   milbOverrides: new Map(),            // teamId -> boolean (explicit overrides from MiLB clubs tab)
   sidebarMainTab: 'teams',             // 'teams' | 'appearance' | 'more'
   sidebarTab: 'orgs',                  // 'orgs' | 'milb'
+  sidebarClubLevelFilter: 'all',       // 'all' | sportId
   searchQuery: '',
 
   // Active dates & scrubber

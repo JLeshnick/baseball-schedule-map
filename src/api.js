@@ -424,7 +424,7 @@ export async function fetchJsonWithRetry(url, { retries = FETCH_RETRIES, timeout
     try {
       const response = await fetch(url, { signal: ctrl.signal });
       if (response.ok) return await response.json();
-      lastErr = Object.assign(new Error(`MLB Stats API HTTP ${response.status}`), { status: response.status });
+      lastErr = Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
     } catch (err) {
       lastErr = err.name === 'AbortError' ? new Error('request timed out') : err;
     } finally {
@@ -462,7 +462,16 @@ export async function fetchLevelSchedule(season, sportId, { forceRefresh = false
       let normalized;
       if (src.type === 'static-json') {
         const url = `./data/${encodeURIComponent(season)}_${encodeURIComponent(src.dataKey)}.json`;
-        const json = await fetchJsonWithRetry(url, { retries: 1 });
+        let json = null;
+        try {
+          json = await fetchJsonWithRetry(url, { retries: 1 });
+        } catch (err) {
+          if (err?.status === 404) {
+            json = { gamesByDate: {}, teams: {}, homeVenues: {} };
+          } else {
+            throw err;
+          }
+        }
         normalized = {
           v: 2,
           season,

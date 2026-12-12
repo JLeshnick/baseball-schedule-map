@@ -725,13 +725,98 @@ html[data-theme="light"] .icon-sun {
 }
 
 /* Collapsible league headers in sidebar League clubs tab */
+.club-level-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.club-level-pill {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background-color: var(--bg-input);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+.club-level-pill:hover {
+  border-color: var(--border-focus);
+  color: var(--text-heading);
+}
+
+.club-level-pill.active {
+  background-color: var(--bg-hover);
+  border-color: var(--accent);
+  color: var(--text-heading);
+}
+
+.quick-actions-milb {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .league-details > .league-summary {
   list-style: none;
   cursor: pointer;
+  padding: 4px 6px 4px 8px;
+  min-height: 36px;
 }
 
 .league-details > .league-summary::-webkit-details-marker {
   display: none;
+}
+
+.league-summary-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+}
+
+.league-summary-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-heading);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.league-summary-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.league-cb-hit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.league-cb-hit:hover {
+  background-color: var(--bg-hover);
+}
+
+.league-cb-hit input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
 }
 
 .collapse-chevron {

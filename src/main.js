@@ -44,6 +44,7 @@ export function cacheDomReferences() {
   dom.milbQuickActions = document.getElementById('milb-quick-actions');
   dom.btnMilbSelectAll = document.getElementById('btn-milb-select-all');
   dom.btnMilbClearAll = document.getElementById('btn-milb-clear-all');
+  dom.btnMilbToggleCollapse = document.getElementById('btn-milb-toggle-collapse');
 
   dom.statusLoading = document.getElementById('status-loading');
   dom.statusLoadingText = document.getElementById('status-loading-text');
