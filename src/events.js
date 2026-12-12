@@ -265,7 +265,7 @@ export function bindEvents() {
 
   dom.btnCalPrev?.addEventListener('click', () => stepCalendarMonth(-1));
   dom.btnCalNext?.addEventListener('click', () => stepCalendarMonth(1));
-  dom.btnCalOpenFilters?.addEventListener('click', () => setSidebarOpen(true));
+  dom.btnCalOpenFilters?.addEventListener('click', () => setSidebarOpen(!state.sidebarOpen));
 
   document.querySelectorAll('.table-days-btn').forEach(btn => {
     btn.addEventListener('click', () => setTableDays(btn.dataset.days));

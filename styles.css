@@ -704,9 +704,10 @@ html[data-theme="light"] .icon-sun {
   z-index: 2500;
 }
 
-/* Top bar Map / Table segmented switch */
+/* Top bar Map / Table / Calendar segmented switch */
 .view-mode-switch {
-  display: inline-flex;
+  display: inline-grid;
+  grid-template-columns: repeat(3, auto);
   align-items: center;
   height: 32px;
   padding: 2px;
@@ -714,11 +715,12 @@ html[data-theme="light"] .icon-sun {
   border-radius: var(--radius);
   background-color: var(--bg-input);
   flex-shrink: 0;
+  margin-left: auto;
 }
 
 .view-mode-btn {
   height: 26px;
-  padding: 0 9px;
+  padding: 0 10px;
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -726,6 +728,7 @@ html[data-theme="light"] .icon-sun {
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
+  white-space: nowrap;
   transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 
@@ -1520,56 +1523,68 @@ html[data-theme="light"] .icon-sun {
   flex-shrink: 0;
 }
 
-/* Mobile 2-row header layout (zero horizontal cutoff on 320px-760px phones) */
+/* Mobile 2-row CSS Grid header (guaranteed 2 crisp rows on 320px-760px phones) */
 @media (max-width: 760px) {
   header.nav-bar {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-items: center;
     height: auto;
     padding: 8px 10px;
-    gap: 6px 6px;
+    gap: 8px 8px;
   }
 
   .nav-left {
-    flex: 1 1 auto;
+    grid-column: 1;
+    grid-row: 1;
     min-width: 0;
     gap: 6px;
   }
 
   .nav-right {
-    display: contents;
+    grid-column: 2;
+    grid-row: 1;
+    flex-wrap: nowrap;
+    gap: 4px;
   }
 
-  .nav-right > .season-select-wrap,
-  .nav-right > .icon-btn,
-  .nav-right > .nav-more-wrap {
-    order: 1;
+  .view-mode-switch {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    height: 34px;
+    padding: 3px;
+    margin-left: 0;
   }
 
-  .nav-right > .icon-btn,
-  .nav-right > .nav-more-wrap > .icon-btn {
-    width: 28px;
-    height: 28px;
+  .view-mode-btn {
+    height: 26px;
+    padding: 0 6px;
+    font-size: 12px;
+    text-align: center;
+  }
+
+  .nav-right .icon-btn,
+  .nav-right .select-input {
+    height: 32px;
+    min-height: 32px;
+  }
+
+  .nav-right .icon-btn {
+    width: 32px;
+    min-width: 32px;
   }
 
   .season-select-wrap .select-input {
-    height: 28px;
     padding: 0 22px 0 8px;
     font-size: 12px;
   }
 
-  .view-mode-switch {
-    order: 10;
-    width: 100%;
-    height: 30px;
-  }
-
-  .view-mode-btn {
-    flex: 1;
-    height: 24px;
-  }
-
   .transport-row {
-    display: none;
+    display: none !important;
   }
 
   .cal-filter-tip {
@@ -3211,11 +3226,6 @@ footer.control-bar {
 }
 
 @media (max-width: 680px) {
-  header.nav-bar {
-    padding: 0 10px;
-    gap: 8px;
-  }
-
   .brand-title {
     font-size: 14px;
     padding-left: 0;
@@ -3643,7 +3653,19 @@ footer.control-bar {
   }
 
   .icon-btn {
-    min-width: 38px;
+    min-width: 34px;
+  }
+
+  header.nav-bar .icon-btn,
+  header.nav-bar .control-btn,
+  header.nav-bar .select-input {
+    height: 32px;
+    min-height: 32px;
+  }
+
+  header.nav-bar .icon-btn {
+    width: 32px;
+    min-width: 32px;
   }
 
   .sub-tab-btn {
