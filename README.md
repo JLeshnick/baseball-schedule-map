@@ -17,7 +17,7 @@ An interactive, client-side web app that maps where Major League Baseball (MLB),
   - Click any marker to view venue location, level & doubleheader/shared-venue badges, local-timezone first pitch, team homepage links, **MLB Gameday** links, and a **Route** toggle.
   - Hydrates on demand with **probable pitchers**, **live inning/outs + base-runner diamond**, **W/L/S decisions**, and **TV broadcasts**.
 - **Shareable Links & Live Today Polling:**
-  - One-click **Share** button copies or shares the exact URL (`season`, `date`, `levels`, `orgs`, `milb`, `venue`, `dn`, `team`, `map`, and display toggles).
+  - One-click **Share** button copies or shares a clean, short URL (`season`, `date`, and active `levels`).
   - While viewing today, only today's games re-poll every minute (paused in background tabs).
 - **Offline-Capable PWA:**
   - Self-hosted Leaflet, fonts, and icons precached by `sw.js`, plus venue-deduplicated `localStorage` schedule caching with automatic stale-data fallback.

@@ -1,4 +1,3 @@
-import { scheduleUrlSync } from './url.js';
 import { TILE_LAYERS, DEFAULT_MAP_CENTER, STORAGE_THEME_KEY, STORAGE_MAP_STYLE_KEY, STORAGE_MARKER_SIZE_KEY, MARKER_SIZE_SCALES, state, dom, view } from './state.js';
 import { renderTimelineDecorations } from './scrubber.js';
 import { repositionExistingMarkers, updateOutOfViewChips, renderTravelRoutes } from './markers.js';
@@ -28,10 +27,9 @@ export function applyMarkerScale() {
 // --------------------------------------------------------------------------
 export function initMap() {
   const isNarrow = window.innerWidth < 768;
-  const initial = state.pendingMapView;
   view.map = L.map('map', {
-    center: initial ? [initial.lat, initial.lng] : DEFAULT_MAP_CENTER,
-    zoom: initial ? initial.zoom : (isNarrow ? 3 : 4),
+    center: DEFAULT_MAP_CENTER,
+    zoom: isNarrow ? 3 : 4,
     minZoom: 2,
     maxZoom: 16,
     zoomSnap: 0.5,
@@ -58,12 +56,6 @@ export function initMap() {
   });
   view.map.on('moveend', () => {
     updateOutOfViewChips();
-    if (view.suppressNextMoveEnd) {
-      view.suppressNextMoveEnd = false;
-    } else {
-      state.mapMovedByUser = true;
-    }
-    scheduleUrlSync();
   });
 
   let zoomRaf = null;
@@ -72,7 +64,9 @@ export function initMap() {
     zoomRaf = requestAnimationFrame(() => {
       zoomRaf = null;
       applyMarkerScale();
-      repositionExistingMarkers();
+      if (view.activeMarkerRecords.length <= 50) {
+        repositionExistingMarkers();
+      }
     });
   });
 
@@ -179,8 +173,6 @@ export function resetMapView() {
   if (!view.map) return;
   const isNarrow = window.innerWidth < 768;
   const targetZoom = isNarrow ? 3 : 4;
-  state.mapMovedByUser = false;
-  view.suppressNextMoveEnd = true;
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     view.map.setView(DEFAULT_MAP_CENTER, targetZoom, { animate: false });
   } else {

@@ -106,9 +106,6 @@ export const state = {
 
   // URL deep-link hand-off (consumed once after the first load)
   pendingUrlDate: null,
-  pendingUrlVenueKey: null,
-  pendingMapView: null,
-  mapMovedByUser: false,
 
   // Last marker specs rendered (used for re-layout on zoom/theme change)
   lastRenderPayload: null,
@@ -170,6 +167,5 @@ export const view = {
   travelLayer: null,
   leaderLayer: null,
   markerLayer: null,
-  activeMarkerRecords: [],
-  suppressNextMoveEnd: false
+  activeMarkerRecords: []
 };

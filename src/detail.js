@@ -1,6 +1,5 @@
 import { state, dom, view } from './state.js';
 import { TEAM_BY_ID } from './teams.js';
-import { scheduleUrlSync } from './url.js';
 import { formatDisplayDate, formatLocalFirstPitch, getLevelCode, getLevelLabel, getTeamHomepageUrl, html, raw, setHtml } from './utils.js';
 import { getCachedGameDetail, fetchGameDetails } from './api.js';
 import { renderTimelineDecorations } from './scrubber.js';
@@ -37,7 +36,6 @@ export function openDetailDrawer(group) {
     .forEach(el => el.classList.remove('is-selected'));
   const activeEl = document.querySelector(`[data-venue-key="${CSS.escape(group.key)}"]`);
   if (activeEl) activeEl.classList.add('is-selected');
-  scheduleUrlSync();
 
   if (group.type === 'game' && group.entries?.length) {
     const pks = group.entries.map(e => e.game.pk).filter(Boolean);
@@ -80,7 +78,6 @@ export function closeDetailDrawer() {
   returnFocusEl = null;
   document.querySelectorAll('.mlb-marker.is-selected, .mlb-offday-marker.is-selected')
     .forEach(el => el.classList.remove('is-selected'));
-  scheduleUrlSync();
 }
 
 export function renderDetailDrawerContent(group) {

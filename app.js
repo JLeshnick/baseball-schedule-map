@@ -311,9 +311,6 @@
 
     // URL deep-link hand-off (consumed once after the first load)
     pendingUrlDate: null,
-    pendingUrlVenueKey: null,
-    pendingMapView: null,
-    mapMovedByUser: false,
 
     // Last marker specs rendered (used for re-layout on zoom/theme change)
     lastRenderPayload: null,
@@ -375,8 +372,7 @@
     travelLayer: null,
     leaderLayer: null,
     markerLayer: null,
-    activeMarkerRecords: [],
-    suppressNextMoveEnd: false
+    activeMarkerRecords: []
   };
   // --- src/utils.js ---
   // --------------------------------------------------------------------------
@@ -544,12 +540,11 @@
   }
   // --- src/url.js ---
   // Pure (DOM-free) encode/decode of the shareable URL state. Unit-tested in test/urlcodec.test.js.
+  // Intentionally kept short and readable: season, date, and active league levels only.
   //
-  //   ?season=2026&date=2026-07-04&levels=1,11&orgs=147,121&team=1_147
-  //   &full=1&travel=1&offday=1&dim=1&map=39.4,-96.2,4
+  //   ?season=2026&date=2026-07-04&levels=1,11
 
   const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
-  const ALL_ORG_IDS = MLB_TEAMS.map(t => t.id);
 
   function parseIntList(raw) {
     return String(raw || '')
@@ -575,47 +570,11 @@
     const levels = parseIntList(p.get('levels')).filter(id => LEVEL_BY_ID.has(id));
     if (levels.length > 0) out.levels = Array.from(new Set(levels));
 
-    if (p.has('orgs')) {
-      const orgs = parseIntList(p.get('orgs')).filter(id => ALL_ORG_IDS.includes(id));
-      out.orgs = Array.from(new Set(orgs));
-    }
-
-    const team = p.get('team');
-    if (team && /^\d+_\d+$/.test(team)) out.team = team;
-
-    const milbRaw = p.get('milb');
-    if (milbRaw) {
-      const milb = [];
-      for (const part of milbRaw.split(',')) {
-        const [idStr, valStr] = part.split(':');
-        const id = Number.parseInt(idStr, 10);
-        if (Number.isFinite(id) && id > 0 && (valStr === '0' || valStr === '1')) {
-          milb.push([id, valStr === '1']);
-        }
-      }
-      if (milb.length > 0) out.milb = milb;
-    }
-
-    const venue = p.get('venue');
-    if (venue && /^(v|off)-[\w.-]+$/.test(venue)) out.venue = venue;
-
-    const dn = p.get('dn');
-    if (dn === 'day' || dn === 'night') out.dn = dn;
-
-    for (const [param, key] of [['full', 'full'], ['travel', 'travel'], ['offday', 'offday'], ['dim', 'dim']]) {
-      if (p.get(param) === '1') out[key] = true;
-    }
-
-    const map = (p.get('map') || '').split(',').map(Number);
-    if (map.length === 3 && map.every(Number.isFinite) && Math.abs(map[0]) <= 90 && Math.abs(map[1]) <= 180) {
-      out.map = { lat: map[0], lng: map[1], zoom: Math.min(16, Math.max(2, map[2])) };
-    }
-
     return out;
   }
 
   /**
-   * Serialise a snapshot to a query string (no leading "?"). Defaults are omitted to keep URLs short.
+   * Serialise a snapshot to a short query string (no leading "?"). Default MLB-only level is omitted.
    * @param {object} snap
    */
   function encodeUrlState(snap) {
@@ -624,90 +583,35 @@
     if (snap.date) p.set('date', snap.date);
 
     const levels = Array.from(snap.levels || []).sort((a, b) => a - b);
-    if (levels.length > 0 && !(levels.length === 1 && levels[0] === 1)) p.set('levels', levels.join(','));
-
-    const orgs = Array.from(snap.orgs || []);
-    if (orgs.length !== ALL_ORG_IDS.length) p.set('orgs', orgs.sort((a, b) => a - b).join(','));
-
-    if (snap.team) p.set('team', snap.team);
-    if (snap.milb && snap.milb.size > 0) {
-      const entries = Array.from(snap.milb.entries())
-        .sort(([a], [b]) => a - b)
-        .map(([id, on]) => `${id}:${on ? '1' : '0'}`);
-      p.set('milb', entries.join(','));
+    if (levels.length > 0 && !(levels.length === 1 && levels[0] === 1)) {
+      p.set('levels', levels.join(','));
     }
-    if (snap.venue) p.set('venue', snap.venue);
-    if (snap.dn && snap.dn !== 'all') p.set('dn', snap.dn);
-    if (snap.full) p.set('full', '1');
-    if (snap.travel) p.set('travel', '1');
-    if (snap.offday) p.set('offday', '1');
-    if (snap.dim) p.set('dim', '1');
 
-    if (snap.map) {
-      p.set('map', `${snap.map.lat.toFixed(3)},${snap.map.lng.toFixed(3)},${snap.map.zoom}`);
-    }
     return p.toString();
   }
 
-  // --------------------------------------------------------------------------
-  // Shareable URL state (query string). Pure encode/decode helpers + thin glue.
-  //
-  //   ?season=2026&date=2026-07-04&levels=1,11&orgs=147,121&team=1_147
-  //   &full=1&travel=1&offday=1&dim=1&map=39.4,-96.2,4
-  // --------------------------------------------------------------------------
-
   function snapshotFromState() {
-    const snap = {
+    return {
       season: state.season,
       date: state.selectedDate,
-      levels: state.enabledLevels,
-      orgs: state.selectedOrgs,
-      team: state.fullSeasonRouteTeamKey,
-      milb: state.milbOverrides,
-      venue: state.activeVenueKey,
-      dn: state.dayNightFilter,
-      full: state.includeFullCalendar,
-      travel: state.showTravelRoutes,
-      offday: state.showOffDayTeams,
-      dim: state.dimUnselected
+      levels: state.enabledLevels
     };
-    if (view.map && state.mapMovedByUser) {
-      const c = view.map.getCenter();
-      snap.map = { lat: c.lat, lng: c.lng, zoom: view.map.getZoom() };
-    }
-    return snap;
   }
 
-  /** Apply a decoded URL state onto app state + form controls. Resets omitted params to defaults so popstate works cleanly. */
+  /** Apply a decoded URL state onto app state. Resets omitted params to defaults so popstate works cleanly. */
   function applyUrlState(search = window.location.search) {
     const u = decodeUrlState(search);
 
     state.season = u.season || getInitialSeason();
     state.enabledLevels = new Set(u.levels || [1]);
-    state.selectedOrgs = new Set(u.orgs ?? ALL_ORG_IDS);
-    state.fullSeasonRouteTeamKey = u.team || '';
-    state.milbOverrides = new Map(u.milb || []);
-    state.pendingUrlVenueKey = u.venue || null;
-    state.dayNightFilter = u.dn || 'all';
-    state.includeFullCalendar = Boolean(u.full);
-    state.showTravelRoutes = Boolean(u.travel);
-    state.showOffDayTeams = Boolean(u.offday);
-    state.dimUnselected = Boolean(u.dim);
     state.pendingUrlDate = u.date || null;
-    state.pendingMapView = u.map || null;
-    state.mapMovedByUser = Boolean(u.map);
-
-    if (dom.toggleFullCalendar) dom.toggleFullCalendar.checked = state.includeFullCalendar;
-    if (dom.toggleTravelRoutes) dom.toggleTravelRoutes.checked = state.showTravelRoutes;
-    if (dom.toggleOffDayTeams) dom.toggleOffDayTeams.checked = state.showOffDayTeams;
-    if (dom.toggleDimUnselected) dom.toggleDimUnselected.checked = state.dimUnselected;
 
     return u;
   }
 
   let syncTimer = null;
 
-  /** Debounced history.replaceState so the address bar always reflects the current view. */
+  /** Debounced history.replaceState so the address bar reflects season, date, and active levels. */
   function scheduleUrlSync() {
     if (window.location.protocol === 'file:') return;
     clearTimeout(syncTimer);
@@ -754,7 +658,6 @@
       .forEach(el => el.classList.remove('is-selected'));
     const activeEl = document.querySelector(`[data-venue-key="${CSS.escape(group.key)}"]`);
     if (activeEl) activeEl.classList.add('is-selected');
-    scheduleUrlSync();
 
     if (group.type === 'game' && group.entries?.length) {
       const pks = group.entries.map(e => e.game.pk).filter(Boolean);
@@ -797,7 +700,6 @@
     returnFocusEl = null;
     document.querySelectorAll('.mlb-marker.is-selected, .mlb-offday-marker.is-selected')
       .forEach(el => el.classList.remove('is-selected'));
-    scheduleUrlSync();
   }
 
   function renderDetailDrawerContent(group) {
@@ -1186,10 +1088,9 @@
   // --------------------------------------------------------------------------
   function initMap() {
     const isNarrow = window.innerWidth < 768;
-    const initial = state.pendingMapView;
     view.map = L.map('map', {
-      center: initial ? [initial.lat, initial.lng] : DEFAULT_MAP_CENTER,
-      zoom: initial ? initial.zoom : (isNarrow ? 3 : 4),
+      center: DEFAULT_MAP_CENTER,
+      zoom: isNarrow ? 3 : 4,
       minZoom: 2,
       maxZoom: 16,
       zoomSnap: 0.5,
@@ -1216,12 +1117,6 @@
     });
     view.map.on('moveend', () => {
       updateOutOfViewChips();
-      if (view.suppressNextMoveEnd) {
-        view.suppressNextMoveEnd = false;
-      } else {
-        state.mapMovedByUser = true;
-      }
-      scheduleUrlSync();
     });
 
     let zoomRaf = null;
@@ -1230,7 +1125,9 @@
       zoomRaf = requestAnimationFrame(() => {
         zoomRaf = null;
         applyMarkerScale();
-        repositionExistingMarkers();
+        if (view.activeMarkerRecords.length <= 50) {
+          repositionExistingMarkers();
+        }
       });
     });
 
@@ -1337,8 +1234,6 @@
     if (!view.map) return;
     const isNarrow = window.innerWidth < 768;
     const targetZoom = isNarrow ? 3 : 4;
-    state.mapMovedByUser = false;
-    view.suppressNextMoveEnd = true;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       view.map.setView(DEFAULT_MAP_CENTER, targetZoom, { animate: false });
     } else {
@@ -1759,21 +1654,61 @@
       maxDisp = 44;
     }
 
+    const scale = getEffectiveMarkerScale();
+    let maxDim = 24;
     const nodes = items.map((item, idx) => {
       const origin = view.map.latLngToLayerPoint([item.lat, item.lng]);
-      const scale = getEffectiveMarkerScale();
+      const w = item.w * boxScale * scale;
+      const h = item.h * boxScale * scale;
+      if (w > maxDim) maxDim = w;
+      if (h > maxDim) maxDim = h;
       return {
         idx,
         ox: origin.x,
         oy: origin.y,
         x: origin.x,
         y: origin.y,
-        w: item.w * boxScale * scale,
-        h: item.h * boxScale * scale
+        w,
+        h
       };
     });
 
-    const ITERATIONS = zoom <= 4 ? 18 : 34;
+    const resolvePair = (a, b, i, j) => {
+      const minDx = (a.w + b.w) * 0.5 + pad;
+      const minDy = (a.h + b.h) * 0.5 + pad;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const absDx = Math.abs(dx);
+      const absDy = Math.abs(dy);
+
+      if (absDx < minDx && absDy < minDy) {
+        const overlapX = minDx - absDx;
+        const overlapY = minDy - absDy;
+
+        let pushX = 0;
+        let pushY = 0;
+
+        if (absDx < 0.01 && absDy < 0.01) {
+          // Coincident coordinates: deterministic compact stack offset
+          const angle = (i * 2.39996) + (j * 1.15);
+          pushX = Math.cos(angle) * minDx * 0.55;
+          pushY = Math.sin(angle) * minDy * 0.55;
+        } else if (overlapX < overlapY) {
+          pushX = (dx >= 0 ? 1 : -1) * overlapX * 0.52;
+        } else {
+          pushY = (dy >= 0 ? 1 : -1) * overlapY * 0.52;
+        }
+
+        a.x -= pushX;
+        a.y -= pushY;
+        b.x += pushX;
+        b.y += pushY;
+      }
+    };
+
+    const ITERATIONS = zoom <= 4 ? 14 : (nodes.length > 60 ? 22 : 34);
+    const useGrid = nodes.length > 32;
+    const cellSize = Math.max(24, maxDim + pad + 4);
 
     for (let iter = 0; iter < ITERATIONS; iter++) {
       for (const n of nodes) {
@@ -1781,39 +1716,39 @@
         n.y += (n.oy - n.y) * 0.1;
       }
 
-      for (let i = 0; i < nodes.length; i++) {
-        const a = nodes[i];
-        for (let j = i + 1; j < nodes.length; j++) {
-          const b = nodes[j];
-          const minDx = (a.w + b.w) * 0.5 + pad;
-          const minDy = (a.h + b.h) * 0.5 + pad;
-          const dx = b.x - a.x;
-          const dy = b.y - a.y;
-          const absDx = Math.abs(dx);
-          const absDy = Math.abs(dy);
-
-          if (absDx < minDx && absDy < minDy) {
-            const overlapX = minDx - absDx;
-            const overlapY = minDy - absDy;
-
-            let pushX = 0;
-            let pushY = 0;
-
-            if (absDx < 0.01 && absDy < 0.01) {
-              // Coincident coordinates: deterministic compact stack offset
-              const angle = (i * 2.39996) + (j * 1.15);
-              pushX = Math.cos(angle) * minDx * 0.55;
-              pushY = Math.sin(angle) * minDy * 0.55;
-            } else if (overlapX < overlapY) {
-              pushX = (dx >= 0 ? 1 : -1) * overlapX * 0.52;
-            } else {
-              pushY = (dy >= 0 ? 1 : -1) * overlapY * 0.52;
+      if (useGrid) {
+        const grid = new Map();
+        for (let i = 0; i < nodes.length; i++) {
+          const n = nodes[i];
+          const cx = Math.floor(n.x / cellSize);
+          const cy = Math.floor(n.y / cellSize);
+          const key = `${cx},${cy}`;
+          let bucket = grid.get(key);
+          if (!bucket) {
+            bucket = [];
+            grid.set(key, bucket);
+          }
+          bucket.push(i);
+        }
+        for (let i = 0; i < nodes.length; i++) {
+          const a = nodes[i];
+          const cx = Math.floor(a.x / cellSize);
+          const cy = Math.floor(a.y / cellSize);
+          for (let ox = -1; ox <= 1; ox++) {
+            for (let oy = -1; oy <= 1; oy++) {
+              const bucket = grid.get(`${cx + ox},${cy + oy}`);
+              if (!bucket) continue;
+              for (const j of bucket) {
+                if (j > i) resolvePair(a, nodes[j], i, j);
+              }
             }
-
-            a.x -= pushX;
-            a.y -= pushY;
-            b.x += pushX;
-            b.y += pushY;
+          }
+        }
+      } else {
+        for (let i = 0; i < nodes.length; i++) {
+          const a = nodes[i];
+          for (let j = i + 1; j < nodes.length; j++) {
+            resolvePair(a, nodes[j], i, j);
           }
         }
       }
@@ -1857,18 +1792,54 @@
   }
 
   function buildRouteLatLngs(a, b) {
-    const dLng = b.lng - a.lng;
-    if (Math.abs(dLng) <= 180) {
+    const rawDLng = b.lng - a.lng;
+    const unwrappedBLng = rawDLng > 180 ? b.lng - 360 : (rawDLng < -180 ? b.lng + 360 : b.lng);
+    const dx = unwrappedBLng - a.lng;
+    const dy = b.lat - a.lat;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist < 0.25) {
       return [[[a.lat, a.lng], [b.lat, b.lng]]];
     }
-    const wrappedBLng = dLng > 0 ? b.lng - 360 : b.lng + 360;
-    const crossLng = dLng > 0 ? -180 : 180;
-    const t = (crossLng - a.lng) / (wrappedBLng - a.lng);
-    const crossLat = a.lat + t * (b.lat - a.lat);
-    return [
-      [[a.lat, a.lng], [crossLat, crossLng]],
-      [[crossLat, -crossLng], [b.lat, b.lng]]
-    ];
+
+    // Quadratic Bézier arc curving subtly to the right of travel so out-and-back legs never overlap
+    const mx = (a.lng + unwrappedBLng) * 0.5;
+    const my = (a.lat + b.lat) * 0.5;
+    const height = Math.min(dist * 0.14, 7.5);
+    const cx = mx + (-dy / dist) * height;
+    const cy = Math.max(-85, Math.min(85, my + (dx / dist) * height));
+
+    const STEPS = 16;
+    const pts = [];
+    for (let i = 0; i <= STEPS; i++) {
+      const t = i / STEPS;
+      const inv = 1 - t;
+      const lng = inv * inv * a.lng + 2 * inv * t * cx + t * t * unwrappedBLng;
+      const lat = inv * inv * a.lat + 2 * inv * t * cy + t * t * b.lat;
+      pts.push([lat, lng]);
+    }
+
+    const normalizeLng = lng => (lng > 180 ? lng - 360 : (lng < -180 ? lng + 360 : lng));
+    const segments = [[]];
+
+    for (let i = 0; i < pts.length; i++) {
+      const [lat, lng] = pts[i];
+      if (i > 0) {
+        const [prevLat, prevLng] = pts[i - 1];
+        const prevCross = prevLng > 180 ? 1 : (prevLng < -180 ? -1 : 0);
+        const curCross = lng > 180 ? 1 : (lng < -180 ? -1 : 0);
+        if (prevCross !== curCross) {
+          const boundary = (prevCross === 1 || curCross === 1) ? 180 : -180;
+          const frac = (boundary - prevLng) / (lng - prevLng);
+          const crossLat = prevLat + frac * (lat - prevLat);
+          segments[segments.length - 1].push([crossLat, boundary]);
+          segments.push([[crossLat, -boundary]]);
+        }
+      }
+      segments[segments.length - 1].push([lat, normalizeLng(lng)]);
+    }
+
+    return segments.filter(seg => seg.length >= 2);
   }
 
   function renderFullSeasonSingleTeamRoute(teamKey) {
@@ -2322,14 +2293,7 @@
     const shouldAnimate = !state.isScrubbing && !(state.isPlaying && state.playSpeed > 1);
     renderMapMarkers(markerSpecs, { animate: shouldAnimate });
 
-    if (state.pendingUrlVenueKey) {
-      const targetKey = state.pendingUrlVenueKey;
-      state.pendingUrlVenueKey = null;
-      const match = view.activeMarkerRecords.find(r => r.group?.key === targetKey || r.spec?.group?.key === targetKey);
-      if (match) {
-        openDetailDrawer(match.spec.group);
-      }
-    } else if (state.activeVenueKey) {
+    if (state.activeVenueKey) {
       if (activeDrawerGroup) renderDetailDrawerContent(activeDrawerGroup);
       else closeDetailDrawer();
     }
@@ -3634,12 +3598,6 @@
       const u = applyUrlState(window.location.search);
       if (dom.seasonSelect) dom.seasonSelect.value = String(state.season);
       syncLevelControlsUI();
-      syncDayNightUI();
-      syncFilterUI();
-      if (u.map && view.map) {
-        view.suppressNextMoveEnd = true;
-        view.map.setView([u.map.lat, u.map.lng], u.map.zoom, { animate: false });
-      }
       loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: false, preferResetDate: !u.date });
     });
 

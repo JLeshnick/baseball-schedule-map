@@ -113,12 +113,12 @@ Living checklist for improving **Baseball Schedule Map**. Update checkboxes (`- 
   - Add a `Games` button/drawer showing today's filtered matchups (logos, scores/times, live badge, level tag) where clicking any game flies to its ballpark and opens its scorecard—especially helpful on mobile.
 - [x] **7.4 Series context (`Game X of Y`) in ballpark detail drawer** (`src/api.js`, `src/detail.js`)
   - Include `seriesGameNumber` and `gamesInSeries` in `SCHEDULE_FIELDS` and display series context on matchup cards.
-- [ ] **7.5 Curved geodesic / arc polylines for travel routes** (`src/markers.js`)
+- [x] **7.5 Curved geodesic / arc polylines for travel routes** (`src/markers.js`)
   - Replace straight Mercator segments with subtle quadratic/great-circle arcs so out-and-back legs don't overlap and trans-continental/trans-Pacific routes read cleanly.
-- [ ] **7.6 Simplify shareable URLs to season, date & levels only** (`src/url.js`, `test/urlcodec.test.js`, `README.md`)
+- [x] **7.6 Simplify shareable URLs to season, date & levels only** (`src/url.js`, `test/urlcodec.test.js`, `README.md`)
   - Keep the address bar and Share links short and readable (`?season=2026&date=2026-07-04&levels=1,11`), dropping verbose per-team, `milb` override, display-toggle, and map-viewport query params.
-- [ ] **7.7 Zoom-dependent Level of Detail (LOD) / clustering for dense maps** (`src/markers.js`, `src/map.js`)
-  - Replace the $O(N^2)$ per-zoom-frame de-overlapper bottleneck when 60+ venues are active by switching low-zoom non-MLB (or dense) markers to compact dots or clustered badges, expanding to full matchup pills when zoomed in (`zoom >= 6`).
+- [x] **7.7 Spatial-grid de-overlapper & zoom throttling for dense maps** (`src/markers.js`, `src/map.js`)
+  - Replaced the $O(N^2)$ pair loop with a spatial hash grid for >32 venues and deferred continuous-zoom repositioning when >50 markers are active, keeping full team-logo matchup pills stacked neatly at all zoom levels.
 
 ---
 

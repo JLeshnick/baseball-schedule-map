@@ -357,12 +357,6 @@ export function bindEvents() {
     const u = applyUrlState(window.location.search);
     if (dom.seasonSelect) dom.seasonSelect.value = String(state.season);
     syncLevelControlsUI();
-    syncDayNightUI();
-    syncFilterUI();
-    if (u.map && view.map) {
-      view.suppressNextMoveEnd = true;
-      view.map.setView([u.map.lat, u.map.lng], u.map.zoom, { animate: false });
-    }
     loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: false, preferResetDate: !u.date });
   });
 

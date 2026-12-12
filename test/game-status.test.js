@@ -84,18 +84,19 @@ test('suspended and delayed detection + live exclusion', () => {
   assert.ok(isDelayedGame(g({ sc: 'X', dst: 'Delayed: Rain' })));
 });
 
-test('buildRouteLatLngs splits trans-Pacific routes at +/-180 and keeps domestic routes single', () => {
+test('buildRouteLatLngs produces curved arcs, splits trans-Pacific routes at +/-180, and keeps domestic routes single', () => {
   const domestic = buildRouteLatLngs({ lat: 41.88, lng: -87.63 }, { lat: 40.83, lng: -73.93 });
   assert.equal(domestic.length, 1);
+  assert.ok(domestic[0].length > 2, 'domestic route is a curved arc with intermediate points');
 
   const tokyoToLA = buildRouteLatLngs({ lat: 35.7056, lng: 139.7519 }, { lat: 34.0739, lng: -118.24 });
   assert.equal(tokyoToLA.length, 2);
-  assert.equal(tokyoToLA[0][1][1], 180);
+  assert.equal(tokyoToLA[0].at(-1)[1], 180);
   assert.equal(tokyoToLA[1][0][1], -180);
 
   const laToTokyo = buildRouteLatLngs({ lat: 34.0739, lng: -118.24 }, { lat: 35.7056, lng: 139.7519 });
   assert.equal(laToTokyo.length, 2);
-  assert.equal(laToTokyo[0][1][1], -180);
+  assert.equal(laToTokyo[0].at(-1)[1], -180);
   assert.equal(laToTokyo[1][0][1], 180);
 });
 
