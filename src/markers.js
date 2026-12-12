@@ -395,10 +395,14 @@ export function renderCurrentDate() {
   dom.btnPrevDay.disabled = state.selectedDateIndex <= 0;
   dom.btnNextDay.disabled = state.selectedDateIndex >= state.activeDates.length - 1;
 
-  // Phase & special-day label
+  // Phase & special-day label (hide generic "Regular season" to reduce noise)
   const phase = detectDayPhase(ymd, allDayGames);
-  dom.phaseBadge.textContent = phase.label;
-  dom.phaseBadge.className = `phase-tag ${phase.className}`.trim();
+  if (phase.label === 'Regular season') {
+    dom.phaseBadge.className = 'phase-tag hidden';
+  } else {
+    dom.phaseBadge.textContent = phase.label;
+    dom.phaseBadge.className = `phase-tag ${phase.className}`.trim();
+  }
 
   const special = state.specialDatesMap.get(ymd);
   if (special) {

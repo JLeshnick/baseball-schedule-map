@@ -241,10 +241,6 @@ export async function loadEnabledLevels({ forceRefresh = false, allowSeasonFallb
   const levelLabels = targetLevels.map(getLevelCode).join(', ');
   showLoading(`Loading ${state.season} ${levelLabels} schedule`);
 
-  if (forceRefresh) {
-    dom.btnRefreshData.classList.add('is-spinning');
-  }
-
   try {
     const results = await Promise.all(
       targetLevels.map(sportId => fetchLevelSchedule(state.season, sportId, { forceRefresh }))
@@ -277,9 +273,6 @@ export async function loadEnabledLevels({ forceRefresh = false, allowSeasonFallb
     showError(`Could not load ${state.season} schedule (${err.message})`);
   } finally {
     targetLevels.forEach(id => state.loadingLevels.delete(id));
-    if (seq === currentLoadSeq) {
-      dom.btnRefreshData.classList.remove('is-spinning');
-    }
   }
 }
 

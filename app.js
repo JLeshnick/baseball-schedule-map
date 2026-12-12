@@ -1951,10 +1951,14 @@
     dom.btnPrevDay.disabled = state.selectedDateIndex <= 0;
     dom.btnNextDay.disabled = state.selectedDateIndex >= state.activeDates.length - 1;
 
-    // Phase & special-day label
+    // Phase & special-day label (hide generic "Regular season" to reduce noise)
     const phase = detectDayPhase(ymd, allDayGames);
-    dom.phaseBadge.textContent = phase.label;
-    dom.phaseBadge.className = `phase-tag ${phase.className}`.trim();
+    if (phase.label === 'Regular season') {
+      dom.phaseBadge.className = 'phase-tag hidden';
+    } else {
+      dom.phaseBadge.textContent = phase.label;
+      dom.phaseBadge.className = `phase-tag ${phase.className}`.trim();
+    }
 
     const special = state.specialDatesMap.get(ymd);
     if (special) {
@@ -3225,10 +3229,45 @@
       btn.addEventListener('click', () => setMarkerSize(btn.dataset.size));
     });
 
-    dom.btnResetView.addEventListener('click', resetMapView);
+    const setMoreMenuOpen = isOpen => {
+      if (!dom.navMoreMenu || !dom.btnMoreMenu) return;
+      dom.navMoreMenu.classList.toggle('hidden', !isOpen);
+      dom.btnMoreMenu.setAttribute('aria-expanded', String(isOpen));
+    };
 
-    dom.btnRefreshData.addEventListener('click', () => {
+    dom.btnMoreMenu?.addEventListener('click', e => {
+      e.stopPropagation();
+      const isOpen = dom.navMoreMenu && !dom.navMoreMenu.classList.contains('hidden');
+      setMoreMenuOpen(!isOpen);
+    });
+
+    document.addEventListener('click', e => {
+      if (dom.navMoreWrap && !dom.navMoreWrap.contains(e.target)) {
+        setMoreMenuOpen(false);
+      }
+    });
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') setMoreMenuOpen(false);
+    });
+
+    dom.btnResetView?.addEventListener('click', () => {
+      setMoreMenuOpen(false);
+      resetMapView();
+    });
+
+    dom.btnRefreshData?.addEventListener('click', () => {
+      setMoreMenuOpen(false);
       loadEnabledLevels({ forceRefresh: true, allowSeasonFallback: false, preferResetDate: false });
+    });
+
+    dom.btnShortcuts?.addEventListener('click', () => {
+      setMoreMenuOpen(false);
+      openShortcutsHelp();
+    });
+
+    dom.navMoreMenu?.querySelectorAll('a.nav-more-item').forEach(link => {
+      link.addEventListener('click', () => setMoreMenuOpen(false));
     });
 
     dom.btnShareView?.addEventListener('click', async () => {
@@ -3262,7 +3301,6 @@
       applyTheme(state.theme === 'dark' ? 'light' : 'dark');
     });
 
-    dom.btnShortcuts.addEventListener('click', openShortcutsHelp);
     dom.btnRetryStale.addEventListener('click', () => {
       loadEnabledLevels({ forceRefresh: true, allowSeasonFallback: false, preferResetDate: false });
     });
@@ -3647,10 +3685,6 @@
     const levelLabels = targetLevels.map(getLevelCode).join(', ');
     showLoading(`Loading ${state.season} ${levelLabels} schedule`);
 
-    if (forceRefresh) {
-      dom.btnRefreshData.classList.add('is-spinning');
-    }
-
     try {
       const results = await Promise.all(
         targetLevels.map(sportId => fetchLevelSchedule(state.season, sportId, { forceRefresh }))
@@ -3683,9 +3717,6 @@
       showError(`Could not load ${state.season} schedule (${err.message})`);
     } finally {
       targetLevels.forEach(id => state.loadingLevels.delete(id));
-      if (seq === currentLoadSeq) {
-        dom.btnRefreshData.classList.remove('is-spinning');
-      }
     }
   }
 
@@ -3892,12 +3923,10 @@
       if (m === 8 && day <= 7 && dow === 1) addSpecial(ymd, 'Labor Day', 'holiday');
     }
 
-    // Schedule-driven milestones (Opening Day, All-Star Game, Postseason, Peak Day)
+    // Schedule-driven milestones (Opening Day, All-Star Game, Postseason)
     let openingDay = null;
     let firstPostseason = null;
     let firstWorldSeries = null;
-    let peakDate = null;
-    let peakCount = 0;
 
     for (const ymd of dates) {
       const games = getVisibleGamesForDate(ymd);
@@ -3906,20 +3935,11 @@
       if (games.some(g => g.gt === 'A')) addSpecial(ymd, 'All-Star Game', 'peak');
       if (!firstPostseason && games.some(g => POSTSEASON_TYPES.has(g.gt))) firstPostseason = ymd;
       if (!firstWorldSeries && games.some(g => g.gt === 'W')) firstWorldSeries = ymd;
-
-      const matched = games.filter(isGameMatchingFilter).length;
-      if (matched > peakCount) {
-        peakCount = matched;
-        peakDate = ymd;
-      }
     }
 
     if (openingDay) addSpecial(openingDay, 'Opening Day', 'holiday');
     if (firstPostseason) addSpecial(firstPostseason, 'Postseason starts', 'postseason');
     if (firstWorldSeries) addSpecial(firstWorldSeries, 'World Series Game 1', 'postseason');
-    if (peakDate && peakCount > 0) {
-      addSpecial(peakDate, `Busiest day (${peakCount} games)`, 'peak');
-    }
 
     return mapSpecial;
   }
@@ -3966,32 +3986,31 @@
     }
 
     const focused = getSingleFocusedTeam();
-    const isDark = state.theme === 'dark';
     const seriesKey = getTimelineSeriesKey(dates);
     if (timelineSeriesCache.key !== seriesKey) {
       timelineSeriesCache = {
         key: seriesKey,
-        counts: focused ? null : dates.map(d => getVisibleGamesForDate(d).filter(isGameMatchingFilter).length),
+        counts: null,
         specialDatesMap: computeSpecialDates(dates)
       };
     }
 
-    // Draw crisp DPR-scaled bar histogram aligned with the 20px baseball thumb track
-    const rect = canvas.getBoundingClientRect();
-    const cssWidth = Math.max(120, Math.round(rect.width || canvas.parentElement?.clientWidth || 400));
-    const cssHeight = 16;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-    canvas.width = cssWidth * dpr;
-    canvas.height = cssHeight * dpr;
-
-    const inset = 10;
-    const usableW = Math.max(10, cssWidth - inset * 2);
-    const step = usableW / (dates.length - 1);
-    const barW = Math.max(1.5, Math.min(5, step * 0.72));
-
     if (focused && ctx) {
-      // Single-team Home (primary team color) / Away (secondary team color) / Off (blank) shading
+      // Single-team Home (primary team color) / Away (secondary team color) / Off (blank) strip
+      canvas.classList.remove('hidden');
+      const rect = canvas.getBoundingClientRect();
+      const cssWidth = Math.max(120, Math.round(rect.width || canvas.parentElement?.clientWidth || 400));
+      const cssHeight = 6;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      canvas.width = cssWidth * dpr;
+      canvas.height = cssHeight * dpr;
+
+      const inset = 10;
+      const usableW = Math.max(10, cssWidth - inset * 2);
+      const step = usableW / (dates.length - 1);
+      const barW = Math.max(1.5, Math.min(5, step * 0.72));
+
       const sched = state.levelCache.get(cacheKey(state.season, focused.sportId));
       const teamMeta = sched?.teams?.[focused.teamId] || TEAM_BY_ID.get(focused.teamId);
       const colors = getTeamHomeAwayColors(focused.teamId, teamMeta?.parentOrgId);
@@ -4009,59 +4028,19 @@
         if (games.length === 0) continue; // Off-day = blank
 
         const isHome = games.some(g => g.home.id === focused.teamId);
-        const barH = games.length > 1 ? cssHeight : 11;
         const x = inset + idx * step - barW * 0.5;
-        const y = cssHeight - barH;
 
         ctx.fillStyle = isHome ? colors.home : colors.away;
-        ctx.fillRect(x, y, barW, barH);
+        ctx.fillRect(x, 0, barW, cssHeight);
       }
 
       if (dom.legendSwatchHome) dom.legendSwatchHome.style.backgroundColor = colors.home;
       if (dom.legendSwatchAway) dom.legendSwatchAway.style.backgroundColor = colors.away;
       updateFocusedTeamLegend(focused);
     } else {
+      canvas.classList.add('hidden');
+      if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
       if (dom.timelineLegend) dom.timelineLegend.classList.add('hidden');
-
-      const counts = timelineSeriesCache.counts || dates.map(d => getVisibleGamesForDate(d).filter(isGameMatchingFilter).length);
-      const maxCount = Math.max(1, ...counts);
-      const nonZero = counts.filter(c => c > 0);
-      const minNonZero = nonZero.length > 0 ? Math.min(...nonZero) : 0;
-
-      if (ctx) {
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, cssWidth, cssHeight);
-
-        for (let idx = 0; idx < counts.length; idx++) {
-          const count = counts[idx];
-          const x = inset + idx * step - barW * 0.5;
-
-          if (count === 0) {
-            ctx.fillStyle = isDark ? 'rgba(63, 63, 70, 0.55)' : 'rgba(212, 212, 216, 0.8)';
-            ctx.fillRect(x, cssHeight - 1.5, barW, 1.5);
-            continue;
-          }
-
-          const norm = maxCount > minNonZero
-            ? (count - minNonZero) / (maxCount - minNonZero)
-            : count / maxCount;
-          const curved = Math.pow(Math.max(0, Math.min(1, norm)), 1.35);
-          const barH = Math.max(3, Math.round(3 + curved * (cssHeight - 3)));
-          const y = cssHeight - barH;
-
-          if (norm >= 0.88) {
-            ctx.fillStyle = isDark ? '#4ade80' : '#15803d';
-          } else if (norm >= 0.55) {
-            ctx.fillStyle = isDark ? 'rgba(34, 197, 94, 0.72)' : 'rgba(22, 163, 74, 0.72)';
-          } else if (norm >= 0.25) {
-            ctx.fillStyle = isDark ? 'rgba(34, 197, 94, 0.38)' : 'rgba(22, 163, 74, 0.4)';
-          } else {
-            ctx.fillStyle = isDark ? 'rgba(161, 161, 170, 0.42)' : 'rgba(113, 113, 122, 0.38)';
-          }
-
-          ctx.fillRect(x, y, barW, barH);
-        }
-      }
     }
 
     // Render clickable special-day tick marks aligned with the 20px baseball thumb
@@ -4242,15 +4221,7 @@
   }
 
   function updateFreshnessLabel() {
-    if (!dom.timezoneHint) return;
-    const tz = getLocalTimeZoneShort();
-    const parts = [];
-    if (tz) parts.push(`Times in ${tz}`);
-    if (state.lastUpdatedAt) {
-      const t = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(state.lastUpdatedAt));
-      parts.push(`Updated ${t}`);
-    }
-    dom.timezoneHint.textContent = parts.join(' · ');
+    // Freshness/timezone hint removed from scrubber header to reduce clutter
   }
 
   let toastTimer = null;
@@ -4390,6 +4361,9 @@
     dom.btnSidebarClose = document.getElementById('btn-sidebar-close');
     dom.filterCountBadge = document.getElementById('filter-count-badge');
     dom.selectMapStyle = document.getElementById('select-map-style');
+    dom.btnMoreMenu = document.getElementById('btn-more-menu');
+    dom.navMoreMenu = document.getElementById('nav-more-menu');
+    dom.navMoreWrap = document.getElementById('nav-more-wrap');
     dom.btnResetView = document.getElementById('btn-reset-view');
     dom.btnRefreshData = document.getElementById('btn-refresh-data');
     dom.btnShareView = document.getElementById('btn-share-view');
@@ -4460,7 +4434,6 @@
     dom.legendGameProgress = document.getElementById('legend-game-progress');
     dom.selectedDateLabel = document.getElementById('selected-date-label');
     dom.gamesCountLabel = document.getElementById('games-count-label');
-    dom.timezoneHint = document.getElementById('timezone-hint');
     dom.rangeStartLabel = document.getElementById('range-start-label');
     dom.rangeEndLabel = document.getElementById('range-end-label');
     dom.scrubberTicks = document.getElementById('scrubber-ticks');
@@ -4502,8 +4475,15 @@
   function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     if (location.protocol !== 'https:' && location.hostname !== 'localhost') return;
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloading) return;
+      reloading = true;
+      window.location.reload();
+    });
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {
         // Offline support is a progressive enhancement
       });
     });

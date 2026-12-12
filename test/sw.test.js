@@ -28,3 +28,18 @@ test('app.js parses cleanly as valid JavaScript', () => {
   const bundle = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
   assert.doesNotThrow(() => new vm.Script(bundle, { filename: 'app.js' }));
 });
+
+test('decluttered toolbar & scrubber markup stay clean', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.ok(!html.includes('brand-tagline'));
+  assert.ok(!html.includes('timezone-hint'));
+  assert.ok(html.includes('id="btn-more-menu"'));
+  assert.ok(html.includes('id="nav-more-menu"'));
+  assert.match(html, /class="scrubber-histogram hidden"/);
+});
+
+test('service worker serves core shell code network-first to prevent HTML/JS desync', () => {
+  assert.match(sw, /NETWORK_FIRST_PATHS/);
+  assert.match(sw, /\/app\.js/);
+  assert.match(sw, /\/styles\.css/);
+});

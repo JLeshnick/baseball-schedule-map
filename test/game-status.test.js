@@ -8,6 +8,7 @@ import {
 } from '../src/schedule.js';
 import { buildRouteLatLngs } from '../src/markers.js';
 import { resolveCoordinates } from '../src/api.js';
+import { computeSpecialDates } from '../src/scrubber.js';
 
 const g = (o = {}) => ({
   sp: 1, gt: 'R', abs: 'Preview', sc: 'S', dst: 'Scheduled',
@@ -103,4 +104,31 @@ test('resolveCoordinates includes Santo Domingo and Monterrey international venu
   assert.ok(dr && dr.country === 'Dominican Republic');
   const mx = resolveCoordinates({ id: 2, name: 'Estadio Mobil Super' }, 1, 1, new Map());
   assert.ok(mx && mx.country === 'Mexico');
+});
+
+test('computeSpecialDates includes milestones & holidays without "Busiest day"', () => {
+  const prevFull = state.includeFullCalendar;
+  state.includeFullCalendar = true;
+  state.season = 2026;
+  state.enabledLevels = new Set([1]);
+  state.levelCache.set('2026_1', {
+    gamesByDate: {
+      '2026-03-26': Array.from({ length: 10 }, () => g()),
+      '2026-07-04': Array.from({ length: 15 }, () => g()),
+      '2026-07-14': [g({ gt: 'A' })],
+      '2026-10-01': [g({ gt: 'F' })],
+      '2026-10-24': [g({ gt: 'W' })]
+    }
+  });
+  const dates = ['2026-03-26', '2026-07-04', '2026-07-14', '2026-10-01', '2026-10-24'];
+  const special = computeSpecialDates(dates);
+  state.includeFullCalendar = prevFull;
+  assert.equal(special.get('2026-03-26')?.label, 'Opening Day');
+  assert.equal(special.get('2026-07-04')?.label, 'Independence Day');
+  assert.equal(special.get('2026-07-14')?.label, 'All-Star Game');
+  assert.equal(special.get('2026-10-01')?.label, 'Postseason starts');
+  assert.equal(special.get('2026-10-24')?.label, 'World Series Game 1');
+  for (const info of special.values()) {
+    assert.ok(!info.label.includes('Busiest day'));
+  }
 });

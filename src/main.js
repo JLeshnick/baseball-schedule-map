@@ -19,6 +19,9 @@ export function cacheDomReferences() {
   dom.btnSidebarClose = document.getElementById('btn-sidebar-close');
   dom.filterCountBadge = document.getElementById('filter-count-badge');
   dom.selectMapStyle = document.getElementById('select-map-style');
+  dom.btnMoreMenu = document.getElementById('btn-more-menu');
+  dom.navMoreMenu = document.getElementById('nav-more-menu');
+  dom.navMoreWrap = document.getElementById('nav-more-wrap');
   dom.btnResetView = document.getElementById('btn-reset-view');
   dom.btnRefreshData = document.getElementById('btn-refresh-data');
   dom.btnShareView = document.getElementById('btn-share-view');
@@ -89,7 +92,6 @@ export function cacheDomReferences() {
   dom.legendGameProgress = document.getElementById('legend-game-progress');
   dom.selectedDateLabel = document.getElementById('selected-date-label');
   dom.gamesCountLabel = document.getElementById('games-count-label');
-  dom.timezoneHint = document.getElementById('timezone-hint');
   dom.rangeStartLabel = document.getElementById('range-start-label');
   dom.rangeEndLabel = document.getElementById('range-end-label');
   dom.scrubberTicks = document.getElementById('scrubber-ticks');
@@ -131,8 +133,15 @@ function renderShortcutsList() {
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   if (location.protocol !== 'https:' && location.hostname !== 'localhost') return;
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return;
+    reloading = true;
+    window.location.reload();
+  });
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {
       // Offline support is a progressive enhancement
     });
   });

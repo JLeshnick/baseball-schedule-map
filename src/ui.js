@@ -1,5 +1,4 @@
 import { state, dom } from './state.js';
-import { getLocalTimeZoneShort } from './utils.js';
 import { setDateByIndex, setDateByYMD, stopTimelapse, toggleTimelapse, jumpToNextGameDay } from './scrubber.js';
 import { pickDefaultDate } from './schedule.js';
 import { closeDetailDrawer } from './detail.js';
@@ -37,15 +36,7 @@ export function updateStaleBanner() {
 }
 
 export function updateFreshnessLabel() {
-  if (!dom.timezoneHint) return;
-  const tz = getLocalTimeZoneShort();
-  const parts = [];
-  if (tz) parts.push(`Times in ${tz}`);
-  if (state.lastUpdatedAt) {
-    const t = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(state.lastUpdatedAt));
-    parts.push(`Updated ${t}`);
-  }
-  dom.timezoneHint.textContent = parts.join(' · ');
+  // Freshness/timezone hint removed from scrubber header to reduce clutter
 }
 
 let toastTimer = null;

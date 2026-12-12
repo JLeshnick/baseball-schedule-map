@@ -62,3 +62,64 @@ Living checklist for improving **Baseball Schedule Map**. Update checkboxes (`- 
 - [x] **4.4 Historical seasons (`2005–Present`), WBC (`sportId=51`), Arizona Fall League (`sportId=17`) & Day/Night filter** (`src/teams.js`, `src/schedule.js`, `src/url.js`, `src/events.js`, `index.html`)
 - [x] **4.5 Test DX improvements** (`src/state.js`, `src/api.js`, `test/fetch.test.js`, `test/dates.test.js`, `test/sw.test.js`)
   - Silenced Node `localStorage` warning, added injectable `baseDelayMs` for fast retry tests, and added homepage URL and `app.js` bundle `vm.Script` tests.
+
+---
+
+## Phase 5: UI Decluttering & Mobile Toolbar Polish
+
+- [x] **5.1 Declutter top toolbar & keep title visible on mobile** (`index.html`, `styles.css`, `src/main.js`, `src/events.js`, `src/schedule.js`)
+  - Removed `.brand-tagline`, `#btn-reset-view`, `#btn-refresh-data`, `#btn-shortcuts` (keyboard `?` still works), and the GitHub link from the header.
+  - Kept `.brand-title` visible on mobile (`<= 680px`) and compacted the `Filters` label + `.brand-mark` at `<= 480px` so the title fits cleanly on 375px screens.
+- [x] **5.2 Simplify scrubber bar & remove multi-team histogram** (`src/scrubber.js`, `src/markers.js`, `src/ui.js`, `index.html`, `styles.css`)
+  - Removed the multi-team game-density bar chart; kept `#scrubber-histogram` strictly as a slim `6px` Home/Away strip when focused on a single team.
+  - Removed `"Busiest day"` tick from `computeSpecialDates()`, hid `"Regular season"` `#phase-badge` noise, and removed `#timezone-hint` from the scrubber header.
+- [x] **5.3 Regression tests for decluttered UI** (`test/sw.test.js`, `test/game-status.test.js`)
+  - Verified removed toolbar IDs/elements stay out of `index.html` and `computeSpecialDates()` omits `"Busiest day"`.
+- [ ] **5.4 Optional app rename in header** (`index.html`, `manifest.webmanifest`, `README.md`)
+  - Pick a shorter, broader name (e.g., *Ballpark Map*, *Diamond Map*, *Baseball Map*) once confirmed.
+
+---
+
+## Phase 6: Extra MLB Stats API Leagues (Easiest League Expansion)
+
+- [ ] **6.1 Audit live `sportId`s in `statsapi.mlb.com/api/v1/sports`**
+  - Verify active seasons/data for Rookie/Complex (`16`), Independent/Partner (`23`), and broader Winter Leagues (`17`).
+- [ ] **6.2 Add `16` (Rookie/Complex) & `23` (Partner/Independent) to `LEVELS`** (`src/teams.js`, `index.html`, `src/sidebar.js`, `src/url.js`)
+  - Group level toggles in **Filters → Teams** (e.g., *Pro Affiliated*, *Partner / Independent*, *Special / Fall*).
+  - Ensure `resolveCoordinates()` and `fetchMissingVenueCoords()` place minor/partner ballparks accurately.
+- [ ] **6.3 Automated & Manual QA (Phase 6)**
+  - **Automated:** Add normalization & URL round-trip tests in `test/normalize.test.js` and `test/urlcodec.test.js` for new `sportId`s.
+  - **Manual website QA:** Toggle each new level in Filters, scrub mid-season dates (June–August), click pins to verify venue names/coords, and test Share URL reload.
+
+---
+
+## Phase 7: Pluggable Level Sources & Grouped Filter Architecture
+
+- [ ] **7.1 Abstract level fetching in `src/api.js`** (`src/api.js`, `src/teams.js`)
+  - Support a `source` descriptor per level (`mlb-api` vs. `static-json` at `./data/${season}_${levelKey}.json`) returning the same `{ teams, gamesByDate }` shape.
+  - Keep `localStorage` caching, offline stale fallback, and `sw.js` precaching/runtime caching working seamlessly for static JSON levels.
+- [ ] **7.2 Collapsible league groups & search/filter scaling** (`src/sidebar.js`, `index.html`, `styles.css`)
+  - Add collapsible sections in **Filters → Teams** so enabling large leagues (e.g., 300+ college teams) doesn't clutter MLB/MiLB views.
+  - Keep only **MLB** enabled by default on fresh load.
+- [ ] **7.3 Automated & Manual QA (Phase 7)**
+  - **Automated:** Unit tests in `test/fetch.test.js` and `test/cache.test.js` mocking `static-json` fetches, 404/network fallback, and cache eviction.
+  - **Manual website QA:** Test offline reload (DevTools → Network → Offline) with a static-JSON level cached, and verify Share links preserve grouped level selections.
+
+---
+
+## Phase 8: College Baseball (NCAA D1) & Wood-Bat / Independent Pro Leagues
+
+- [ ] **8.1 Curated venue coordinate dictionaries** (`scripts/`, `data/venues/`)
+  - Build one-time geocoded `lat`/`lng` lookup JSONs for NCAA D1 ballparks, Independent Pro parks (Frontier, American Association, Pioneer, Atlantic), and Wood-Bat Summer parks (Cape Cod, Northwoods, Coastal Plain, West Coast).
+- [ ] **8.2 Scheduled GitHub Action schedule generator** (`.github/workflows/`, `scripts/`)
+  - **College D1:** Fetch ESPN's public `college-baseball/scoreboard?dates=YYYYMMDD` across Feb–June, join against the D1 venue dictionary, and output `data/${season}_ncaa_d1.json` (with conference tags for filtering).
+  - **Indy & Wood-Bat:** Fetch/parse each league's public schedule feed into `data/${season}_indy.json` and `data/${season}_woodbat.json`.
+  - Run daily during active seasons via GitHub Actions and commit/deploy updated JSONs.
+- [ ] **8.3 Conference / league sub-filters & dense-map UX** (`src/sidebar.js`, `src/markers.js`)
+  - Add conference/league sub-filters (e.g., SEC, ACC, Big 12, Cape Cod, Northwoods) and test map performance with 150+ simultaneous pins.
+- [ ] **8.4 Automated & Manual QA (Phase 8)**
+  - **Automated:** Schema validation tests in `test/normalize.test.js` ensuring every generated `data/*.json` entry has valid `lat`/`lng`, ISO date, and team IDs; zero unplaced-venue regressions.
+  - **Manual website QA:**
+    1. Load a busy college Friday/Saturday (e.g., March/April) and verify smooth panning/zooming with 100+ markers.
+    2. Filter by conference or single school and verify the scrubber's Home/Away strip works for college/indy teams.
+    3. Test on mobile (375px width) for drawer swipe-to-dismiss, legible marker badges, and fast initial load with new levels disabled by default.

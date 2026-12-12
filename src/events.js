@@ -147,10 +147,45 @@ export function bindEvents() {
     btn.addEventListener('click', () => setMarkerSize(btn.dataset.size));
   });
 
-  dom.btnResetView.addEventListener('click', resetMapView);
+  const setMoreMenuOpen = isOpen => {
+    if (!dom.navMoreMenu || !dom.btnMoreMenu) return;
+    dom.navMoreMenu.classList.toggle('hidden', !isOpen);
+    dom.btnMoreMenu.setAttribute('aria-expanded', String(isOpen));
+  };
 
-  dom.btnRefreshData.addEventListener('click', () => {
+  dom.btnMoreMenu?.addEventListener('click', e => {
+    e.stopPropagation();
+    const isOpen = dom.navMoreMenu && !dom.navMoreMenu.classList.contains('hidden');
+    setMoreMenuOpen(!isOpen);
+  });
+
+  document.addEventListener('click', e => {
+    if (dom.navMoreWrap && !dom.navMoreWrap.contains(e.target)) {
+      setMoreMenuOpen(false);
+    }
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') setMoreMenuOpen(false);
+  });
+
+  dom.btnResetView?.addEventListener('click', () => {
+    setMoreMenuOpen(false);
+    resetMapView();
+  });
+
+  dom.btnRefreshData?.addEventListener('click', () => {
+    setMoreMenuOpen(false);
     loadEnabledLevels({ forceRefresh: true, allowSeasonFallback: false, preferResetDate: false });
+  });
+
+  dom.btnShortcuts?.addEventListener('click', () => {
+    setMoreMenuOpen(false);
+    openShortcutsHelp();
+  });
+
+  dom.navMoreMenu?.querySelectorAll('a.nav-more-item').forEach(link => {
+    link.addEventListener('click', () => setMoreMenuOpen(false));
   });
 
   dom.btnShareView?.addEventListener('click', async () => {
@@ -184,7 +219,6 @@ export function bindEvents() {
     applyTheme(state.theme === 'dark' ? 'light' : 'dark');
   });
 
-  dom.btnShortcuts.addEventListener('click', openShortcutsHelp);
   dom.btnRetryStale.addEventListener('click', () => {
     loadEnabledLevels({ forceRefresh: true, allowSeasonFallback: false, preferResetDate: false });
   });

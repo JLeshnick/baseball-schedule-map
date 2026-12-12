@@ -1,11 +1,11 @@
 // Service worker: makes the app shell installable and usable offline.
-// - App shell + vendored Leaflet: precached, served stale-while-revalidate (updates land on the next load).
-// - Team logos: runtime-cached.
+// - App shell code (index.html, styles.css, app.js, manifest): network-first so HTML/JS/CSS never desync on deploy.
+// - Static vendor/fonts/icons & team logos: stale-while-revalidate.
 // - MLB Stats API & map tiles: never touched (the app has its own localStorage schedule cache).
 //
 // Bump CACHE_VERSION when changing the shell list. test/sw.test.js verifies the list matches.
 
-const CACHE_VERSION = 'v3';
+const CACHE_VERSION = 'v4';
 const SHELL_CACHE = `shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `runtime-${CACHE_VERSION}`;
 
@@ -53,6 +53,22 @@ async function staleWhileRevalidate(request, cacheName) {
   return cached || (await network) || Response.error();
 }
 
+const NETWORK_FIRST_PATHS = new Set(['/', '/index.html', '/styles.css', '/app.js', '/manifest.webmanifest']);
+
+async function networkFirst(request, cacheName, fallbackKey = null) {
+  const cache = await caches.open(cacheName);
+  try {
+    const response = await fetch(request);
+    if (response && response.ok) {
+      cache.put(fallbackKey || request, response.clone());
+    }
+    return response;
+  } catch {
+    const cached = await cache.match(fallbackKey || request, { ignoreSearch: Boolean(fallbackKey) });
+    return cached || Response.error();
+  }
+}
+
 self.addEventListener('fetch', event => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -61,17 +77,12 @@ self.addEventListener('fetch', event => {
   if (url.origin === self.location.origin) {
     if (request.mode === 'navigate') {
       // Deep links (?date=…) all resolve to the cached shell when offline; keep ./index.html fresh on success
-      event.respondWith(
-        fetch(request)
-          .then(async response => {
-            if (response && response.ok) {
-              const cache = await caches.open(SHELL_CACHE);
-              cache.put('./index.html', response.clone());
-            }
-            return response;
-          })
-          .catch(() => caches.match('./index.html', { cacheName: SHELL_CACHE }))
-      );
+      event.respondWith(networkFirst(request, SHELL_CACHE, './index.html'));
+      return;
+    }
+    const isCoreShell = [...NETWORK_FIRST_PATHS].some(p => url.pathname === p || url.pathname.endsWith(p));
+    if (isCoreShell) {
+      event.respondWith(networkFirst(request, SHELL_CACHE));
       return;
     }
     event.respondWith(staleWhileRevalidate(request, SHELL_CACHE));

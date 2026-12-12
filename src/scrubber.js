@@ -106,12 +106,10 @@ export function computeSpecialDates(dates) {
     if (m === 8 && day <= 7 && dow === 1) addSpecial(ymd, 'Labor Day', 'holiday');
   }
 
-  // Schedule-driven milestones (Opening Day, All-Star Game, Postseason, Peak Day)
+  // Schedule-driven milestones (Opening Day, All-Star Game, Postseason)
   let openingDay = null;
   let firstPostseason = null;
   let firstWorldSeries = null;
-  let peakDate = null;
-  let peakCount = 0;
 
   for (const ymd of dates) {
     const games = getVisibleGamesForDate(ymd);
@@ -120,20 +118,11 @@ export function computeSpecialDates(dates) {
     if (games.some(g => g.gt === 'A')) addSpecial(ymd, 'All-Star Game', 'peak');
     if (!firstPostseason && games.some(g => POSTSEASON_TYPES.has(g.gt))) firstPostseason = ymd;
     if (!firstWorldSeries && games.some(g => g.gt === 'W')) firstWorldSeries = ymd;
-
-    const matched = games.filter(isGameMatchingFilter).length;
-    if (matched > peakCount) {
-      peakCount = matched;
-      peakDate = ymd;
-    }
   }
 
   if (openingDay) addSpecial(openingDay, 'Opening Day', 'holiday');
   if (firstPostseason) addSpecial(firstPostseason, 'Postseason starts', 'postseason');
   if (firstWorldSeries) addSpecial(firstWorldSeries, 'World Series Game 1', 'postseason');
-  if (peakDate && peakCount > 0) {
-    addSpecial(peakDate, `Busiest day (${peakCount} games)`, 'peak');
-  }
 
   return mapSpecial;
 }
@@ -180,32 +169,31 @@ export function renderTimelineDecorations() {
   }
 
   const focused = getSingleFocusedTeam();
-  const isDark = state.theme === 'dark';
   const seriesKey = getTimelineSeriesKey(dates);
   if (timelineSeriesCache.key !== seriesKey) {
     timelineSeriesCache = {
       key: seriesKey,
-      counts: focused ? null : dates.map(d => getVisibleGamesForDate(d).filter(isGameMatchingFilter).length),
+      counts: null,
       specialDatesMap: computeSpecialDates(dates)
     };
   }
 
-  // Draw crisp DPR-scaled bar histogram aligned with the 20px baseball thumb track
-  const rect = canvas.getBoundingClientRect();
-  const cssWidth = Math.max(120, Math.round(rect.width || canvas.parentElement?.clientWidth || 400));
-  const cssHeight = 16;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-  canvas.width = cssWidth * dpr;
-  canvas.height = cssHeight * dpr;
-
-  const inset = 10;
-  const usableW = Math.max(10, cssWidth - inset * 2);
-  const step = usableW / (dates.length - 1);
-  const barW = Math.max(1.5, Math.min(5, step * 0.72));
-
   if (focused && ctx) {
-    // Single-team Home (primary team color) / Away (secondary team color) / Off (blank) shading
+    // Single-team Home (primary team color) / Away (secondary team color) / Off (blank) strip
+    canvas.classList.remove('hidden');
+    const rect = canvas.getBoundingClientRect();
+    const cssWidth = Math.max(120, Math.round(rect.width || canvas.parentElement?.clientWidth || 400));
+    const cssHeight = 6;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    canvas.width = cssWidth * dpr;
+    canvas.height = cssHeight * dpr;
+
+    const inset = 10;
+    const usableW = Math.max(10, cssWidth - inset * 2);
+    const step = usableW / (dates.length - 1);
+    const barW = Math.max(1.5, Math.min(5, step * 0.72));
+
     const sched = state.levelCache.get(cacheKey(state.season, focused.sportId));
     const teamMeta = sched?.teams?.[focused.teamId] || TEAM_BY_ID.get(focused.teamId);
     const colors = getTeamHomeAwayColors(focused.teamId, teamMeta?.parentOrgId);
@@ -223,59 +211,19 @@ export function renderTimelineDecorations() {
       if (games.length === 0) continue; // Off-day = blank
 
       const isHome = games.some(g => g.home.id === focused.teamId);
-      const barH = games.length > 1 ? cssHeight : 11;
       const x = inset + idx * step - barW * 0.5;
-      const y = cssHeight - barH;
 
       ctx.fillStyle = isHome ? colors.home : colors.away;
-      ctx.fillRect(x, y, barW, barH);
+      ctx.fillRect(x, 0, barW, cssHeight);
     }
 
     if (dom.legendSwatchHome) dom.legendSwatchHome.style.backgroundColor = colors.home;
     if (dom.legendSwatchAway) dom.legendSwatchAway.style.backgroundColor = colors.away;
     updateFocusedTeamLegend(focused);
   } else {
+    canvas.classList.add('hidden');
+    if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
     if (dom.timelineLegend) dom.timelineLegend.classList.add('hidden');
-
-    const counts = timelineSeriesCache.counts || dates.map(d => getVisibleGamesForDate(d).filter(isGameMatchingFilter).length);
-    const maxCount = Math.max(1, ...counts);
-    const nonZero = counts.filter(c => c > 0);
-    const minNonZero = nonZero.length > 0 ? Math.min(...nonZero) : 0;
-
-    if (ctx) {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, cssWidth, cssHeight);
-
-      for (let idx = 0; idx < counts.length; idx++) {
-        const count = counts[idx];
-        const x = inset + idx * step - barW * 0.5;
-
-        if (count === 0) {
-          ctx.fillStyle = isDark ? 'rgba(63, 63, 70, 0.55)' : 'rgba(212, 212, 216, 0.8)';
-          ctx.fillRect(x, cssHeight - 1.5, barW, 1.5);
-          continue;
-        }
-
-        const norm = maxCount > minNonZero
-          ? (count - minNonZero) / (maxCount - minNonZero)
-          : count / maxCount;
-        const curved = Math.pow(Math.max(0, Math.min(1, norm)), 1.35);
-        const barH = Math.max(3, Math.round(3 + curved * (cssHeight - 3)));
-        const y = cssHeight - barH;
-
-        if (norm >= 0.88) {
-          ctx.fillStyle = isDark ? '#4ade80' : '#15803d';
-        } else if (norm >= 0.55) {
-          ctx.fillStyle = isDark ? 'rgba(34, 197, 94, 0.72)' : 'rgba(22, 163, 74, 0.72)';
-        } else if (norm >= 0.25) {
-          ctx.fillStyle = isDark ? 'rgba(34, 197, 94, 0.38)' : 'rgba(22, 163, 74, 0.4)';
-        } else {
-          ctx.fillStyle = isDark ? 'rgba(161, 161, 170, 0.42)' : 'rgba(113, 113, 122, 0.38)';
-        }
-
-        ctx.fillRect(x, y, barW, barH);
-      }
-    }
   }
 
   // Render clickable special-day tick marks aligned with the 20px baseball thumb
