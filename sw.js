@@ -24,7 +24,7 @@ const SHELL_FILES = [
   './assets/fonts/jetbrains-mono-latin.woff2'
 ];
 
-const RUNTIME_HOSTS = new Set(['www.mlbstatic.com']);
+const RUNTIME_HOSTS = new Set(['www.mlbstatic.com', 'a.espncdn.com']);
 
 self.addEventListener('install', event => {
   event.waitUntil(

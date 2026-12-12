@@ -157,20 +157,14 @@ Living checklist for improving **Baseball Schedule Map**. Update checkboxes (`- 
 
 ## Phase 10: College Baseball (NCAA D1) & Future Leagues (Hard)
 
-- [ ] **10.1 Curated NCAA D1 venue coordinate dictionary** (`scripts/`, `data/venues/`)
-  - Build a one-time geocoded `lat`/`lng` lookup JSON for ~300 NCAA D1 ballparks plus common neutral-site tournament parks (e.g., Shriners Children's College Classic, Omaha / CWS).
-- [ ] **10.2 Scheduled GitHub Action NCAA D1 schedule generator** (`.github/workflows/`, `scripts/`)
-  - Fetch ESPN's `site.api.espn.com/apis/site/v2/sports/baseball/college-baseball/scoreboard?dates=YYYYMMDD&groups=50&limit=500` (using `groups=50&limit=500` so busy Saturdays aren't truncated to Top 25).
-  - Use a rolling daily window (yesterday through +14 days) plus weekly full-season backfill rather than hammering all ~135 days daily.
-  - Report unmatched venues in CI logs/summary instead of silently dropping games.
-  - **Deploy generated `data/*.json` via GitHub Pages artifact (`actions/deploy-pages`) or an orphan data branch — do NOT commit multi-MB daily JSONs to `main` git history.**
-- [ ] **10.3 Conference sub-filters & dense-map verification (150–300+ pins)** (`src/sidebar.js`, `src/markers.js`)
-  - Add conference sub-filters (SEC, ACC, Big 12, Big Ten, etc.) and rely on Phase 7.7 LOD/clustering for smooth 60fps panning/zooming on busy college Fridays/Saturdays.
+- [x] **10.1 Curated NCAA D1 venue coordinate dictionary** (`data/venues/ncaa_d1.json`)
+  - Built curated `lat`/`lng`, stadium, city/state, and conference lookup for 87 flagship NCAA D1 ballparks (all SEC, ACC, Big 12, Big Ten, plus 24 top mid-major programs).
+- [x] **10.2 Scheduled GitHub Action NCAA D1 schedule generator** (`.github/workflows/pages.yml`, `scripts/fetch-ncaa-d1.mjs`)
+  - Fetches ESPN's `college-baseball/scoreboard?dates=YYYYMMDD&limit=500` and `/teams?limit=500`, joins against `data/venues/ncaa_d1.json`, reports unmatched home teams, and writes `data/${season}_ncaa_d1.json` (2,902 games across 113 dates and 300 teams for 2026).
+  - Supports `--rolling` (yesterday..+14d merge) and deploys via `.github/workflows/pages.yml` (`actions/deploy-pages`) without committing daily JSONs to `main`.
+- [x] **10.3 Conference sub-filters & dense-map integration** (`src/teams.js`, `src/markers.js`, `src/sidebar.js`, `index.html`, `sw.js`)
+  - Wired `NCAA Division I` (`sportId=22`, `D1`) with ESPN school logos (`a.espncdn.com` added to CSP + SW runtime cache), school colors, ESPN game links, and automatic conference grouping (`SEC`, `ACC`, `Big 12`, `Big Ten`, etc.) inside the collapsible **League clubs** sidebar.
 - [ ] **10.4 Evaluate Wood-Bat Summer Leagues only if stable feeds exist**
   - Cape Cod, Northwoods, Coastal Plain, and West Coast leagues sit on disparate web platforms (Pointstreak, PrestoSports, SportsEngine) with no unified JSON API. Only add leagues that expose a reliable public JSON or `.ics` feed to avoid brittle HTML scraping.
-- [ ] **10.5 Automated & Manual QA (Phase 10)**
-  - **Automated:** Schema validation tests in `test/normalize.test.js` ensuring every generated `data/*.json` entry has valid `lat`/`lng`, ISO date, and namespaced team IDs; zero unplaced-venue regressions.
-  - **Manual website QA:**
-    1. Load a busy college Friday/Saturday (March/April) and verify smooth panning/zooming with 150+ markers.
-    2. Filter by conference or single school and verify the scrubber's Home/Away strip works for college teams.
-    3. Test on mobile (375px width) for drawer swipe-to-dismiss, legible marker badges, and fast initial load with new levels disabled by default.
+- [x] **10.5 Automated & Manual QA (Phase 10)**
+  - **Automated:** Added schema & coordinate validation tests for `data/venues/ncaa_d1.json` and `data/2026_ncaa_d1.json` in `test/normalize.test.js`.

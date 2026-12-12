@@ -7,6 +7,17 @@ export const LEVELS = [
   { id: 12, code: 'AA',  label: 'Double-A' },
   { id: 13, code: 'A+',  label: 'High-A' },
   { id: 14, code: 'A',   label: 'Single-A' },
+  {
+    id: 22,
+    code: 'D1',
+    label: 'NCAA Division I',
+    source: {
+      type: 'static-json',
+      dataKey: 'ncaa_d1',
+      gameUrl: g => (g.pk ? `https://www.espn.com/college-baseball/game/_/gameId/${g.pk}` : ''),
+      gameUrlLabel: 'ESPN'
+    }
+  },
   { id: 23, code: 'LMB', label: 'Mexican League' },
   { id: 51, code: 'WBC', label: 'World Baseball Classic' },
   { id: 17, code: 'AFL', label: 'Arizona Fall League', leagueId: 119 }

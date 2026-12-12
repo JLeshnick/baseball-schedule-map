@@ -10,15 +10,20 @@ import { getEffectiveMarkerScale } from './map.js';
 import { openDetailDrawer, closeDetailDrawer, renderDetailDrawerContent, renderGamesListContent, renderScheduleTableView } from './detail.js';
 import { updateSidebarDailyStatuses } from './sidebar.js';
 
-export function buildLogoImgHtml(teamId, abbr, sizeClass = 'marker-logo-img', { lazy = false } = {}) {
+export function buildLogoImgHtml(teamId, abbr, sizeClass = 'marker-logo-img', { lazy = false, sportId = 1, logo = '' } = {}) {
   const label = abbr || 'TM';
+  const resolvedLogo = logo || state.levelCache.get(cacheKey(state.season, sportId))?.teams?.[teamId]?.logo || '';
+  const url = teamLogoUrl(teamId, sportId, resolvedLogo);
+  if (!url) {
+    return html`<span class="marker-logo-fallback">${label}</span>`;
+  }
   // Broken images are swapped for the text fallback by a delegated listener (see installLogoFallback).
   return html`
     <img
       class="${sizeClass}"
       data-team-logo
       ${lazy ? raw('loading="lazy"') : ''}
-      src="${teamLogoUrl(teamId)}"
+      src="${url}"
       alt="${label}"
     /><span class="marker-logo-fallback" style="display:none;">${label}</span>
   `;
@@ -913,7 +918,7 @@ export function renderMapMarkers(markerSpecs, { animate = true } = {}) {
       const iconHtml = html`
         <div class="mlb-offday-marker ${isSelected ? 'is-selected' : ''} ${enterCls}" style="--enter-delay: ${enterDelayMs}ms" data-venue-key="${offGroup.key}">
           <div class="offday-logo-disc">
-            ${buildLogoImgHtml(team.id, team.abbr)}
+            ${buildLogoImgHtml(team.id, team.abbr, 'marker-logo-img', { sportId: team.sportId })}
           </div>
           <span class="offday-tag">${team.sportId === 1 ? 'OFF' : `${getLevelCode(team.sportId)} OFF`}</span>
         </div>
@@ -958,7 +963,8 @@ export function renderMapMarkers(markerSpecs, { animate = true } = {}) {
     const anyLive = games.some(isLiveGame);
     const isSelected = state.activeVenueKey === grp.key;
 
-    const homeColor = getTeamAccentColor(primary.home.id, primary.home.parentOrgId);
+    const homeMeta = state.levelCache.get(cacheKey(state.season, primary.sp))?.teams?.[primary.home.id];
+    const homeColor = getTeamAccentColor(primary.home.id, primary.home.parentOrgId, homeMeta?.color);
     const baseZ = isMilb ? 100 : 250;
     const zOffset = isSelected ? 1000 : (grp.allDimmed ? 10 : (anyLive ? baseZ + 200 : baseZ));
 
@@ -1014,11 +1020,11 @@ export function renderMapMarkers(markerSpecs, { animate = true } = {}) {
     const iconHtml = html`
       <div class="${classes.join(' ')}" style="--home-color: ${homeColor}; --enter-delay: ${enterDelayMs}ms" data-venue-key="${grp.key}">
         <span class="marker-logo-disc">
-          ${buildLogoImgHtml(primary.away.id, primary.away.abbr)}
+          ${buildLogoImgHtml(primary.away.id, primary.away.abbr, 'marker-logo-img', { sportId: primary.sp })}
         </span>
         <span class="marker-at">@</span>
         <span class="marker-logo-disc">
-          ${buildLogoImgHtml(primary.home.id, primary.home.abbr)}
+          ${buildLogoImgHtml(primary.home.id, primary.home.abbr, 'marker-logo-img', { sportId: primary.sp })}
         </span>
         ${badgeHtml}
       </div>

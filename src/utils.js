@@ -67,7 +67,8 @@ export function teamKey(sportId, teamId) {
   return `${sportId}_${teamId}`;
 }
 
-export function teamLogoUrl(teamId, sportId = 1) {
+export function teamLogoUrl(teamId, sportId = 1, customLogo = '') {
+  if (customLogo) return customLogo;
   const src = getLevelSource(sportId);
   return src.logoUrl ? src.logoUrl(teamId) : `https://www.mlbstatic.com/team-logos/${teamId}.svg`;
 }
@@ -80,7 +81,8 @@ export function getTeamHomepageUrl(teamId, parentOrgId) {
   return '';
 }
 
-export function getTeamAccentColor(teamId, parentOrgId) {
+export function getTeamAccentColor(teamId, parentOrgId, customColor = '') {
+  if (customColor) return customColor;
   const direct = TEAM_BY_ID.get(teamId);
   if (direct) return direct.color;
   const parent = parentOrgId ? TEAM_BY_ID.get(parentOrgId) : null;

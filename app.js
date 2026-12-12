@@ -12,6 +12,17 @@
     { id: 12, code: 'AA',  label: 'Double-A' },
     { id: 13, code: 'A+',  label: 'High-A' },
     { id: 14, code: 'A',   label: 'Single-A' },
+    {
+      id: 22,
+      code: 'D1',
+      label: 'NCAA Division I',
+      source: {
+        type: 'static-json',
+        dataKey: 'ncaa_d1',
+        gameUrl: g => (g.pk ? `https://www.espn.com/college-baseball/game/_/gameId/${g.pk}` : ''),
+        gameUrlLabel: 'ESPN'
+      }
+    },
     { id: 23, code: 'LMB', label: 'Mexican League' },
     { id: 51, code: 'WBC', label: 'World Baseball Classic' },
     { id: 17, code: 'AFL', label: 'Arizona Fall League', leagueId: 119 }
@@ -485,7 +496,8 @@
     return `${sportId}_${teamId}`;
   }
 
-  function teamLogoUrl(teamId, sportId = 1) {
+  function teamLogoUrl(teamId, sportId = 1, customLogo = '') {
+    if (customLogo) return customLogo;
     const src = getLevelSource(sportId);
     return src.logoUrl ? src.logoUrl(teamId) : `https://www.mlbstatic.com/team-logos/${teamId}.svg`;
   }
@@ -498,7 +510,8 @@
     return '';
   }
 
-  function getTeamAccentColor(teamId, parentOrgId) {
+  function getTeamAccentColor(teamId, parentOrgId, customColor = '') {
+    if (customColor) return customColor;
     const direct = TEAM_BY_ID.get(teamId);
     if (direct) return direct.color;
     const parent = parentOrgId ? TEAM_BY_ID.get(parentOrgId) : null;
@@ -761,7 +774,7 @@
       setHtml(dom.detailBody, html`
         <div class="offday-card">
           <div class="matchup-logo-disc">
-            ${buildLogoImgHtml(group.team.id, group.team.abbr, '')}
+            ${buildLogoImgHtml(group.team.id, group.team.abbr, '', { sportId: group.team.sportId })}
           </div>
           <div>
             ${offNameHtml}
@@ -920,7 +933,7 @@
             <div class="matchup-team-row ${awayLoser ? 'is-loser' : ''}">
               <div class="matchup-team-left">
                 <span class="matchup-logo-disc">
-                  ${buildLogoImgHtml(g.away.id, g.away.abbr, '')}
+                  ${buildLogoImgHtml(g.away.id, g.away.abbr, '', { sportId: g.sp })}
                 </span>
                 <div class="matchup-team-info">
                   ${awayNameHtml}
@@ -936,7 +949,7 @@
             <div class="matchup-team-row ${homeLoser ? 'is-loser' : ''}">
               <div class="matchup-team-left">
                 <span class="matchup-logo-disc">
-                  ${buildLogoImgHtml(g.home.id, g.home.abbr, '')}
+                  ${buildLogoImgHtml(g.home.id, g.home.abbr, '', { sportId: g.sp })}
                 </span>
                 <div class="matchup-team-info">
                   ${homeNameHtml}
@@ -1075,11 +1088,11 @@
         <button type="button" class="games-list-row" data-venue-key="${grp.key}">
           <span class="games-list-matchup">
             ${showLevel ? html`<span class="detail-badge badge-level">${getLevelCode(g.sp)}</span>` : ''}
-            <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.away.id, g.away.abbr, 'team-mini-logo')}</span>
+            <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.away.id, g.away.abbr, 'team-mini-logo', { sportId: g.sp })}</span>
             <span class="games-list-abbr">${g.away.abbr}</span>
             <span class="games-list-score">${scoreText}</span>
             <span class="games-list-abbr">${g.home.abbr}</span>
-            <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.home.id, g.home.abbr, 'team-mini-logo')}</span>
+            <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.home.id, g.home.abbr, 'team-mini-logo', { sportId: g.sp })}</span>
           </span>
           <span class="games-list-meta">
             <span class="game-status-text ${statusCls}">${statusText}</span>
@@ -1237,13 +1250,13 @@
               </span>
               <span class="st-col-matchup">
                 <span class="st-team ${final && g.home.win && !g.away.win ? 'is-loser' : ''}">
-                  <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.away.id, g.away.abbr, 'team-mini-logo', { lazy: true })}</span>
+                  <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.away.id, g.away.abbr, 'team-mini-logo', { lazy: true, sportId: g.sp })}</span>
                   <span class="st-team-name">${g.away.name}</span>
                   ${showScore ? html`<span class="st-score">${g.away.score}</span>` : ''}
                 </span>
                 <span class="st-at">@</span>
                 <span class="st-team ${final && g.away.win && !g.home.win ? 'is-loser' : ''}">
-                  <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.home.id, g.home.abbr, 'team-mini-logo', { lazy: true })}</span>
+                  <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.home.id, g.home.abbr, 'team-mini-logo', { lazy: true, sportId: g.sp })}</span>
                   <span class="st-team-name">${g.home.name}</span>
                   ${showScore ? html`<span class="st-score">${g.home.score}</span>` : ''}
                 </span>
@@ -1705,14 +1718,14 @@
           const leagueKey = `${lvl.id}:${leagueName}`;
           const rows = list.map(club => {
             const checked = isTeamSelected(club.id, lvl.id, club.parentOrgId);
-            const color = getTeamAccentColor(club.id, club.parentOrgId);
+            const color = getTeamAccentColor(club.id, club.parentOrgId, club.color);
             const sub = club.parentOrgAbbr ? `${club.parentOrgAbbr} affiliate` : lvl.code;
             const searchStr = `${club.name} ${club.abbr} ${club.parentOrgName} ${club.parentOrgAbbr} ${leagueName} ${lvl.code} ${lvl.label}`.toLowerCase();
             return html`
               <label class="team-row" style="--team-color: ${color}" data-milb-row="${club.id}" data-search="${searchStr}">
                 <input type="checkbox" class="milb-checkbox" data-team-id="${club.id}" data-sport-id="${lvl.id}" data-league-key="${leagueKey}" ${checked ? 'checked' : ''} />
                 <span class="team-mini-logo-wrap">
-                  ${buildLogoImgHtml(club.id, club.abbr, 'team-mini-logo', { lazy: true })}
+                  ${buildLogoImgHtml(club.id, club.abbr, 'team-mini-logo', { lazy: true, sportId: lvl.id, logo: club.logo || '' })}
                 </span>
                 <span class="team-row-text">
                   <span class="team-row-name">${club.name}</span>
@@ -1946,15 +1959,20 @@
     }
   }
   // --- src/markers.js ---
-  function buildLogoImgHtml(teamId, abbr, sizeClass = 'marker-logo-img', { lazy = false } = {}) {
+  function buildLogoImgHtml(teamId, abbr, sizeClass = 'marker-logo-img', { lazy = false, sportId = 1, logo = '' } = {}) {
     const label = abbr || 'TM';
+    const resolvedLogo = logo || state.levelCache.get(cacheKey(state.season, sportId))?.teams?.[teamId]?.logo || '';
+    const url = teamLogoUrl(teamId, sportId, resolvedLogo);
+    if (!url) {
+      return html`<span class="marker-logo-fallback">${label}</span>`;
+    }
     // Broken images are swapped for the text fallback by a delegated listener (see installLogoFallback).
     return html`
       <img
         class="${sizeClass}"
         data-team-logo
         ${lazy ? raw('loading="lazy"') : ''}
-        src="${teamLogoUrl(teamId)}"
+        src="${url}"
         alt="${label}"
       /><span class="marker-logo-fallback" style="display:none;">${label}</span>
     `;
@@ -2849,7 +2867,7 @@
         const iconHtml = html`
           <div class="mlb-offday-marker ${isSelected ? 'is-selected' : ''} ${enterCls}" style="--enter-delay: ${enterDelayMs}ms" data-venue-key="${offGroup.key}">
             <div class="offday-logo-disc">
-              ${buildLogoImgHtml(team.id, team.abbr)}
+              ${buildLogoImgHtml(team.id, team.abbr, 'marker-logo-img', { sportId: team.sportId })}
             </div>
             <span class="offday-tag">${team.sportId === 1 ? 'OFF' : `${getLevelCode(team.sportId)} OFF`}</span>
           </div>
@@ -2894,7 +2912,8 @@
       const anyLive = games.some(isLiveGame);
       const isSelected = state.activeVenueKey === grp.key;
 
-      const homeColor = getTeamAccentColor(primary.home.id, primary.home.parentOrgId);
+      const homeMeta = state.levelCache.get(cacheKey(state.season, primary.sp))?.teams?.[primary.home.id];
+      const homeColor = getTeamAccentColor(primary.home.id, primary.home.parentOrgId, homeMeta?.color);
       const baseZ = isMilb ? 100 : 250;
       const zOffset = isSelected ? 1000 : (grp.allDimmed ? 10 : (anyLive ? baseZ + 200 : baseZ));
 
@@ -2950,11 +2969,11 @@
       const iconHtml = html`
         <div class="${classes.join(' ')}" style="--home-color: ${homeColor}; --enter-delay: ${enterDelayMs}ms" data-venue-key="${grp.key}">
           <span class="marker-logo-disc">
-            ${buildLogoImgHtml(primary.away.id, primary.away.abbr)}
+            ${buildLogoImgHtml(primary.away.id, primary.away.abbr, 'marker-logo-img', { sportId: primary.sp })}
           </span>
           <span class="marker-at">@</span>
           <span class="marker-logo-disc">
-            ${buildLogoImgHtml(primary.home.id, primary.home.abbr)}
+            ${buildLogoImgHtml(primary.home.id, primary.home.abbr, 'marker-logo-img', { sportId: primary.sp })}
           </span>
           ${badgeHtml}
         </div>

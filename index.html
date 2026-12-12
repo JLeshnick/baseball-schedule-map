@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.arcgisonline.com https://www.mlbstatic.com; connect-src 'self' https://statsapi.mlb.com; font-src 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.arcgisonline.com https://www.mlbstatic.com https://a.espncdn.com; connect-src 'self' https://statsapi.mlb.com; font-src 'self';" />
   <meta name="theme-color" content="#09090b" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="./assets/icons/icon-192.png" />
@@ -216,8 +216,9 @@
                 <label class="level-check-chip" data-tooltip="High-A Minor League"><input type="checkbox" class="sidebar-level-cb" data-sport-id="13" /><span>A+</span></label>
                 <label class="level-check-chip" data-tooltip="Single-A Minor League"><input type="checkbox" class="sidebar-level-cb" data-sport-id="14" /><span>A</span></label>
               </div>
-              <div class="level-group-label">International &amp; Fall</div>
+              <div class="level-group-label">College, International &amp; Fall</div>
               <div class="sidebar-level-grid sidebar-level-grid-extra">
+                <label class="level-check-chip" data-tooltip="NCAA Division I College Baseball"><input type="checkbox" class="sidebar-level-cb" data-sport-id="22" /><span>D1</span></label>
                 <label class="level-check-chip" data-tooltip="Mexican League (LMB)"><input type="checkbox" class="sidebar-level-cb" data-sport-id="23" /><span>LMB</span></label>
                 <label class="level-check-chip" data-tooltip="World Baseball Classic"><input type="checkbox" class="sidebar-level-cb" data-sport-id="51" /><span>WBC</span></label>
                 <label class="level-check-chip" data-tooltip="Arizona Fall League"><input type="checkbox" class="sidebar-level-cb" data-sport-id="17" /><span>AFL</span></label>

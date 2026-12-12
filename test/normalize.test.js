@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { normalizeSchedulePayload, resolveCoordinates } from '../src/api.js';
 import { game, payload } from './fixtures.js';
 
@@ -96,4 +98,32 @@ test('resolveCoordinates matches accented LMB venues and AFL Tucson venue', () =
   assert.ok(campeche && campeche.country === 'Mexico');
   const tucson = resolveCoordinates({ id: 2501, name: 'Kino Veterans Memorial Stadium' }, 1, 17, new Map());
   assert.ok(tucson && tucson.state === 'AZ');
+});
+
+test('NCAA D1 venue dictionary and generated 2026 schedule JSON have valid schema & coordinates', () => {
+  const root = path.resolve(import.meta.dirname, '..');
+  const venues = JSON.parse(fs.readFileSync(path.join(root, 'data/venues/ncaa_d1.json'), 'utf8'));
+  const venueEntries = Object.values(venues);
+  assert.ok(venueEntries.length >= 80, 'at least 80 curated D1 ballparks');
+  for (const v of venueEntries) {
+    assert.ok(typeof v.lat === 'number' && v.lat > 18 && v.lat < 55);
+    assert.ok(typeof v.lng === 'number' && v.lng > -130 && v.lng < -65);
+    assert.ok(v.name && v.city && v.conf);
+  }
+
+  const schedPath = path.join(root, 'data/2026_ncaa_d1.json');
+  assert.ok(fs.existsSync(schedPath), 'data/2026_ncaa_d1.json exists');
+  const sched = JSON.parse(fs.readFileSync(schedPath, 'utf8'));
+  assert.equal(sched.v, 2);
+  assert.equal(sched.sportId, 22);
+  const dates = Object.keys(sched.gamesByDate);
+  assert.ok(dates.length > 50, 'populated D1 season dates');
+  for (const d of dates) {
+    assert.match(d, /^\d{4}-\d{2}-\d{2}$/);
+    for (const g of sched.gamesByDate[d]) {
+      assert.equal(g.sp, 22);
+      assert.ok(typeof g.venue?.lat === 'number' && typeof g.venue?.lng === 'number');
+      assert.ok(g.away?.id && g.home?.id);
+    }
+  }
 });

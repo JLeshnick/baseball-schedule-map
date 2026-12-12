@@ -1,0 +1,42 @@
+name: Deploy GitHub Pages (with NCAA D1 Schedule)
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Daily refresh during college baseball season (Feb–Jun) at 11:00 UTC
+    - cron: '0 11 * 2-6 *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Refresh NCAA D1 schedule JSON
+        run: node scripts/fetch-ncaa-d1.mjs --season 2026 --rolling
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: '.'
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

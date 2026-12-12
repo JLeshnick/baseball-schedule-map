@@ -108,7 +108,7 @@ export function renderDetailDrawerContent(group) {
     setHtml(dom.detailBody, html`
       <div class="offday-card">
         <div class="matchup-logo-disc">
-          ${buildLogoImgHtml(group.team.id, group.team.abbr, '')}
+          ${buildLogoImgHtml(group.team.id, group.team.abbr, '', { sportId: group.team.sportId })}
         </div>
         <div>
           ${offNameHtml}
@@ -267,7 +267,7 @@ export function renderDetailDrawerContent(group) {
           <div class="matchup-team-row ${awayLoser ? 'is-loser' : ''}">
             <div class="matchup-team-left">
               <span class="matchup-logo-disc">
-                ${buildLogoImgHtml(g.away.id, g.away.abbr, '')}
+                ${buildLogoImgHtml(g.away.id, g.away.abbr, '', { sportId: g.sp })}
               </span>
               <div class="matchup-team-info">
                 ${awayNameHtml}
@@ -283,7 +283,7 @@ export function renderDetailDrawerContent(group) {
           <div class="matchup-team-row ${homeLoser ? 'is-loser' : ''}">
             <div class="matchup-team-left">
               <span class="matchup-logo-disc">
-                ${buildLogoImgHtml(g.home.id, g.home.abbr, '')}
+                ${buildLogoImgHtml(g.home.id, g.home.abbr, '', { sportId: g.sp })}
               </span>
               <div class="matchup-team-info">
                 ${homeNameHtml}
@@ -422,11 +422,11 @@ export function renderGamesListContent() {
       <button type="button" class="games-list-row" data-venue-key="${grp.key}">
         <span class="games-list-matchup">
           ${showLevel ? html`<span class="detail-badge badge-level">${getLevelCode(g.sp)}</span>` : ''}
-          <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.away.id, g.away.abbr, 'team-mini-logo')}</span>
+          <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.away.id, g.away.abbr, 'team-mini-logo', { sportId: g.sp })}</span>
           <span class="games-list-abbr">${g.away.abbr}</span>
           <span class="games-list-score">${scoreText}</span>
           <span class="games-list-abbr">${g.home.abbr}</span>
-          <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.home.id, g.home.abbr, 'team-mini-logo')}</span>
+          <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.home.id, g.home.abbr, 'team-mini-logo', { sportId: g.sp })}</span>
         </span>
         <span class="games-list-meta">
           <span class="game-status-text ${statusCls}">${statusText}</span>
@@ -584,13 +584,13 @@ export function renderScheduleTableView() {
             </span>
             <span class="st-col-matchup">
               <span class="st-team ${final && g.home.win && !g.away.win ? 'is-loser' : ''}">
-                <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.away.id, g.away.abbr, 'team-mini-logo', { lazy: true })}</span>
+                <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.away.id, g.away.abbr, 'team-mini-logo', { lazy: true, sportId: g.sp })}</span>
                 <span class="st-team-name">${g.away.name}</span>
                 ${showScore ? html`<span class="st-score">${g.away.score}</span>` : ''}
               </span>
               <span class="st-at">@</span>
               <span class="st-team ${final && g.away.win && !g.home.win ? 'is-loser' : ''}">
-                <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.home.id, g.home.abbr, 'team-mini-logo', { lazy: true })}</span>
+                <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.home.id, g.home.abbr, 'team-mini-logo', { lazy: true, sportId: g.sp })}</span>
                 <span class="st-team-name">${g.home.name}</span>
                 ${showScore ? html`<span class="st-score">${g.home.score}</span>` : ''}
               </span>

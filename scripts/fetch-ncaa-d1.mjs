@@ -1,0 +1,254 @@
+#!/usr/bin/env node
+/**
+ * Fetches NCAA Division I College Baseball schedules from ESPN's public scoreboard API,
+ * joins home teams against data/venues/ncaa_d1.json, and writes data/<season>_ncaa_d1.json
+ * in the normalized Baseball Schedule Map schema.
+ *
+ * Usage:
+ *   node scripts/fetch-ncaa-d1.mjs --season 2026
+ *   node scripts/fetch-ncaa-d1.mjs --season 2026 --rolling   (merges yesterday..+14d into existing JSON)
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = path.resolve(import.meta.dirname, '..');
+const venuesPath = path.join(root, 'data', 'venues', 'ncaa_d1.json');
+const venuesByTeamId = JSON.parse(fs.readFileSync(venuesPath, 'utf8'));
+
+const args = process.argv.slice(2);
+const getArg = (flag, fallback = null) => {
+  const idx = args.indexOf(flag);
+  return idx !== -1 && args[idx + 1] ? args[idx + 1] : fallback;
+};
+
+const season = Number(getArg('--season', String(new Date().getFullYear())));
+const rolling = args.includes('--rolling');
+const outPath = path.join(root, 'data', `${season}_ncaa_d1.json`);
+
+function formatYMD(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function buildDateRange(startYMD, endYMD) {
+  const [sy, sm, sd] = startYMD.split('-').map(Number);
+  const [ey, em, ed] = endYMD.split('-').map(Number);
+  const cur = new Date(sy, sm - 1, sd, 12);
+  const end = new Date(ey, em - 1, ed, 12);
+  const dates = [];
+  while (cur <= end) {
+    dates.push(formatYMD(cur));
+    cur.setDate(cur.getDate() + 1);
+  }
+  return dates;
+}
+
+async function fetchJson(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+  return res.json();
+}
+
+function mapStatus(st) {
+  const state = st?.state || 'pre';
+  const name = st?.name || '';
+  if (name.includes('POSTPONED') || name.includes('CANCELED') || name.includes('CANCELLED')) {
+    return { abs: 'Final', sc: 'DR', dst: st?.description || 'Postponed' };
+  }
+  if (state === 'in') return { abs: 'Live', sc: 'I', dst: st?.shortDetail || 'In Progress' };
+  if (state === 'post') return { abs: 'Final', sc: 'F', dst: st?.description || 'Final' };
+  return { abs: 'Preview', sc: 'S', dst: st?.description || 'Scheduled' };
+}
+
+async function main() {
+  const teamsResp = await fetchJson('https://site.api.espn.com/apis/site/v2/sports/baseball/college-baseball/teams?limit=500');
+  const espnTeams = new Map();
+  for (const item of teamsResp?.sports?.[0]?.leagues?.[0]?.teams || []) {
+    const t = item.team;
+    if (!t?.id) continue;
+    const logo = t.logos?.find(l => l.rel?.includes('default'))?.href || t.logos?.[0]?.href || '';
+    espnTeams.set(String(t.id), {
+      id: Number(t.id),
+      name: t.displayName || t.shortDisplayName || `Team ${t.id}`,
+      abbr: t.abbreviation || (t.shortDisplayName || 'TM').slice(0, 4).toUpperCase(),
+      color: t.color && t.color !== '000000' ? `#${t.color}` : '',
+      logo
+    });
+  }
+
+  let startYMD = `${season}-02-13`;
+  let endYMD = `${season}-06-25`;
+  let existing = { gamesByDate: {}, teams: {}, homeVenues: {} };
+
+  if (rolling && fs.existsSync(outPath)) {
+    existing = JSON.parse(fs.readFileSync(outPath, 'utf8'));
+    const now = new Date();
+    const s = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12);
+    const e = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 14, 12);
+    startYMD = formatYMD(s);
+    endYMD = formatYMD(e);
+  }
+
+  const dates = buildDateRange(startYMD, endYMD);
+  const gamesByDate = { ...(existing.gamesByDate || {}) };
+  const teams = { ...(existing.teams || {}) };
+  const homeVenues = { ...(existing.homeVenues || {}) };
+  const unmatchedHome = new Map();
+  let placed = 0;
+
+  const CONCURRENCY = 6;
+  let cursor = 0;
+
+  async function worker() {
+    while (cursor < dates.length) {
+      const ymd = dates[cursor++];
+      const compactDate = ymd.replace(/-/g, '');
+      const url = `https://site.api.espn.com/apis/site/v2/sports/baseball/college-baseball/scoreboard?dates=${compactDate}&limit=500`;
+      let data;
+      try {
+        data = await fetchJson(url);
+      } catch (err) {
+        console.warn(`Skipping ${ymd}: ${err.message}`);
+        continue;
+      }
+
+      const dayGames = [];
+      for (const ev of data?.events || []) {
+        const comp = ev.competitions?.[0];
+        if (!comp) continue;
+        const homeComp = comp.competitors?.find(c => c.homeAway === 'home');
+        const awayComp = comp.competitors?.find(c => c.homeAway === 'away');
+        if (!homeComp?.team?.id || !awayComp?.team?.id) continue;
+
+        const homeIdStr = String(homeComp.team.id);
+        const awayIdStr = String(awayComp.team.id);
+        const venueMeta = venuesByTeamId[homeIdStr];
+        if (!venueMeta) {
+          unmatchedHome.set(homeIdStr, homeComp.team.displayName || homeIdStr);
+          continue;
+        }
+
+        const registerTeam = (compSide, idStr) => {
+          const meta = espnTeams.get(idStr);
+          const vInfo = venuesByTeamId[idStr];
+          const numId = Number(idStr);
+          if (!teams[numId]) {
+            teams[numId] = {
+              id: numId,
+              name: meta?.name || compSide.team.displayName || `Team ${numId}`,
+              abbr: meta?.abbr || compSide.team.abbreviation || 'D1',
+              sportId: 22,
+              parentOrgId: null,
+              parentOrgAbbr: '',
+              parentOrgName: '',
+              leagueName: vInfo?.conf || 'NCAA Division I',
+              divisionName: '',
+              color: meta?.color || '',
+              logo: meta?.logo || compSide.team.logo || ''
+            };
+          }
+          if (vInfo && !homeVenues[numId]) {
+            homeVenues[numId] = {
+              id: `ncaa-${numId}`,
+              name: vInfo.name,
+              city: vInfo.city,
+              state: vInfo.state,
+              country: 'USA',
+              lat: vInfo.lat,
+              lng: vInfo.lng
+            };
+          }
+          return teams[numId];
+        };
+
+        const homeInfo = registerTeam(homeComp, homeIdStr);
+        const awayInfo = registerTeam(awayComp, awayIdStr);
+        const st = mapStatus(comp.status?.type);
+        const homeScore = homeComp.score != null && homeComp.score !== '' ? Number(homeComp.score) : null;
+        const awayScore = awayComp.score != null && awayComp.score !== '' ? Number(awayComp.score) : null;
+
+        const isPost = ymd >= `${season}-05-28`;
+        dayGames.push({
+          pk: Number(ev.id) || ev.id,
+          sp: 22,
+          gt: isPost ? 'D' : 'R',
+          dt: ev.date || '',
+          dn: '',
+          tba: false,
+          abs: st.abs,
+          sc: st.sc,
+          dst: st.dst,
+          reason: '',
+          rescheduleDate: '',
+          rescheduledFrom: '',
+          dh: '',
+          gnum: 1,
+          sgn: 0,
+          gis: 0,
+          desc: isPost ? 'NCAA Tournament' : '',
+          league: homeInfo.leagueName,
+          away: {
+            id: awayInfo.id,
+            name: awayInfo.name,
+            abbr: awayInfo.abbr,
+            parentOrgId: null,
+            parentOrgAbbr: '',
+            score: Number.isFinite(awayScore) && st.abs !== 'Preview' ? awayScore : null,
+            win: Boolean(awayComp.winner),
+            rec: awayComp.records?.[0]?.summary || ''
+          },
+          home: {
+            id: homeInfo.id,
+            name: homeInfo.name,
+            abbr: homeInfo.abbr,
+            parentOrgId: null,
+            parentOrgAbbr: '',
+            score: Number.isFinite(homeScore) && st.abs !== 'Preview' ? homeScore : null,
+            win: Boolean(homeComp.winner),
+            rec: homeComp.records?.[0]?.summary || ''
+          },
+          venue: {
+            id: `ncaa-${homeInfo.id}`,
+            name: venueMeta.name,
+            city: venueMeta.city,
+            state: venueMeta.state,
+            country: 'USA',
+            lat: venueMeta.lat,
+            lng: venueMeta.lng
+          }
+        });
+        placed++;
+      }
+
+      if (dayGames.length > 0) gamesByDate[ymd] = dayGames;
+      else delete gamesByDate[ymd];
+    }
+  }
+
+  await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
+
+  const output = {
+    v: 2,
+    season,
+    sportId: 22,
+    fetchedAt: Date.now(),
+    gamesByDate,
+    teams,
+    homeVenues
+  };
+
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  fs.writeFileSync(outPath, JSON.stringify(output));
+  const kb = (fs.statSync(outPath).size / 1024).toFixed(1);
+  console.log(`Wrote ${outPath} (${kb} KB): ${placed} games across ${Object.keys(gamesByDate).length} dates, ${Object.keys(teams).length} teams.`);
+  if (unmatchedHome.size > 0) {
+    console.log(`Unmatched home teams (${unmatchedHome.size}):`, [...unmatchedHome.entries()].slice(0, 10).map(([id, n]) => `${id}:${n}`).join(', '));
+  }
+}
+
+main().catch(err => {
+  console.error(err);
+  process.exit(1);
+});

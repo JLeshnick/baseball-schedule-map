@@ -166,14 +166,14 @@ export function rebuildMilbSidebarList() {
         const leagueKey = `${lvl.id}:${leagueName}`;
         const rows = list.map(club => {
           const checked = isTeamSelected(club.id, lvl.id, club.parentOrgId);
-          const color = getTeamAccentColor(club.id, club.parentOrgId);
+          const color = getTeamAccentColor(club.id, club.parentOrgId, club.color);
           const sub = club.parentOrgAbbr ? `${club.parentOrgAbbr} affiliate` : lvl.code;
           const searchStr = `${club.name} ${club.abbr} ${club.parentOrgName} ${club.parentOrgAbbr} ${leagueName} ${lvl.code} ${lvl.label}`.toLowerCase();
           return html`
             <label class="team-row" style="--team-color: ${color}" data-milb-row="${club.id}" data-search="${searchStr}">
               <input type="checkbox" class="milb-checkbox" data-team-id="${club.id}" data-sport-id="${lvl.id}" data-league-key="${leagueKey}" ${checked ? 'checked' : ''} />
               <span class="team-mini-logo-wrap">
-                ${buildLogoImgHtml(club.id, club.abbr, 'team-mini-logo', { lazy: true })}
+                ${buildLogoImgHtml(club.id, club.abbr, 'team-mini-logo', { lazy: true, sportId: lvl.id, logo: club.logo || '' })}
               </span>
               <span class="team-row-text">
                 <span class="team-row-name">${club.name}</span>
