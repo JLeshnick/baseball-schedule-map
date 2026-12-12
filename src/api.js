@@ -131,8 +131,11 @@ export function resolveCoordinates(apiVenue, homeTeamId, sportId, extraVenueCoor
     return extraVenueCoords.get(apiVenue.id);
   }
 
-  // Check supplemental neutral-site dictionary
-  const vNameLower = (apiVenue?.name || '').toLowerCase();
+  // Check supplemental neutral-site & international ballpark dictionary (diacritic-insensitive)
+  const vNameLower = (apiVenue?.name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
   for (const [needle, info] of Object.entries(SPECIAL_VENUE_COORDS)) {
     if (vNameLower.includes(needle)) {
       return {
@@ -195,13 +198,15 @@ export async function fetchMissingVenueCoords(venueIds) {
 export async function normalizeSchedulePayload(season, sportId, rawJson) {
   const datesArr = Array.isArray(rawJson?.dates) ? rawJson.dates : [];
 
-  // Identify any venues missing coordinates in schedule payload (occasional in MiLB)
+  // Identify any venues missing coordinates in schedule payload AND not already in SPECIAL_VENUE_COORDS
   const missingVenueIds = [];
   for (const dateEntry of datesArr) {
     for (const g of (dateEntry.games || [])) {
       const c = g.venue?.location?.defaultCoordinates;
       if ((!c || typeof c.latitude !== 'number') && g.venue?.id) {
-        missingVenueIds.push(g.venue.id);
+        if (!resolveCoordinates(g.venue, g.teams?.home?.team?.id, sportId, null)) {
+          missingVenueIds.push(g.venue.id);
+        }
       }
     }
   }

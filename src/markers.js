@@ -463,7 +463,34 @@ export function renderTravelRoutes() {
 }
 
 export function renderCurrentDate() {
-  if (!state.selectedDate) return;
+  if (!state.selectedDate) {
+    state.currentRenderedVenues = [];
+    state.lastRenderPayload = [];
+    renderTravelRoutes();
+    renderMapMarkers([], { animate: false });
+    closeDetailDrawer();
+    if (dom.gamesListDrawer && !dom.gamesListDrawer.classList.contains('hidden')) {
+      renderGamesListContent();
+    }
+    dom.selectedDateLabel.textContent = state.loadingLevels.size > 0
+      ? 'Loading schedule'
+      : `No ${state.season} games found`;
+    dom.gamesCountLabel.textContent = '0 games';
+    dom.btnPrevDay.disabled = true;
+    dom.btnNextDay.disabled = true;
+    if (dom.btnJumpToday) dom.btnJumpToday.disabled = true;
+    dom.phaseBadge.className = 'phase-tag hidden';
+    dom.specialDayTag.classList.add('hidden');
+    if (state.loadingLevels.size === 0) {
+      dom.statusEmptyText.textContent = `No games available for the selected league in ${state.season}`;
+      dom.btnJumpNextGame.classList.add('hidden');
+      dom.statusEmpty.classList.remove('hidden');
+    } else {
+      dom.statusEmpty.classList.add('hidden');
+    }
+    updateOutOfViewChips();
+    return;
+  }
 
   const ymd = state.selectedDate;
   const allDayGames = getVisibleGamesForDate(ymd);

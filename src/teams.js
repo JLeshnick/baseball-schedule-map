@@ -7,6 +7,7 @@ export const LEVELS = [
   { id: 12, code: 'AA',  label: 'Double-A' },
   { id: 13, code: 'A+',  label: 'High-A' },
   { id: 14, code: 'A',   label: 'Single-A' },
+  { id: 23, code: 'LMB', label: 'Mexican League' },
   { id: 51, code: 'WBC', label: 'World Baseball Classic' },
   { id: 17, code: 'AFL', label: 'Arizona Fall League', leagueId: 119 }
 ];
@@ -197,5 +198,26 @@ export const SPECIAL_VENUE_COORDS = {
   'muncy bank ballpark': { lat: 41.2419, lng: -77.0468, city: 'Williamsport', state: 'PA', country: 'USA' },
   'george m. steinbrenner field': { lat: 27.9803, lng: -82.5067, city: 'Tampa', state: 'FL', country: 'USA' },
   'estadio quisqueya': { lat: 18.4819, lng: -69.9219, city: 'Santo Domingo', state: '', country: 'Dominican Republic' },
-  'estadio mobil super': { lat: 25.7167, lng: -100.3156, city: 'Monterrey', state: 'NL', country: 'Mexico' }
+  'estadio mobil super': { lat: 25.7167, lng: -100.3156, city: 'Monterrey', state: 'NL', country: 'Mexico' },
+  'walmart park': { lat: 25.7167, lng: -100.3156, city: 'Monterrey', state: 'NL', country: 'Mexico' },
+  'palacio sultan': { lat: 25.7167, lng: -100.3156, city: 'Monterrey', state: 'NL', country: 'Mexico' },
+  'kino veterans memorial stadium': { lat: 32.1778, lng: -110.9289, city: 'Tucson', state: 'AZ', country: 'USA' },
+  'estadio francisco villa': { lat: 24.0277, lng: -104.6426, city: 'Durango', state: '', country: 'Mexico' },
+  'estadio hermanos serdan': { lat: 19.0772, lng: -98.1656, city: 'Puebla', state: '', country: 'Mexico' },
+  'estadio alberto romo chavez': { lat: 21.8837, lng: -102.2757, city: 'Aguascalientes', state: '', country: 'Mexico' },
+  'estadio de la revolucion': { lat: 25.5419, lng: -103.4281, city: 'Torreón', state: '', country: 'Mexico' },
+  'parque centenario 27 de febrero': { lat: 17.9814, lng: -92.9447, city: 'Villahermosa', state: '', country: 'Mexico' },
+  'parque francisco i. madero': { lat: 25.4368, lng: -100.9718, city: 'Saltillo', state: '', country: 'Mexico' },
+  'estadio beto avila': { lat: 19.1604, lng: -96.1228, city: 'Veracruz', state: '', country: 'Mexico' },
+  'estadio panamericano de los charros': { lat: 20.7289, lng: -103.3849, city: 'Zapopan', state: '', country: 'Mexico' },
+  'kukulcan': { lat: 20.9462, lng: -89.5919, city: 'Mérida', state: '', country: 'Mexico' },
+  'parque la junta': { lat: 27.4864, lng: -99.5142, city: 'Nuevo Laredo', state: '', country: 'Mexico' },
+  'estadio domingo santana': { lat: 21.1235, lng: -101.6524, city: 'León', state: '', country: 'Mexico' },
+  'nelson barrera romellon': { lat: 19.8321, lng: -90.5179, city: 'Campeche', state: '', country: 'Mexico' },
+  'estadio kickapoo lucky eagle': { lat: 26.9125, lng: -101.4192, city: 'Monclova', state: '', country: 'Mexico' },
+  'uni-trade stadium': { lat: 27.5476, lng: -99.4547, city: 'Laredo', state: 'TX', country: 'USA' },
+  'estadio chihuahua': { lat: 28.6976, lng: -106.1058, city: 'Chihuahua', state: '', country: 'Mexico' },
+  'estadio conspiradores': { lat: 20.4712, lng: -100.2856, city: 'Querétaro', state: '', country: 'Mexico' },
+  'toros mobil park': { lat: 32.5021, lng: -116.9255, city: 'Tijuana', state: '', country: 'Mexico' },
+  "estadio yu'va": { lat: 17.0681, lng: -96.7124, city: 'Oaxaca', state: '', country: 'Mexico' }
 };

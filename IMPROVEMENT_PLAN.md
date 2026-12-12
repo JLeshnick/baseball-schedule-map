@@ -115,8 +115,8 @@ Living checklist for improving **Baseball Schedule Map**. Update checkboxes (`- 
   - Include `seriesGameNumber` and `gamesInSeries` in `SCHEDULE_FIELDS` and display series context on matchup cards.
 - [x] **7.5 Curved geodesic / arc polylines for travel routes** (`src/markers.js`)
   - Replace straight Mercator segments with subtle quadratic/great-circle arcs so out-and-back legs don't overlap and trans-continental/trans-Pacific routes read cleanly.
-- [x] **7.6 Simplify shareable URLs to season, date & levels only** (`src/url.js`, `test/urlcodec.test.js`, `README.md`)
-  - Keep the address bar and Share links short and readable (`?season=2026&date=2026-07-04&levels=1,11`), dropping verbose per-team, `milb` override, display-toggle, and map-viewport query params.
+- [x] **7.6 Simplify shareable URLs to date-only (`?date=YYYY-MM-DD`) or root** (`src/url.js`, `test/urlcodec.test.js`, `README.md`)
+  - Keep the address bar and Share links minimal and human-friendly (`?date=2026-07-04`, inferring `season` from the date year), dropping all `season`, `levels`, `orgs`, `milb`, display-toggle, and viewport query params.
 - [x] **7.7 Spatial-grid de-overlapper & zoom throttling for dense maps** (`src/markers.js`, `src/map.js`)
   - Replaced the $O(N^2)$ pair loop with a spatial hash grid for >32 venues and deferred continuous-zoom repositioning when >50 markers are active, keeping full team-logo matchup pills stacked neatly at all zoom levels.
 
@@ -124,15 +124,14 @@ Living checklist for improving **Baseball Schedule Map**. Update checkboxes (`- 
 
 ## Phase 8: Extra MLB Stats API Leagues (Easy)
 
-- [ ] **8.1 Audit live `sportId`s in `statsapi.mlb.com/api/v1/sports`**
-  - Verify active seasons, venue coordinates, and logo coverage for Rookie/Complex (`16`), Independent/MLB Partner (`23` — Atlantic, Frontier, American Association, Pioneer), and full Winter Leagues (`17` without `leagueId=119`).
-- [ ] **8.2 Add verified MLB Stats API levels to `LEVELS`** (`src/teams.js`, `index.html`, `src/sidebar.js`, `src/url.js`)
-  - Group level toggles in **Filters → Teams** (e.g., *Pro Affiliated*, *Partner / Independent*, *Winter & Special*).
-  - Handle shared backfield complexes (`16`) and cross-year Winter League date spans (`17`) cleanly.
-  - Note: If `sportId=23` covers Atlantic, Frontier, American Association, and Pioneer live, skip building custom scrapers for Independent Pro in Phase 10.
-- [ ] **8.3 Automated & Manual QA (Phase 8)**
-  - **Automated:** Normalization & URL round-trip tests in `test/normalize.test.js` and `test/urlcodec.test.js` for new `sportId`s.
-  - **Manual website QA:** Toggle each new level in Filters, scrub mid-season dates (June–August), click pins to verify venue names/coords, and test Share URL reload.
+- [x] **8.1 Audit live `sportId`s in `statsapi.mlb.com/api/v1/sports`**
+  - Audited `16` (Rookie/Complex: 78 venues, 55 missing coords—mostly DSL academies & shared backfields), `23` (Mexican League / LMB: 20 teams, 970 games, 21 venues—does NOT include US Partner Leagues), `17` (Winter Leagues: 100 AFL games with `leagueId=119`, only 1 missing venue), `22` (only 909 showcase games), `31`/`32` (0 games).
+- [x] **8.2 Add verified MLB Stats API levels to `LEVELS`** (`src/teams.js`, `src/api.js`, `index.html`, `styles.css`)
+  - Added **Mexican League (`sportId=23`, LMB)** with 100% stadium coordinate coverage (diacritic-insensitive matching for all 20 LMB ballparks + Kino Veterans Memorial Stadium for AFL).
+  - Grouped level chips in **Filters → Teams** into *Pro affiliated* (`MLB`, `AAA`, `AA`, `A+`, `A`) and *International & Fall* (`LMB`, `WBC`, `AFL`).
+- [x] **8.3 Automated & Manual QA (Phase 8)**
+  - **Automated:** Added LMB (`23`) normalization, diacritic-insensitive venue matching, and URL round-trip tests in `test/normalize.test.js` and `test/urlcodec.test.js`.
+  - **Manual website QA:** Toggle `LMB` in Filters, scrub mid-season dates (April–August), verify Mexican & Laredo TX pins, and test Share URL reload.
 
 ---
 

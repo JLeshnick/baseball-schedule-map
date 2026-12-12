@@ -289,7 +289,8 @@ export async function toggleLevel(sportId, explicitState) {
     return;
   }
 
-  const seq = ++currentLoadSeq;
+  const seasonAtStart = state.season;
+  const seqAtStart = currentLoadSeq;
 
   if (shouldEnable) {
     state.enabledLevels.add(id);
@@ -299,29 +300,29 @@ export async function toggleLevel(sportId, explicitState) {
 
   syncLevelControlsUI();
 
-  if (shouldEnable && !state.levelCache.has(cacheKey(state.season, id))) {
+  if (shouldEnable && !state.levelCache.has(cacheKey(seasonAtStart, id))) {
     state.loadingLevels.add(id);
     syncLevelControlsUI();
-    showLoading(`Loading ${state.season} ${getLevelLabel(id)} schedule`);
+    showLoading(`Loading ${seasonAtStart} ${getLevelLabel(id)} schedule`);
     hideError();
     try {
-      await fetchLevelSchedule(state.season, id, { forceRefresh: false });
-      if (seq !== currentLoadSeq) return;
+      await fetchLevelSchedule(seasonAtStart, id, { forceRefresh: false });
+      if (state.season !== seasonAtStart || seqAtStart !== currentLoadSeq) return;
     } catch (err) {
       state.loadingLevels.delete(id);
-      if (seq !== currentLoadSeq) return;
+      if (state.season !== seasonAtStart || seqAtStart !== currentLoadSeq) return;
       state.enabledLevels.delete(id);
       showError(`Could not load ${getLevelLabel(id)} schedule (${err.message})`);
     } finally {
       state.loadingLevels.delete(id);
-      if (seq === currentLoadSeq) {
+      if (state.season === seasonAtStart && seqAtStart === currentLoadSeq) {
         syncLevelControlsUI();
-        hideLoading();
+        if (state.loadingLevels.size === 0) hideLoading();
       }
     }
   }
 
-  if (seq !== currentLoadSeq) return;
+  if (state.season !== seasonAtStart || seqAtStart !== currentLoadSeq) return;
   updateStaleBanner();
   rebuildMilbSidebarList();
   populateFullSeasonRouteSelect();

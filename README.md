@@ -6,7 +6,7 @@ An interactive, client-side web app that maps where Major League Baseball (MLB),
 
 ## Features
 
-- **Multi-Level Coverage:** Toggle any combination of **MLB** (`1`), **Triple-A** (`11`), **Double-A** (`12`), **High-A** (`13`), **Single-A** (`14`), **WBC** (`51`), and **AFL** (`17`) live from the public MLB Stats API inside **Filters → Teams**.
+- **Multi-Level Coverage:** Toggle any combination of **MLB** (`1`), **Triple-A** (`11`), **Double-A** (`12`), **High-A** (`13`), **Single-A** (`14`), **Mexican League / LMB** (`23`), **WBC** (`51`), and **AFL** (`17`) live from the public MLB Stats API inside **Filters → Teams**.
 - **3-Tab Filter & Settings Sidebar:**
   - **Teams:** Filter by the **30 MLB organizations** (grouped by AL/NL division) to track an entire farm system, or switch to **MiLB clubs** to search and toggle individual affiliates.
   - **Appearance:** Choose **Terrain**, **Canvas**, or **Satellite** basemaps (Esri tiles, no API key), **Small / Normal / Large** marker sizes, **Show off-day teams at home park**, and **Dim unselected matchups**.
@@ -17,7 +17,7 @@ An interactive, client-side web app that maps where Major League Baseball (MLB),
   - Click any marker to view venue location, level & doubleheader/shared-venue badges, local-timezone first pitch, team homepage links, **MLB Gameday** links, and a **Route** toggle.
   - Hydrates on demand with **probable pitchers**, **live inning/outs + base-runner diamond**, **W/L/S decisions**, and **TV broadcasts**.
 - **Shareable Links & Live Today Polling:**
-  - One-click **Share** button copies or shares a clean, short URL (`season`, `date`, and active `levels`).
+  - One-click **Share** button copies or shares a clean, date-only URL (`?date=YYYY-MM-DD`).
   - While viewing today, only today's games re-poll every minute (paused in background tabs).
 - **Offline-Capable PWA:**
   - Self-hosted Leaflet, fonts, and icons precached by `sw.js`, plus venue-deduplicated `localStorage` schedule caching with automatic stale-data fallback.

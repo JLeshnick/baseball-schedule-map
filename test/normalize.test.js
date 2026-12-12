@@ -88,3 +88,12 @@ test('preserves dayNight and series game metadata', async () => {
   assert.equal(norm.sgn, 2);
   assert.equal(norm.gis, 3);
 });
+
+test('resolveCoordinates matches accented LMB venues and AFL Tucson venue', () => {
+  const merida = resolveCoordinates({ id: 2959, name: 'Parque de Beisbol Kukulcán' }, 1, 23, new Map());
+  assert.ok(merida && merida.country === 'Mexico');
+  const campeche = resolveCoordinates({ id: 2949, name: 'Estadio Cruz Azul Nelson Barrera Romellón' }, 1, 23, new Map());
+  assert.ok(campeche && campeche.country === 'Mexico');
+  const tucson = resolveCoordinates({ id: 2501, name: 'Kino Veterans Memorial Stadium' }, 1, 17, new Map());
+  assert.ok(tucson && tucson.state === 'AZ');
+});

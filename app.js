@@ -12,6 +12,7 @@
     { id: 12, code: 'AA',  label: 'Double-A' },
     { id: 13, code: 'A+',  label: 'High-A' },
     { id: 14, code: 'A',   label: 'Single-A' },
+    { id: 23, code: 'LMB', label: 'Mexican League' },
     { id: 51, code: 'WBC', label: 'World Baseball Classic' },
     { id: 17, code: 'AFL', label: 'Arizona Fall League', leagueId: 119 }
   ];
@@ -202,7 +203,28 @@
     'muncy bank ballpark': { lat: 41.2419, lng: -77.0468, city: 'Williamsport', state: 'PA', country: 'USA' },
     'george m. steinbrenner field': { lat: 27.9803, lng: -82.5067, city: 'Tampa', state: 'FL', country: 'USA' },
     'estadio quisqueya': { lat: 18.4819, lng: -69.9219, city: 'Santo Domingo', state: '', country: 'Dominican Republic' },
-    'estadio mobil super': { lat: 25.7167, lng: -100.3156, city: 'Monterrey', state: 'NL', country: 'Mexico' }
+    'estadio mobil super': { lat: 25.7167, lng: -100.3156, city: 'Monterrey', state: 'NL', country: 'Mexico' },
+    'walmart park': { lat: 25.7167, lng: -100.3156, city: 'Monterrey', state: 'NL', country: 'Mexico' },
+    'palacio sultan': { lat: 25.7167, lng: -100.3156, city: 'Monterrey', state: 'NL', country: 'Mexico' },
+    'kino veterans memorial stadium': { lat: 32.1778, lng: -110.9289, city: 'Tucson', state: 'AZ', country: 'USA' },
+    'estadio francisco villa': { lat: 24.0277, lng: -104.6426, city: 'Durango', state: '', country: 'Mexico' },
+    'estadio hermanos serdan': { lat: 19.0772, lng: -98.1656, city: 'Puebla', state: '', country: 'Mexico' },
+    'estadio alberto romo chavez': { lat: 21.8837, lng: -102.2757, city: 'Aguascalientes', state: '', country: 'Mexico' },
+    'estadio de la revolucion': { lat: 25.5419, lng: -103.4281, city: 'Torreón', state: '', country: 'Mexico' },
+    'parque centenario 27 de febrero': { lat: 17.9814, lng: -92.9447, city: 'Villahermosa', state: '', country: 'Mexico' },
+    'parque francisco i. madero': { lat: 25.4368, lng: -100.9718, city: 'Saltillo', state: '', country: 'Mexico' },
+    'estadio beto avila': { lat: 19.1604, lng: -96.1228, city: 'Veracruz', state: '', country: 'Mexico' },
+    'estadio panamericano de los charros': { lat: 20.7289, lng: -103.3849, city: 'Zapopan', state: '', country: 'Mexico' },
+    'kukulcan': { lat: 20.9462, lng: -89.5919, city: 'Mérida', state: '', country: 'Mexico' },
+    'parque la junta': { lat: 27.4864, lng: -99.5142, city: 'Nuevo Laredo', state: '', country: 'Mexico' },
+    'estadio domingo santana': { lat: 21.1235, lng: -101.6524, city: 'León', state: '', country: 'Mexico' },
+    'nelson barrera romellon': { lat: 19.8321, lng: -90.5179, city: 'Campeche', state: '', country: 'Mexico' },
+    'estadio kickapoo lucky eagle': { lat: 26.9125, lng: -101.4192, city: 'Monclova', state: '', country: 'Mexico' },
+    'uni-trade stadium': { lat: 27.5476, lng: -99.4547, city: 'Laredo', state: 'TX', country: 'USA' },
+    'estadio chihuahua': { lat: 28.6976, lng: -106.1058, city: 'Chihuahua', state: '', country: 'Mexico' },
+    'estadio conspiradores': { lat: 20.4712, lng: -100.2856, city: 'Querétaro', state: '', country: 'Mexico' },
+    'toros mobil park': { lat: 32.5021, lng: -116.9255, city: 'Tijuana', state: '', country: 'Mexico' },
+    "estadio yu'va": { lat: 17.0681, lng: -96.7124, city: 'Oaxaca', state: '', country: 'Mexico' }
   };
   // --- src/state.js ---
   // Free, zero-API-key Esri basemap tiles (works locally over file:// and on GitHub Pages)
@@ -540,18 +562,9 @@
   }
   // --- src/url.js ---
   // Pure (DOM-free) encode/decode of the shareable URL state. Unit-tested in test/urlcodec.test.js.
-  // Intentionally kept short and readable: season, date, and active league levels only.
-  //
-  //   ?season=2026&date=2026-07-04&levels=1,11
+  // Kept intentionally clean and friendly: just the root URL or ?date=YYYY-MM-DD.
 
   const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-  function parseIntList(raw) {
-    return String(raw || '')
-      .split(',')
-      .map(s => Number.parseInt(s, 10))
-      .filter(n => Number.isFinite(n));
-  }
 
   /**
    * Parse a query string into a validated partial state. Unknown / malformed values are dropped.
@@ -561,40 +574,33 @@
     const p = new URLSearchParams(search);
     const out = {};
 
-    const season = Number.parseInt(p.get('season') || '', 10);
-    if (season >= 1990 && season <= 2100) out.season = season;
-
     const date = p.get('date');
-    if (date && YMD_RE.test(date) && !Number.isNaN(Date.parse(date))) out.date = date;
-
-    const levels = parseIntList(p.get('levels')).filter(id => LEVEL_BY_ID.has(id));
-    if (levels.length > 0) out.levels = Array.from(new Set(levels));
+    if (date && YMD_RE.test(date) && !Number.isNaN(Date.parse(date))) {
+      const year = Number.parseInt(date.slice(0, 4), 10);
+      if (year >= 1990 && year <= 2100) {
+        out.date = date;
+        out.season = year;
+      }
+    }
 
     return out;
   }
 
   /**
-   * Serialise a snapshot to a short query string (no leading "?"). Default MLB-only level is omitted.
+   * Serialise a snapshot to a clean query string (no leading "?"): just date=YYYY-MM-DD, or empty for root.
    * @param {object} snap
    */
   function encodeUrlState(snap) {
     const p = new URLSearchParams();
-    if (snap.season) p.set('season', String(snap.season));
-    if (snap.date) p.set('date', snap.date);
-
-    const levels = Array.from(snap.levels || []).sort((a, b) => a - b);
-    if (levels.length > 0 && !(levels.length === 1 && levels[0] === 1)) {
-      p.set('levels', levels.join(','));
+    if (snap?.date && YMD_RE.test(snap.date)) {
+      p.set('date', snap.date);
     }
-
     return p.toString();
   }
 
   function snapshotFromState() {
     return {
-      season: state.season,
-      date: state.selectedDate,
-      levels: state.enabledLevels
+      date: state.selectedDate
     };
   }
 
@@ -603,7 +609,6 @@
     const u = decodeUrlState(search);
 
     state.season = u.season || getInitialSeason();
-    state.enabledLevels = new Set(u.levels || [1]);
     state.pendingUrlDate = u.date || null;
 
     return u;
@@ -611,7 +616,7 @@
 
   let syncTimer = null;
 
-  /** Debounced history.replaceState so the address bar reflects season, date, and active levels. */
+  /** Debounced history.replaceState so the address bar reflects only ?date=YYYY-MM-DD (or root). */
   function scheduleUrlSync() {
     if (window.location.protocol === 'file:') return;
     clearTimeout(syncTimer);
@@ -2058,7 +2063,34 @@
   }
 
   function renderCurrentDate() {
-    if (!state.selectedDate) return;
+    if (!state.selectedDate) {
+      state.currentRenderedVenues = [];
+      state.lastRenderPayload = [];
+      renderTravelRoutes();
+      renderMapMarkers([], { animate: false });
+      closeDetailDrawer();
+      if (dom.gamesListDrawer && !dom.gamesListDrawer.classList.contains('hidden')) {
+        renderGamesListContent();
+      }
+      dom.selectedDateLabel.textContent = state.loadingLevels.size > 0
+        ? 'Loading schedule'
+        : `No ${state.season} games found`;
+      dom.gamesCountLabel.textContent = '0 games';
+      dom.btnPrevDay.disabled = true;
+      dom.btnNextDay.disabled = true;
+      if (dom.btnJumpToday) dom.btnJumpToday.disabled = true;
+      dom.phaseBadge.className = 'phase-tag hidden';
+      dom.specialDayTag.classList.add('hidden');
+      if (state.loadingLevels.size === 0) {
+        dom.statusEmptyText.textContent = `No games available for the selected league in ${state.season}`;
+        dom.btnJumpNextGame.classList.add('hidden');
+        dom.statusEmpty.classList.remove('hidden');
+      } else {
+        dom.statusEmpty.classList.add('hidden');
+      }
+      updateOutOfViewChips();
+      return;
+    }
 
     const ymd = state.selectedDate;
     const allDayGames = getVisibleGamesForDate(ymd);
@@ -2813,8 +2845,11 @@
       return extraVenueCoords.get(apiVenue.id);
     }
 
-    // Check supplemental neutral-site dictionary
-    const vNameLower = (apiVenue?.name || '').toLowerCase();
+    // Check supplemental neutral-site & international ballpark dictionary (diacritic-insensitive)
+    const vNameLower = (apiVenue?.name || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
     for (const [needle, info] of Object.entries(SPECIAL_VENUE_COORDS)) {
       if (vNameLower.includes(needle)) {
         return {
@@ -2877,13 +2912,15 @@
   async function normalizeSchedulePayload(season, sportId, rawJson) {
     const datesArr = Array.isArray(rawJson?.dates) ? rawJson.dates : [];
 
-    // Identify any venues missing coordinates in schedule payload (occasional in MiLB)
+    // Identify any venues missing coordinates in schedule payload AND not already in SPECIAL_VENUE_COORDS
     const missingVenueIds = [];
     for (const dateEntry of datesArr) {
       for (const g of (dateEntry.games || [])) {
         const c = g.venue?.location?.defaultCoordinates;
         if ((!c || typeof c.latitude !== 'number') && g.venue?.id) {
-          missingVenueIds.push(g.venue.id);
+          if (!resolveCoordinates(g.venue, g.teams?.home?.team?.id, sportId, null)) {
+            missingVenueIds.push(g.venue.id);
+          }
         }
       }
     }
@@ -3896,7 +3933,8 @@
       return;
     }
 
-    const seq = ++currentLoadSeq;
+    const seasonAtStart = state.season;
+    const seqAtStart = currentLoadSeq;
 
     if (shouldEnable) {
       state.enabledLevels.add(id);
@@ -3906,29 +3944,29 @@
 
     syncLevelControlsUI();
 
-    if (shouldEnable && !state.levelCache.has(cacheKey(state.season, id))) {
+    if (shouldEnable && !state.levelCache.has(cacheKey(seasonAtStart, id))) {
       state.loadingLevels.add(id);
       syncLevelControlsUI();
-      showLoading(`Loading ${state.season} ${getLevelLabel(id)} schedule`);
+      showLoading(`Loading ${seasonAtStart} ${getLevelLabel(id)} schedule`);
       hideError();
       try {
-        await fetchLevelSchedule(state.season, id, { forceRefresh: false });
-        if (seq !== currentLoadSeq) return;
+        await fetchLevelSchedule(seasonAtStart, id, { forceRefresh: false });
+        if (state.season !== seasonAtStart || seqAtStart !== currentLoadSeq) return;
       } catch (err) {
         state.loadingLevels.delete(id);
-        if (seq !== currentLoadSeq) return;
+        if (state.season !== seasonAtStart || seqAtStart !== currentLoadSeq) return;
         state.enabledLevels.delete(id);
         showError(`Could not load ${getLevelLabel(id)} schedule (${err.message})`);
       } finally {
         state.loadingLevels.delete(id);
-        if (seq === currentLoadSeq) {
+        if (state.season === seasonAtStart && seqAtStart === currentLoadSeq) {
           syncLevelControlsUI();
-          hideLoading();
+          if (state.loadingLevels.size === 0) hideLoading();
         }
       }
     }
 
-    if (seq !== currentLoadSeq) return;
+    if (state.season !== seasonAtStart || seqAtStart !== currentLoadSeq) return;
     updateStaleBanner();
     rebuildMilbSidebarList();
     populateFullSeasonRouteSelect();
