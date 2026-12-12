@@ -108,7 +108,7 @@ body {
   font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.45;
-  background-color: var(--bg-body);
+  background-color: var(--bg-card);
   color: var(--text-main);
   color-scheme: var(--color-scheme);
   -webkit-font-smoothing: antialiased;
@@ -1525,14 +1525,34 @@ html[data-theme="light"] .icon-sun {
 
 /* Mobile 2-row CSS Grid header (guaranteed 2 crisp rows on 320px-760px phones) */
 @media (max-width: 760px) {
+  .hide-mobile {
+    display: none !important;
+  }
+
   header.nav-bar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: auto auto;
     align-items: center;
     height: auto;
-    padding: 8px 10px;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 8px;
     gap: 8px 8px;
+  }
+
+  .control-bar-top {
+    flex-wrap: nowrap;
+    min-height: 32px;
+  }
+
+  .date-headline {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  .control-bar-top .phase-tag,
+  .control-bar-top .special-day-tag,
+  .control-bar-top .timeline-legend {
+    display: none !important;
   }
 
   .nav-left {

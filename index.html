@@ -4,7 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.arcgisonline.com https://www.mlbstatic.com https://a.espncdn.com; connect-src 'self' https://statsapi.mlb.com; font-src 'self';" />
-  <meta name="theme-color" content="#09090b" />
+  <meta name="theme-color" content="#18181b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="./assets/icons/icon-192.png" />
   <title>Baseball Schedule Map — MLB &amp; Minor League Ballpark Tracker</title>
@@ -152,7 +154,7 @@
               <span>Refresh schedule</span>
             </button>
 
-            <button type="button" id="btn-shortcuts" class="nav-more-item" role="menuitem">
+            <button type="button" id="btn-shortcuts" class="nav-more-item hide-mobile" role="menuitem">
               <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="2" y="6" width="20" height="12" rx="2" />
                 <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" />
@@ -649,7 +651,7 @@
         </button>
       </div>
 
-      <div class="welcome-tabs" role="tablist" aria-label="Help sections">
+      <div class="welcome-tabs hide-mobile" role="tablist" aria-label="Help sections">
         <button type="button" class="sub-tab-btn active" id="welcome-tab-guide" role="tab" aria-selected="true" data-help-tab="guide">Quick guide</button>
         <button type="button" class="sub-tab-btn" id="welcome-tab-shortcuts" role="tab" aria-selected="false" data-help-tab="shortcuts">Keyboard shortcuts</button>
       </div>
@@ -704,7 +706,7 @@
       </div>
 
       <div class="welcome-footer">
-        <span class="welcome-hint">Reopen anytime via the <strong>?</strong> button or key.</span>
+        <span class="welcome-hint">Reopen anytime via the <strong>?</strong> button<span class="hide-mobile"> or key</span>.</span>
         <button type="submit" class="btn btn-primary btn-sm" autofocus>Explore the map</button>
       </div>
     </form>

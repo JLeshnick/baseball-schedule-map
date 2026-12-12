@@ -140,7 +140,7 @@ export function applyBasemapLayers() {
 export function applyTheme(theme) {
   state.theme = theme;
   document.documentElement.setAttribute('data-theme', theme);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#ffffff' : '#09090b');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f4f4f5' : '#18181b');
   try {
     localStorage.setItem(STORAGE_THEME_KEY, theme);
   } catch {

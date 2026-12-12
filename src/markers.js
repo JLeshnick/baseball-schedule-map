@@ -512,16 +512,19 @@ export function renderCurrentDate() {
   dom.btnPrevDay.disabled = state.selectedDateIndex <= 0;
   dom.btnNextDay.disabled = state.selectedDateIndex >= state.activeDates.length - 1;
 
-  // Phase & special-day label (hide generic "Regular season" to reduce noise)
+  // Phase & special-day label (hide generic "Regular season" and avoid duplicate labels like All-Star Game)
   const phase = detectDayPhase(ymd, allDayGames);
-  if (phase.label === 'Regular season') {
+  const special = state.specialDatesMap.get(ymd);
+  const phaseDuplicatesSpecial = Boolean(
+    special && phase.label && special.label.toLowerCase().includes(phase.label.toLowerCase())
+  );
+  if (phase.label === 'Regular season' || phaseDuplicatesSpecial) {
     dom.phaseBadge.className = 'phase-tag hidden';
   } else {
     dom.phaseBadge.textContent = phase.label;
     dom.phaseBadge.className = `phase-tag ${phase.className}`.trim();
   }
 
-  const special = state.specialDatesMap.get(ymd);
   if (special) {
     dom.specialDayTag.textContent = special.label;
     dom.specialDayTag.classList.remove('hidden');

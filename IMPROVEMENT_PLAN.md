@@ -168,3 +168,18 @@ Living checklist for improving **Baseball Schedule Map**. Update checkboxes (`- 
   - Cape Cod, Northwoods, Coastal Plain, and West Coast leagues sit on disparate web platforms (Pointstreak, PrestoSports, SportsEngine) with no unified JSON API. Only add leagues that expose a reliable public JSON or `.ics` feed to avoid brittle HTML scraping.
 - [x] **10.5 Automated & Manual QA (Phase 10)**
   - **Automated:** Added schema & coordinate validation tests for `data/venues/ncaa_d1.json` and `data/2026_ncaa_d1.json` in `test/normalize.test.js`.
+
+---
+
+## Phase 11: Mobile Polish & Ongoing Maintenance
+
+- [x] **11.1 Mobile safe-area theming, stable bottom bar & touch-clean Help** (`index.html`, `manifest.webmanifest`, `src/map.js`, `src/markers.js`, `styles.css`)
+  - Matched `<meta name="theme-color">`, `manifest.webmanifest`, and `html`/`body` background to `--bg-card` (`#18181b` dark / `#f4f4f5` light) plus `env(safe-area-inset-top)` padding so iPhone Dynamic Island, status bar, and bottom address bar blend seamlessly with the app chrome.
+  - Deduplicated `#phase-badge` vs `#special-day-tag` (e.g., no double "All-Star Game" pills) and locked `.control-bar-top` to a single non-wrapping row on mobile (`<= 760px`) so the bottom bar never bounces vertically.
+  - Hid keyboard-shortcut tabs, menu items, and hints on mobile (`<= 760px`).
+- [ ] **11.2 Enable GitHub Pages via GitHub Actions** (Repo Settings → Pages → Source)
+  - Switch GitHub Pages source from *Deploy from a branch* to **GitHub Actions** so `.github/workflows/pages.yml` automatically refreshes `data/2026_ncaa_d1.json` daily during Feb–Jun and deploys without committing daily JSONs to `main`.
+- [ ] **11.3 Expand NCAA D1 venue dictionary** (`data/venues/ncaa_d1.json`, `scripts/fetch-ncaa-d1.mjs`)
+  - Add remaining mid-major D1 home ballparks (reported as unmatched IDs by `scripts/fetch-ncaa-d1.mjs`) beyond the initial 87 flagship SEC/ACC/Big 12/Big Ten/mid-major stadiums.
+- [ ] **11.4 Optional desktop timelapse removal** (`index.html`, `src/scrubber.js`, `src/events.js`, `styles.css`)
+  - If desktop Play/Pause timelapse and Prev/Next buttons are no longer needed (already hidden on mobile), remove `.transport-row` on desktop too for extra vertical map space and simpler scrubber code.
