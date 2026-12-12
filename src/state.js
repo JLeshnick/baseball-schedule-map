@@ -126,9 +126,7 @@ export const state = {
 export const dom = {};
 
 export function getInitialSeason() {
-  const now = new Date();
-  const year = now.getFullYear();
-  return now.getMonth() >= 10 ? year + 1 : year;
+  return new Date().getFullYear();
 }
 
 export function loadSavedTheme() {

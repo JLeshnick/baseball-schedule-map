@@ -5,7 +5,7 @@ import { cacheKey, fetchLevelSchedule } from './api.js';
 import { renderTimelineDecorations, stopTimelapse } from './scrubber.js';
 import { renderCurrentDate } from './markers.js';
 import { syncLevelControlsUI, rebuildMilbSidebarList } from './sidebar.js';
-import { showLoading, hideLoading, showError, hideError, updateStaleBanner } from './ui.js';
+import { showLoading, hideLoading, showError, hideError, updateStaleBanner, showToast } from './ui.js';
 import { populateFullSeasonRouteSelect } from './events.js';
 
 // --------------------------------------------------------------------------
@@ -262,6 +262,15 @@ export async function loadEnabledLevels({ forceRefresh = false, allowSeasonFallb
       return await loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: false, preferResetDate: true });
     }
 
+    // Notify if any newly loaded level has no published schedule for the selected season (while other levels do)
+    if (totalDates > 0) {
+      const emptyLevels = targetLevels.filter((id, i) => Object.keys(results[i]?.gamesByDate || {}).length === 0);
+      if (emptyLevels.length > 0) {
+        const names = emptyLevels.map(getLevelCode).join(', ');
+        showToast(`No ${state.season} ${names} schedule available yet — try ${state.season - 1}`, 4200);
+      }
+    }
+
     targetLevels.forEach(id => state.loadingLevels.delete(id));
     syncLevelControlsUI();
     rebuildMilbSidebarList();
@@ -310,8 +319,11 @@ export async function toggleLevel(sportId, explicitState) {
     showLoading(`Loading ${seasonAtStart} ${getLevelLabel(id)} schedule`);
     hideError();
     try {
-      await fetchLevelSchedule(seasonAtStart, id, { forceRefresh: false });
+    const sched = await fetchLevelSchedule(seasonAtStart, id, { forceRefresh: false });
       if (state.season !== seasonAtStart || seqAtStart !== currentLoadSeq) return;
+      if (Object.keys(sched?.gamesByDate || {}).length === 0) {
+        showToast(`No ${seasonAtStart} ${getLevelLabel(id)} schedule available yet — try ${seasonAtStart - 1}`, 4200);
+      }
     } catch (err) {
       state.loadingLevels.delete(id);
       if (state.season !== seasonAtStart || seqAtStart !== currentLoadSeq) return;

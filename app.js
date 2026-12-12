@@ -381,9 +381,7 @@
   const dom = {};
 
   function getInitialSeason() {
-    const now = new Date();
-    const year = now.getFullYear();
-    return now.getMonth() >= 10 ? year + 1 : year;
+    return new Date().getFullYear();
   }
 
   function loadSavedTheme() {
@@ -1111,6 +1109,9 @@
         const grp = state.currentRenderedVenues.find(v => v.key === btn.dataset.venueKey);
         if (!grp) return;
         closeGamesListDrawer();
+        if (state.viewMode !== 'map') {
+          setViewMode('map');
+        }
         if (view.map && grp.venue?.lat != null && grp.venue?.lng != null) {
           const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
           const targetZoom = Math.max(view.map.getZoom(), 6);
@@ -1120,6 +1121,10 @@
         openDetailDrawer(grp);
       });
     });
+
+    if (dom.btnGamesOpenMap) {
+      dom.btnGamesOpenMap.classList.toggle('hidden', state.viewMode === 'map');
+    }
   }
 
   // --------------------------------------------------------------------------
@@ -1138,6 +1143,7 @@
       dom.scheduleCalendarView.classList.toggle('hidden', !isCalendar);
     }
     dom.scheduleTableView?.parentElement?.classList.toggle('is-table-mode', isTable || isCalendar);
+    document.getElementById('app-shell')?.classList.toggle('is-calendar-mode', isCalendar);
 
     document.querySelectorAll('.view-mode-btn').forEach(btn => {
       const active = btn.dataset.viewMode === next;
@@ -1554,7 +1560,29 @@
           bodyHtml = html`<span class="cal-off-label">Off</span>`;
         }
       } else if (inMonth) {
-        if (matching.length > 0) {
+        if (matching.length > 0 && matching.length <= 5) {
+          bodyHtml = html`
+            <div class="cal-bars-list">
+              ${matching.map(g => {
+                const homeMeta = state.levelCache.get(cacheKey(state.season, g.sp))?.teams?.[g.home.id];
+                const barColor = getTeamAccentColor(g.home.id, g.home.parentOrgId, homeMeta?.color);
+                const live = isLiveGame(g);
+                const final = isFinalGame(g);
+                const ppd = isPostponedOrCancelled(g);
+                const showScore = (live || final) && g.away.score !== null && g.home.score !== null;
+                const right = ppd
+                  ? 'PPD'
+                  : (showScore ? `${g.away.score}–${g.home.score}` : formatLocalFirstPitch(g.dt, g.tba).replace(/\s+[A-Z]{2,5}$/, ''));
+                return html`
+                  <span class="cal-game-bar" style="--bar-color: ${barColor}">
+                    <span class="cal-bar-teams">${g.away.abbr}@${g.home.abbr}</span>
+                    <span class="cal-bar-meta ${live ? 'st-live' : (ppd ? 'st-postponed' : '')}">${right}</span>
+                  </span>
+                `;
+              })}
+            </div>
+          `;
+        } else if (matching.length > 5) {
           const anyLive = matching.some(isLiveGame);
           let badgesHtml = '';
           if (multiLeague) {
@@ -1573,7 +1601,7 @@
             <div class="cal-multi-body">
               <span class="cal-game-count">
                 ${anyLive ? html`<span class="cal-live-dot" aria-label="Live games"></span>` : ''}
-                ${matching.length} ${matching.length === 1 ? 'game' : 'games'}
+                ${matching.length} games
               </span>
               ${badgesHtml}
             </div>
@@ -1609,6 +1637,8 @@
     if (dom.calendarSummary) {
       if (focused && focusedTeamName) {
         dom.calendarSummary.textContent = `${focusedTeamName} · ${monthHomeCount} Home · ${monthAwayCount} Away`;
+      } else if (state.selectedOrgs.size > 5 && state.milbOverrides.size === 0) {
+        dom.calendarSummary.textContent = `${monthGameCount.toLocaleString()} ${monthGameCount === 1 ? 'game' : 'games'} · Filter 1–5 teams for matchup bars`;
       } else {
         dom.calendarSummary.textContent = `${monthGameCount.toLocaleString()} ${monthGameCount === 1 ? 'game' : 'games'} in ${monthLabel}`;
       }
@@ -1628,8 +1658,8 @@
       btn.addEventListener('click', () => {
         const ymd = btn.dataset.calDate;
         if (!ymd) return;
-        setViewMode('map');
         setDateByYMD(ymd);
+        openGamesListDrawer();
       });
     });
   }
@@ -4228,6 +4258,10 @@
     dom.btnDetailClose.addEventListener('click', closeDetailDrawer);
     dom.btnGamesList?.addEventListener('click', toggleGamesListDrawer);
     dom.btnGamesListClose?.addEventListener('click', closeGamesListDrawer);
+    dom.btnGamesOpenMap?.addEventListener('click', () => {
+      closeGamesListDrawer();
+      setViewMode('map');
+    });
 
     document.querySelectorAll('.view-mode-btn').forEach(btn => {
       btn.addEventListener('click', () => setViewMode(btn.dataset.viewMode));
@@ -4665,6 +4699,15 @@
         return await loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: false, preferResetDate: true });
       }
 
+      // Notify if any newly loaded level has no published schedule for the selected season (while other levels do)
+      if (totalDates > 0) {
+        const emptyLevels = targetLevels.filter((id, i) => Object.keys(results[i]?.gamesByDate || {}).length === 0);
+        if (emptyLevels.length > 0) {
+          const names = emptyLevels.map(getLevelCode).join(', ');
+          showToast(`No ${state.season} ${names} schedule available yet — try ${state.season - 1}`, 4200);
+        }
+      }
+
       targetLevels.forEach(id => state.loadingLevels.delete(id));
       syncLevelControlsUI();
       rebuildMilbSidebarList();
@@ -4713,8 +4756,11 @@
       showLoading(`Loading ${seasonAtStart} ${getLevelLabel(id)} schedule`);
       hideError();
       try {
-        await fetchLevelSchedule(seasonAtStart, id, { forceRefresh: false });
+      const sched = await fetchLevelSchedule(seasonAtStart, id, { forceRefresh: false });
         if (state.season !== seasonAtStart || seqAtStart !== currentLoadSeq) return;
+        if (Object.keys(sched?.gamesByDate || {}).length === 0) {
+          showToast(`No ${seasonAtStart} ${getLevelLabel(id)} schedule available yet — try ${seasonAtStart - 1}`, 4200);
+        }
       } catch (err) {
         state.loadingLevels.delete(id);
         if (state.season !== seasonAtStart || seqAtStart !== currentLoadSeq) return;
@@ -5532,6 +5578,7 @@
     dom.gamesListSub = document.getElementById('games-list-sub');
     dom.gamesListBody = document.getElementById('games-list-body');
     dom.btnGamesListClose = document.getElementById('btn-games-list-close');
+    dom.btnGamesOpenMap = document.getElementById('btn-games-open-map');
 
     dom.scheduleTableView = document.getElementById('schedule-table-view');
     dom.scheduleTableSummary = document.getElementById('schedule-table-summary');

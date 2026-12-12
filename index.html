@@ -443,12 +443,15 @@
               <h2 id="games-list-title">Games</h2>
               <p id="games-list-sub" class="detail-location"></p>
             </div>
-            <button type="button" id="btn-games-list-close" class="icon-btn icon-btn-sm" aria-label="Close games list">
-              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
-            </button>
+            <div class="games-list-header-actions">
+              <button type="button" id="btn-games-open-map" class="btn btn-secondary btn-xs hidden" title="Open this date on the map">Map ↗</button>
+              <button type="button" id="btn-games-list-close" class="icon-btn icon-btn-sm" aria-label="Close games list">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
           </div>
           <div class="detail-body games-list-body" id="games-list-body">
             <!-- Populated dynamically -->

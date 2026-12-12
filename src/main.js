@@ -89,6 +89,7 @@ export function cacheDomReferences() {
   dom.gamesListSub = document.getElementById('games-list-sub');
   dom.gamesListBody = document.getElementById('games-list-body');
   dom.btnGamesListClose = document.getElementById('btn-games-list-close');
+  dom.btnGamesOpenMap = document.getElementById('btn-games-open-map');
 
   dom.scheduleTableView = document.getElementById('schedule-table-view');
   dom.scheduleTableSummary = document.getElementById('schedule-table-summary');

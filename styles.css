@@ -1427,7 +1427,106 @@ html[data-theme="light"] .icon-sun {
   opacity: 0.65;
 }
 
+/* Hide bottom day-scrubber bar in Calendar view for full vertical grid space */
+.app-shell.is-calendar-mode .control-bar {
+  display: none;
+}
+
+.games-list-drawer {
+  z-index: 1015;
+}
+
+.games-list-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* Colored matchup bars inside Calendar cells (1-5 games) */
+.cal-bars-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cal-game-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 2px 5px;
+  border-radius: var(--radius-xs);
+  border-left: 3px solid var(--bar-color, var(--accent));
+  background-color: var(--bg-body);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.25;
+  min-width: 0;
+}
+
+.cal-bar-teams {
+  font-weight: 600;
+  color: var(--text-heading);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cal-bar-meta {
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Mobile 2-row header layout (zero horizontal cutoff on 320px-760px phones) */
 @media (max-width: 760px) {
+  header.nav-bar {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 8px 10px;
+    gap: 6px 6px;
+  }
+
+  .nav-left {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .nav-right {
+    display: contents;
+  }
+
+  .nav-right > .season-select-wrap,
+  .nav-right > .icon-btn,
+  .nav-right > .nav-more-wrap {
+    order: 1;
+  }
+
+  .nav-right > .icon-btn,
+  .nav-right > .nav-more-wrap > .icon-btn {
+    width: 28px;
+    height: 28px;
+  }
+
+  .season-select-wrap .select-input {
+    height: 28px;
+    padding: 0 22px 0 8px;
+    font-size: 12px;
+  }
+
+  .view-mode-switch {
+    order: 10;
+    width: 100%;
+    height: 30px;
+  }
+
+  .view-mode-btn {
+    flex: 1;
+    height: 24px;
+  }
+
   .calendar-body {
     padding: 10px 8px 20px;
   }
@@ -1443,7 +1542,8 @@ html[data-theme="light"] .icon-sun {
   }
 
   .cal-special-tag,
-  .cal-league-pills {
+  .cal-league-pills,
+  .cal-bar-meta {
     display: none;
   }
 

@@ -1,6 +1,6 @@
 import { state, dom, view } from './state.js';
 import { LEVELS, TEAM_BY_ID, getLevelSource } from './teams.js';
-import { formatDisplayDate, formatShortDate, formatLocalFirstPitch, getTodayYMD, formatYMD, parseYMD, getLevelCode, getLevelLabel, getTeamHomepageUrl, getTeamHomeAwayColors, html, raw, setHtml } from './utils.js';
+import { formatDisplayDate, formatShortDate, formatLocalFirstPitch, getTodayYMD, formatYMD, parseYMD, getLevelCode, getLevelLabel, getTeamHomepageUrl, getTeamAccentColor, getTeamHomeAwayColors, html, raw, setHtml } from './utils.js';
 import { getCachedGameDetail, fetchGameDetails, cacheKey } from './api.js';
 import { renderTimelineDecorations, setDateByYMD, getSingleFocusedTeam } from './scrubber.js';
 import { getVisibleGamesForDate, isGameMatchingFilter, isPostponedOrCancelled, isSuspendedGame, isDelayedGame, isLiveGame, isFinalGame, isNeutralSiteGame, gameTypeLabel } from './schedule.js';
@@ -441,6 +441,9 @@ export function renderGamesListContent() {
       const grp = state.currentRenderedVenues.find(v => v.key === btn.dataset.venueKey);
       if (!grp) return;
       closeGamesListDrawer();
+      if (state.viewMode !== 'map') {
+        setViewMode('map');
+      }
       if (view.map && grp.venue?.lat != null && grp.venue?.lng != null) {
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const targetZoom = Math.max(view.map.getZoom(), 6);
@@ -450,6 +453,10 @@ export function renderGamesListContent() {
       openDetailDrawer(grp);
     });
   });
+
+  if (dom.btnGamesOpenMap) {
+    dom.btnGamesOpenMap.classList.toggle('hidden', state.viewMode === 'map');
+  }
 }
 
 // --------------------------------------------------------------------------
@@ -468,6 +475,7 @@ export function setViewMode(mode) {
     dom.scheduleCalendarView.classList.toggle('hidden', !isCalendar);
   }
   dom.scheduleTableView?.parentElement?.classList.toggle('is-table-mode', isTable || isCalendar);
+  document.getElementById('app-shell')?.classList.toggle('is-calendar-mode', isCalendar);
 
   document.querySelectorAll('.view-mode-btn').forEach(btn => {
     const active = btn.dataset.viewMode === next;
@@ -884,7 +892,29 @@ export function renderCalendarView() {
         bodyHtml = html`<span class="cal-off-label">Off</span>`;
       }
     } else if (inMonth) {
-      if (matching.length > 0) {
+      if (matching.length > 0 && matching.length <= 5) {
+        bodyHtml = html`
+          <div class="cal-bars-list">
+            ${matching.map(g => {
+              const homeMeta = state.levelCache.get(cacheKey(state.season, g.sp))?.teams?.[g.home.id];
+              const barColor = getTeamAccentColor(g.home.id, g.home.parentOrgId, homeMeta?.color);
+              const live = isLiveGame(g);
+              const final = isFinalGame(g);
+              const ppd = isPostponedOrCancelled(g);
+              const showScore = (live || final) && g.away.score !== null && g.home.score !== null;
+              const right = ppd
+                ? 'PPD'
+                : (showScore ? `${g.away.score}–${g.home.score}` : formatLocalFirstPitch(g.dt, g.tba).replace(/\s+[A-Z]{2,5}$/, ''));
+              return html`
+                <span class="cal-game-bar" style="--bar-color: ${barColor}">
+                  <span class="cal-bar-teams">${g.away.abbr}@${g.home.abbr}</span>
+                  <span class="cal-bar-meta ${live ? 'st-live' : (ppd ? 'st-postponed' : '')}">${right}</span>
+                </span>
+              `;
+            })}
+          </div>
+        `;
+      } else if (matching.length > 5) {
         const anyLive = matching.some(isLiveGame);
         let badgesHtml = '';
         if (multiLeague) {
@@ -903,7 +933,7 @@ export function renderCalendarView() {
           <div class="cal-multi-body">
             <span class="cal-game-count">
               ${anyLive ? html`<span class="cal-live-dot" aria-label="Live games"></span>` : ''}
-              ${matching.length} ${matching.length === 1 ? 'game' : 'games'}
+              ${matching.length} games
             </span>
             ${badgesHtml}
           </div>
@@ -939,6 +969,8 @@ export function renderCalendarView() {
   if (dom.calendarSummary) {
     if (focused && focusedTeamName) {
       dom.calendarSummary.textContent = `${focusedTeamName} · ${monthHomeCount} Home · ${monthAwayCount} Away`;
+    } else if (state.selectedOrgs.size > 5 && state.milbOverrides.size === 0) {
+      dom.calendarSummary.textContent = `${monthGameCount.toLocaleString()} ${monthGameCount === 1 ? 'game' : 'games'} · Filter 1–5 teams for matchup bars`;
     } else {
       dom.calendarSummary.textContent = `${monthGameCount.toLocaleString()} ${monthGameCount === 1 ? 'game' : 'games'} in ${monthLabel}`;
     }
@@ -958,8 +990,8 @@ export function renderCalendarView() {
     btn.addEventListener('click', () => {
       const ymd = btn.dataset.calDate;
       if (!ymd) return;
-      setViewMode('map');
       setDateByYMD(ymd);
+      openGamesListDrawer();
     });
   });
 }

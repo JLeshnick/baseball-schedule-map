@@ -254,6 +254,10 @@ export function bindEvents() {
   dom.btnDetailClose.addEventListener('click', closeDetailDrawer);
   dom.btnGamesList?.addEventListener('click', toggleGamesListDrawer);
   dom.btnGamesListClose?.addEventListener('click', closeGamesListDrawer);
+  dom.btnGamesOpenMap?.addEventListener('click', () => {
+    closeGamesListDrawer();
+    setViewMode('map');
+  });
 
   document.querySelectorAll('.view-mode-btn').forEach(btn => {
     btn.addEventListener('click', () => setViewMode(btn.dataset.viewMode));
