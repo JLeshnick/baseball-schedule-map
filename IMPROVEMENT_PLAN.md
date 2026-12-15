@@ -45,6 +45,8 @@ Fixes that every visitor hits today. One commit for storage, one for NCAA venues
 
 Both are "remember what the user picked" features built on the same small prefs module, so they ship together.
 
+- [x] **2.0b Continuous wheel zoom** (`src/smoothzoom.js`): Leaflet's wheel handler animated each debounced batch separately and stopped the previous one (11 visible stalls in a 1.5 s scroll). Replaced with per-frame easing toward an accumulated target, cursor-anchored; 0 stalls measured on the live site.
+- [x] **2.0c Build version in ⋮ menu**: `v2.1.0 · <commit> · <date>` from `version.json` (stamped at deploy by `scripts/write-version.mjs`).
 - [x] **2.0 Smooth map zoom** (`src/map.js`, `src/markers.js`, `styles.css`)
   - `zoomSnap: 0` so wheel / trackpad / pinch land on any fractional level (buttons still step 0.5); faster wheel response.
   - Marker size and pin-spreading interpolate continuously with zoom instead of stepping at whole levels; springy transform transition disabled while zooming so pins don't "pop".
@@ -81,7 +83,9 @@ Do this before or alongside heavy CSS work. Needs `npm install` to work (local A
 - [ ] **6.2 Fit map to visible games on first load** (mobile especially), instead of a fixed continental view.
 - [ ] **6.3 Add `<meta name="mobile-web-app-capable">`** alongside the deprecated Apple tag.
 - [x] **6.4 `.gitignore` `.playwright-mcp/`**.
-- [ ] **6.5 Enable GitHub Pages via GitHub Actions** (repo Settings → Pages → Source = *GitHub Actions*) so the daily NCAA refresh in `pages.yml` actually deploys. *Manual repo setting.*
+- [ ] **6.5 Switch GitHub Pages source to GitHub Actions** — *manual repo setting, high priority*
+  - Confirmed Dec 15: every push runs **both** `Deploy GitHub Pages` (Actions: refreshed NCAA data + stamped `version.json`) **and** the automatic `pages-build-deployment` (branch). The branch deploy finishes last and overwrites the Actions one, so the daily NCAA refresh and the commit hash in the ⋮ menu never stick.
+  - Fix: repo **Settings → Pages → Build and deployment → Source: GitHub Actions**. Until then the ⋮ menu shows `v<version>` from the committed fallback `version.json`.
 - [x] **6.7 Wider, resizable desktop Filters sidebar**: default 304 → 360px; drag the right edge (or focus it and use ←/→, Shift for bigger steps, Home/End) between 300–560px (max half the window); double-click resets; width remembered. Mobile keeps the 304px slide-over.
 - [ ] **6.6 Mobile-first CSS cleanup** of `styles.css` (27 `!important`, overlapping desktop/mobile overrides), guarded by the 5.2 screenshot tests.
 

@@ -305,13 +305,13 @@ export function initFloatingTooltips() {
 // --------------------------------------------------------------------------
 // Build version in the ⋮ menu (version.json is written at deploy time)
 // --------------------------------------------------------------------------
-/** Pure: "v2.1.0 · a1b2c3d · Dec 15" (or "v2.1.0 · dev" locally). */
+/** Pure: "v2.1.0 · a1b2c3d · Dec 15" on an Actions deploy; just "v2.1.0" from the committed fallback. */
 export function formatVersionLabel(info, locale) {
   if (!info || typeof info !== 'object') return 'Version unknown';
   const parts = [`v${info.version || '?'}`];
   if (info.commit) parts.push(info.commit);
   const when = info.committedAt || info.builtAt;
-  if (when && info.commit !== 'dev') {
+  if (when && info.commit) {
     const d = new Date(when);
     if (!Number.isNaN(d.getTime())) {
       parts.push(new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(d));

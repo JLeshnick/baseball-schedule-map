@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 8000",
-    "build": "node scripts/build.mjs",
+    "build": "node scripts/build.mjs && node scripts/write-version.mjs --committed",
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "node --test test/*.test.js"

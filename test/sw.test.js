@@ -62,9 +62,9 @@ test('UX controls (Games list drawer and Schedule table view) exist in index.htm
   assert.ok(html.includes('id="btn-help-guide"'));
 });
 
-test('version label shows semver, short commit and date; local builds say dev', async () => {
+test('version label shows semver, short commit and date; committed fallback shows version only', async () => {
   const { formatVersionLabel } = await import('../src/ui.js');
   assert.equal(formatVersionLabel({ version: '2.1.0', commit: 'a1b2c3d', committedAt: '2026-12-15T17:30:00Z' }, 'en-US'), 'v2.1.0 · a1b2c3d · Dec 15');
-  assert.equal(formatVersionLabel({ version: '2.1.0', commit: 'dev', builtAt: '2026-12-15T17:30:00Z' }, 'en-US'), 'v2.1.0 · dev');
+  assert.equal(formatVersionLabel({ version: '2.1.0', commit: '', builtAt: '' }, 'en-US'), 'v2.1.0', 'committed fallback (branch deploy)');
   assert.equal(formatVersionLabel(null), 'Version unknown');
 });
