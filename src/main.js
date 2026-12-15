@@ -6,7 +6,7 @@ import { setDateByYMD } from './scrubber.js';
 import { openDetailDrawer, setViewMode } from './detail.js';
 import { html, setHtml } from './utils.js';
 import { applyUrlState } from './url.js';
-import { bindKeyboardShortcuts, SHORTCUTS, updateStaleBanner, initFloatingTooltips, maybeShowWelcomeOnFirstVisit } from './ui.js';
+import { bindKeyboardShortcuts, SHORTCUTS, updateStaleBanner, initFloatingTooltips, maybeShowWelcomeOnFirstVisit, loadAppVersion } from './ui.js';
 import { bindDrawerSwipe } from './detail.js';
 import { startLiveRefresh, purgeLegacyLocalStorageCache } from './api.js';
 import { loadEnabledLevels } from './schedule.js';
@@ -221,6 +221,7 @@ export function init() {
       startLiveRefresh();
     });
   registerServiceWorker();
+  loadAppVersion();
 }
 
 if (document.readyState === 'loading') {

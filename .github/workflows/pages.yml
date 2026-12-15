@@ -31,6 +31,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Stamp version.json (shown in the app's ⋮ menu)
+        run: node scripts/write-version.mjs
       - name: Refresh NCAA D1 schedule JSON
         run: node scripts/fetch-ncaa-d1.mjs --season 2026 --rolling
       - name: Upload Pages artifact

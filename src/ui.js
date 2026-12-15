@@ -301,3 +301,36 @@ export function initFloatingTooltips() {
   window.addEventListener('scroll', hide, true);
   window.addEventListener('resize', hide);
 }
+
+// --------------------------------------------------------------------------
+// Build version in the ⋮ menu (version.json is written at deploy time)
+// --------------------------------------------------------------------------
+/** Pure: "v2.1.0 · a1b2c3d · Dec 15" (or "v2.1.0 · dev" locally). */
+export function formatVersionLabel(info, locale) {
+  if (!info || typeof info !== 'object') return 'Version unknown';
+  const parts = [`v${info.version || '?'}`];
+  if (info.commit) parts.push(info.commit);
+  const when = info.committedAt || info.builtAt;
+  if (when && info.commit !== 'dev') {
+    const d = new Date(when);
+    if (!Number.isNaN(d.getTime())) {
+      parts.push(new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(d));
+    }
+  }
+  return parts.join(' · ');
+}
+
+export async function loadAppVersion() {
+  const el = document.getElementById('app-version');
+  if (!el) return;
+  try {
+    const res = await fetch('./version.json', { cache: 'no-cache' });
+    if (!res.ok) throw new Error(String(res.status));
+    const info = await res.json();
+    el.textContent = formatVersionLabel(info);
+    const full = [info.commit && `commit ${info.commit}`, info.builtAt && `deployed ${new Date(info.builtAt).toLocaleString()}`].filter(Boolean).join(', ');
+    if (full) el.title = full;
+  } catch {
+    el.textContent = 'Version: local build';
+  }
+}

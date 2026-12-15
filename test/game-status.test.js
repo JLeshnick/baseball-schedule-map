@@ -175,3 +175,21 @@ test('smooth zoom: marker scale and pin-spreading interpolate between zoom level
   const mid = deoverlapParamsForZoom(6.5);
   assert.ok(mid.boxScale > 0.56 && mid.boxScale < 1.0);
 });
+
+test('smooth wheel zoom: delta normalization, per-event cap, and frame-rate independent easing', async () => {
+  const { wheelDeltaPx, wheelZoomStep, easeZoom } = await import('../src/smoothzoom.js');
+  assert.equal(wheelDeltaPx(3, 1), 99, 'lines -> px');
+  assert.equal(wheelDeltaPx(1, 2, 800), 800, 'pages -> px');
+  assert.ok(wheelZoomStep(-100) > 0, 'scroll up zooms in');
+  assert.ok(wheelZoomStep(100) < 0);
+  assert.equal(wheelZoomStep(-100000), 1, 'one event never jumps more than a level');
+  assert.ok(Math.abs(wheelZoomStep(-10, { pinch: true })) > Math.abs(wheelZoomStep(-10)), 'pinch is more sensitive');
+  // Converges, never overshoots, and two half-frames ~= one full frame
+  let z = 4;
+  for (let i = 0; i < 200; i++) z = easeZoom(z, 6, 16.7);
+  assert.equal(z, 6);
+  const one = easeZoom(4, 6, 33.4);
+  const two = easeZoom(easeZoom(4, 6, 16.7), 6, 16.7);
+  assert.ok(Math.abs(one - two) < 1e-9);
+  assert.ok(easeZoom(4, 6, 16.7) > 4 && easeZoom(4, 6, 16.7) < 6);
+});

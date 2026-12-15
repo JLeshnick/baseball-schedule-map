@@ -2,6 +2,7 @@ import { TILE_LAYERS, DEFAULT_MAP_CENTER, STORAGE_THEME_KEY, STORAGE_MAP_STYLE_K
 import { renderTimelineDecorations } from './scrubber.js';
 import { repositionExistingMarkers, updateOutOfViewChips, renderTravelRoutes } from './markers.js';
 import { closeDetailDrawer, closeGamesListDrawer } from './detail.js';
+import { enableSmoothWheelZoom } from './smoothzoom.js';
 
 // Marker size grows smoothly with zoom (was stepped at whole zoom levels, which made pins "pop").
 // Same anchor values as before at integer zooms: z4 = 1.0 … z9+ = 1.62.
@@ -43,11 +44,10 @@ export function initMap() {
     zoom: isNarrow ? 3 : 4,
     minZoom: 2,
     maxZoom: 16,
-    // Smooth zoom: wheel/trackpad/pinch land on any fractional level; +/- buttons still step by 0.5
+    // Any fractional level is allowed; wheel/trackpad zoom is handled by smoothzoom.js
+    // (continuous easing), touch pinch by Leaflet, +/- buttons step by 0.5
     zoomSnap: 0,
     zoomDelta: 0.5,
-    wheelPxPerZoomLevel: 90,
-    wheelDebounceTime: 20,
     zoomControl: false,
     worldCopyJump: true
   });
@@ -73,6 +73,26 @@ export function initMap() {
 
   const mapEl = view.map.getContainer();
   view.map.on('zoomstart', () => mapEl.classList.add('is-zooming'));
+
+  // Wheel zoom changes zoom every frame without zoomstart/zoomend pairs, so it drives the
+  // same marker updates directly: live scale each frame, full re-layout once it settles.
+  let wheelLayoutRaf = null;
+  enableSmoothWheelZoom(view.map, {
+    onFrame: () => {
+      applyMarkerScale();
+      if (view.activeMarkerRecords.length <= 50 && !wheelLayoutRaf) {
+        wheelLayoutRaf = requestAnimationFrame(() => {
+          wheelLayoutRaf = null;
+          repositionExistingMarkers();
+        });
+      }
+    },
+    onSettle: () => {
+      applyMarkerScale();
+      updateOutOfViewChips();
+      repositionExistingMarkers();
+    }
+  });
 
   let zoomRaf = null;
   view.map.on('zoom', () => {

@@ -6,7 +6,7 @@
 //
 // Bump CACHE_VERSION when changing the shell list. test/sw.test.js verifies the list matches.
 
-const CACHE_VERSION = 'v6';
+const CACHE_VERSION = 'v7';
 const SHELL_CACHE = `shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `runtime-${CACHE_VERSION}`;
 
@@ -57,7 +57,7 @@ async function staleWhileRevalidate(request, cacheName) {
   return cached || (await network) || Response.error();
 }
 
-const NETWORK_FIRST_PATHS = new Set(['/', '/index.html', '/styles.css', '/app.js', '/manifest.webmanifest']);
+const NETWORK_FIRST_PATHS = new Set(['/', '/index.html', '/styles.css', '/app.js', '/manifest.webmanifest', '/version.json']);
 
 async function networkFirst(request, cacheName, fallbackKey = null) {
   const cache = await caches.open(cacheName);

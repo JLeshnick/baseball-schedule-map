@@ -2,3 +2,4 @@ node_modules/
 .DS_Store
 .legacy-app.js.bak
 .playwright-mcp/
+version.json

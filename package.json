@@ -1,8 +1,8 @@
 {
   "name": "baseball-schedule-map",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
-  "description": "Interactive MLB / MiLB schedule map (static site, no build step).",
+  "description": "Interactive MLB, MiLB, NCAA D1 & international baseball schedule map (static site).",
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 8000",
