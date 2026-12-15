@@ -1,4 +1,6 @@
 import { scheduleUrlSync } from './url.js';
+import { savePrefs } from './prefs.js';
+import { groupHasMyTeam, isMyTeam } from './myteam.js';
 import { announce } from './ui.js';
 import { MLB_TEAMS, TEAM_BY_ID } from './teams.js';
 import { REGULAR_GAME_TYPES, state, dom, view } from './state.js';
@@ -779,6 +781,7 @@ export function renderCurrentDate() {
 
   updateOutOfViewChips();
   scheduleUrlSync();
+  savePrefs(state); // every filter change ends in a render, so this is the single persistence point
 }
 
 export function getLeaderColor(spec, defaultColor) {
@@ -875,14 +878,14 @@ function wireMarkerInteractions(marker, group, ariaLabel) {
 function computeSpecSignature(spec) {
   if (spec.kind === 'offday') {
     const isSelected = state.activeVenueKey === spec.group.key;
-    return `off|${spec.group.team.id}|${isSelected}`;
+    return `off|${spec.group.team.id}|${isSelected}|${isMyTeam(spec.group.team.sportId, spec.group.team.id)}`;
   }
   const { group: grp, games, isMilb, showLevelTagOnMarkers } = spec;
   const isSelected = state.activeVenueKey === grp.key;
   const gameSig = games
     .map(g => `${g.pk}:${g.sc}:${g.abs}:${g.away.score ?? ''}-${g.home.score ?? ''}`)
     .join(',');
-  return `game|${isMilb}|${grp.allDimmed}|${isSelected}|${showLevelTagOnMarkers}|${gameSig}`;
+  return `game|${isMilb}|${grp.allDimmed}|${isSelected}|${showLevelTagOnMarkers}|${groupHasMyTeam(games)}|${gameSig}`;
 }
 
 export function renderMapMarkers(markerSpecs, { animate = true } = {}) {
@@ -955,7 +958,7 @@ export function renderMapMarkers(markerSpecs, { animate = true } = {}) {
       const enterCls = animate ? 'is-entering' : '';
 
       const iconHtml = html`
-        <div class="mlb-offday-marker ${isSelected ? 'is-selected' : ''} ${enterCls}" style="--enter-delay: ${enterDelayMs}ms" data-venue-key="${offGroup.key}">
+        <div class="mlb-offday-marker ${isSelected ? 'is-selected' : ''} ${isMyTeam(team.sportId, team.id) ? 'is-my-team' : ''} ${enterCls}" style="--enter-delay: ${enterDelayMs}ms" data-venue-key="${offGroup.key}">
           <div class="offday-logo-disc">
             ${buildLogoImgHtml(team.id, team.abbr, 'marker-logo-img', { sportId: team.sportId })}
           </div>
@@ -1005,7 +1008,7 @@ export function renderMapMarkers(markerSpecs, { animate = true } = {}) {
     const homeMeta = state.levelCache.get(cacheKey(state.season, primary.sp))?.teams?.[primary.home.id];
     const homeColor = getTeamAccentColor(primary.home.id, primary.home.parentOrgId, homeMeta?.color);
     const baseZ = isMilb ? 100 : 250;
-    const zOffset = isSelected ? 1000 : (grp.allDimmed ? 10 : (anyLive ? baseZ + 200 : baseZ));
+    const zOffset = isSelected ? 1000 : (grp.allDimmed ? 10 : (groupHasMyTeam(games) ? 800 : (anyLive ? baseZ + 200 : baseZ)));
 
     // Subtle stadium ground halo on the field at the ballpark coordinates
     if (view.haloLayer && !grp.allDimmed) {
@@ -1039,6 +1042,7 @@ export function renderMapMarkers(markerSpecs, { animate = true } = {}) {
     if (grp.allDimmed) classes.push('is-dimmed');
     if (allPostponed) classes.push('is-postponed');
     if (isSelected) classes.push('is-selected');
+    if (groupHasMyTeam(games)) classes.push('is-my-team');
     if (animate) classes.push('is-entering');
 
     const badgeHtml = [];

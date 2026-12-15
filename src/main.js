@@ -1,4 +1,9 @@
-import { dom } from './state.js';
+import { dom, state } from './state.js';
+import { loadPrefs, applyPrefsToState } from './prefs.js';
+import { initMyTeam, renderMyTeamChip } from './myteam.js';
+import { buildLogoImgHtml, renderCurrentDate } from './markers.js';
+import { setDateByYMD } from './scrubber.js';
+import { openDetailDrawer, setViewMode } from './detail.js';
 import { html, setHtml } from './utils.js';
 import { applyUrlState } from './url.js';
 import { bindKeyboardShortcuts, SHORTCUTS, updateStaleBanner, initFloatingTooltips, maybeShowWelcomeOnFirstVisit } from './ui.js';
@@ -7,7 +12,7 @@ import { startLiveRefresh, purgeLegacyLocalStorageCache } from './api.js';
 import { loadEnabledLevels } from './schedule.js';
 import { initMap } from './map.js';
 import { syncLevelControlsUI, buildOrgSidebarList, rebuildMilbSidebarList, bindSidebarResize } from './sidebar.js';
-import { populateSeasonSelect, populateFullSeasonRouteSelect, bindEvents, syncDayNightUI } from './events.js';
+import { populateSeasonSelect, populateFullSeasonRouteSelect, bindEvents, syncDayNightUI, syncToggleUI } from './events.js';
 
 // --------------------------------------------------------------------------
 // 13. Bootstrap
@@ -26,6 +31,7 @@ export function cacheDomReferences() {
   dom.btnRefreshData = document.getElementById('btn-refresh-data');
   dom.btnShareView = document.getElementById('btn-share-view');
   dom.btnThemeToggle = document.getElementById('btn-theme-toggle');
+  dom.myTeamChip = document.getElementById('btn-my-team');
 
   dom.mainTabTeams = document.getElementById('main-tab-teams');
   dom.mainTabAppearance = document.getElementById('main-tab-appearance');
@@ -181,6 +187,7 @@ function registerServiceWorker() {
 export function init() {
   cacheDomReferences();
   purgeLegacyLocalStorageCache();
+  applyPrefsToState(state, loadPrefs()); // saved leagues/teams/toggles; URL date still wins below
   const fromUrl = applyUrlState();
   installLogoFallback();
   populateSeasonSelect();
@@ -189,11 +196,19 @@ export function init() {
   rebuildMilbSidebarList();
   syncLevelControlsUI();
   syncDayNightUI();
+  syncToggleUI();
   initMap();
   bindEvents();
   bindKeyboardShortcuts();
   bindDrawerSwipe();
   bindSidebarResize();
+  initMyTeam({
+    rerender: renderCurrentDate,
+    setDateByYMD,
+    setViewMode,
+    openDetailDrawer,
+    logoHtml: t => buildLogoImgHtml(t.teamId, t.abbr, 'team-mini-logo', { sportId: t.sportId, logo: t.logo })
+  });
   initFloatingTooltips();
   renderShortcutsList();
   maybeShowWelcomeOnFirstVisit();
@@ -201,6 +216,7 @@ export function init() {
   // A deep-linked season must be honoured even if it has no games; otherwise fall back to last year
   loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: !fromUrl.season, preferResetDate: !fromUrl.date })
     .then(() => {
+      renderMyTeamChip(); // team names/logos for non-MLB clubs arrive with their schedule
       updateStaleBanner();
       startLiveRefresh();
     });

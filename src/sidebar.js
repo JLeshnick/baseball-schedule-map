@@ -5,6 +5,7 @@ import { cacheKey } from './api.js';
 import { toggleLevel, isTeamSelected, isPostponedOrCancelled } from './schedule.js';
 import { renderTimelineDecorations } from './scrubber.js';
 import { buildLogoImgHtml, renderCurrentDate } from './markers.js';
+import { STAR_ICON_SVG, bindStarButtons } from './myteam.js';
 
 // --------------------------------------------------------------------------
 // 9. Collapsible Filter Sidebar (MLB Organizations + Minor League Clubs)
@@ -73,6 +74,7 @@ export function buildOrgSidebarList() {
           <span class="team-row-text">
             <span class="team-row-name">${team.name}</span>
           </span>
+          <button type="button" class="team-star-btn" data-star-key="1_${team.id}" data-star-name="${team.name}">${STAR_ICON_SVG}</button>
           <button type="button" class="team-trace-btn" data-trace-key="1_${team.id}" title="Trace ${team.shortName} full-season route" aria-label="Trace ${team.name} full-season route">${TRACE_ICON_SVG}</button>
           <span class="team-status-tag" data-org-status="${team.id}">Off</span>
         </label>
@@ -125,6 +127,7 @@ export function buildOrgSidebarList() {
   });
 
   bindTraceButtons(dom.sidebarDivisions);
+  bindStarButtons(dom.sidebarDivisions);
   syncFilterUI();
 }
 
@@ -208,6 +211,7 @@ export function rebuildMilbSidebarList() {
                 <span class="team-row-name">${club.name}</span>
                 <span class="team-row-sub">${sub}</span>
               </span>
+              <button type="button" class="team-star-btn" data-star-key="${lvl.id}_${club.id}" data-star-name="${club.name}">${STAR_ICON_SVG}</button>
               <button type="button" class="team-trace-btn ${state.fullSeasonRouteTeamKey === `${lvl.id}_${club.id}` ? 'is-active' : ''}" data-trace-key="${lvl.id}_${club.id}" title="Trace ${club.name} full-season route" aria-label="Trace ${club.name} full-season route">${TRACE_ICON_SVG}</button>
               <span class="team-status-tag" data-milb-status="${teamKey(lvl.id, club.id)}">Off</span>
             </label>
@@ -281,6 +285,7 @@ export function rebuildMilbSidebarList() {
   });
 
   bindTraceButtons(dom.sidebarMilbList);
+  bindStarButtons(dom.sidebarMilbList);
   syncFilterUI();
   applySidebarSearch();
 }

@@ -35,6 +35,11 @@ An interactive ballpark map and schedule explorer showing where **MLB**, **Minor
 - Scrub any day of the season, jump to clickable holiday/milestone ticks (**Opening Day**, **Jackie Robinson Day**, **Memorial Day**, **July 4**, **All-Star Game**, **Labor Day**, **Postseason**), or run a **1x / 2x / 4x** timelapse.
 - **Curved travel arcs:** Enable recent team trails or click any team's route icon in **Filters** to trace its **full-season road trips** (including trans-Pacific `±180°` flights), total trip count, mileage, Home/Away timeline strip, and live W–L record.
 
+### ⭐ My Team & Remembered Settings
+- **Star any team** (MLB or any league) from the Filters list or a ballpark card. A ★ chip in the header jumps to their next game; tap again to step through the schedule. Their pins get a gold ring.
+- **Filters are remembered** on your device (leagues, teams, toggles). **Filters → More → Reset filters** restores defaults.
+- **Resizable Filters panel** on desktop: drag its edge; the width is remembered.
+
 ### 🔍 Multi-League Filtering & Clean Sharing
 - **3-tab Filters sidebar (`Teams`, `Appearance`, `More`):** Filter by MLB divisions/organizations or switch to **League clubs** with league filter pills, collapsible conferences/leagues, and per-league toggle checkboxes.
 - **Date-only sharing:** Clean, readable links (`?date=2026-07-04`) via **⋮ → Share link**.

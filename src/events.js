@@ -10,6 +10,7 @@ import { renderTravelRoutes, renderCurrentDate } from './markers.js';
 import { closeDetailDrawer, toggleGamesListDrawer, closeGamesListDrawer, setViewMode, setTableDays, renderScheduleTableView, stepCalendarMonth } from './detail.js';
 import { applySidebarSearch, setSidebarMainTab, setSidebarTab, syncFilterUI, setSidebarOpen, syncLevelControlsUI } from './sidebar.js';
 import { openWelcomeDialog, setWelcomeTab, markWelcomeSeen, showToast } from './ui.js';
+import { savePrefs, defaultFilterPrefs, applyPrefsToState } from './prefs.js';
 
 // --------------------------------------------------------------------------
 // 12. Season Dropdown & Event Wiring
@@ -25,6 +26,14 @@ export function populateSeasonSelect() {
 
   setHtml(dom.seasonSelect, html`${sorted.map(yr => html`<option value="${yr}">${yr}</option>`)}`);
   dom.seasonSelect.value = String(state.season);
+}
+
+/** Reflect persisted boolean filters in their checkboxes (they used to rely on HTML defaults). */
+export function syncToggleUI() {
+  if (dom.toggleFullCalendar) dom.toggleFullCalendar.checked = state.includeFullCalendar;
+  if (dom.toggleTravelRoutes) dom.toggleTravelRoutes.checked = state.showTravelRoutes;
+  if (dom.toggleOffDayTeams) dom.toggleOffDayTeams.checked = state.showOffDayTeams;
+  if (dom.toggleDimUnselected) dom.toggleDimUnselected.checked = state.dimUnselected;
 }
 
 export function syncDayNightUI() {
@@ -359,6 +368,7 @@ export function bindEvents() {
   dom.toggleTravelRoutes.addEventListener('change', () => {
     state.showTravelRoutes = dom.toggleTravelRoutes.checked;
     renderTravelRoutes();
+    savePrefs(state);
   });
 
   dom.selectFullSeasonRoute.addEventListener('change', () => {
@@ -371,6 +381,19 @@ export function bindEvents() {
   dom.toggleOffDayTeams.addEventListener('change', () => {
     state.showOffDayTeams = dom.toggleOffDayTeams.checked;
     renderCurrentDate();
+  });
+
+  document.getElementById('btn-reset-filters')?.addEventListener('click', () => {
+    // Back to a first-visit view (keeps My Team starred; that has its own clear action)
+    applyPrefsToState(state, { filters: defaultFilterPrefs(), myTeam: state.myTeamKey });
+    state.fullSeasonRouteTeamKey = '';
+    if (dom.selectFullSeasonRoute) dom.selectFullSeasonRoute.value = '';
+    syncToggleUI();
+    syncDayNightUI();
+    syncLevelControlsUI();
+    syncFilterUI();
+    loadEnabledLevels({ forceRefresh: false, allowSeasonFallback: false, preferResetDate: false });
+    showToast('Filters reset');
   });
 
   dom.toggleDimUnselected.addEventListener('change', () => {

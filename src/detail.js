@@ -5,6 +5,7 @@ import { getCachedGameDetail, fetchGameDetails, cacheKey } from './api.js';
 import { renderTimelineDecorations, setDateByYMD, getSingleFocusedTeam } from './scrubber.js';
 import { getVisibleGamesForDate, isGameMatchingFilter, isPostponedOrCancelled, isSuspendedGame, isDelayedGame, isLiveGame, isFinalGame, isNeutralSiteGame, isUnplacedGame, gameTypeLabel } from './schedule.js';
 import { buildLogoImgHtml, renderCurrentDate } from './markers.js';
+import { STAR_ICON_SVG, bindStarButtons } from './myteam.js';
 
 // --------------------------------------------------------------------------
 // 8. Right-Docked Ballpark Detail Drawer
@@ -129,12 +130,13 @@ export function renderDetailDrawerContent(group) {
           ${buildLogoImgHtml(group.team.id, group.team.abbr, '', { sportId: group.team.sportId })}
         </div>
         <div>
-          ${offNameHtml}
+          <span class="offday-name-row">${offNameHtml}<button type="button" class="team-star-btn" data-star-key="${group.team.sportId}_${group.team.id}" data-star-name="${group.team.name}">${STAR_ICON_SVG}</button></span>
           <p>${levelText + affNote}</p>
           <p>No game scheduled on ${formatDisplayDate(state.selectedDate)}</p>
         </div>
       </div>
     `);
+    bindStarButtons(dom.detailBody);
     return;
   }
 
@@ -293,6 +295,7 @@ export function renderDetailDrawerContent(group) {
               </div>
             </div>
             <div class="matchup-team-actions">
+              <button type="button" class="team-star-btn" data-star-key="${awayRouteKey}" data-star-name="${g.away.name}">${STAR_ICON_SVG}</button>
               <button type="button" class="trace-team-btn ${awayTracing ? 'is-active' : ''}" data-trace-key="${awayRouteKey}" title="Focus map &amp; timeline on this team's full season">${awayTracing ? 'Show all' : 'Season map'}</button>
               <span class="matchup-team-score">${showScore ? g.away.score : ''}</span>
             </div>
@@ -309,6 +312,7 @@ export function renderDetailDrawerContent(group) {
               </div>
             </div>
             <div class="matchup-team-actions">
+              <button type="button" class="team-star-btn" data-star-key="${homeRouteKey}" data-star-name="${g.home.name}">${STAR_ICON_SVG}</button>
               <button type="button" class="trace-team-btn ${homeTracing ? 'is-active' : ''}" data-trace-key="${homeRouteKey}" title="Focus map &amp; timeline on this team's full season">${homeTracing ? 'Show all' : 'Season map'}</button>
               <span class="matchup-team-score">${showScore ? g.home.score : ''}</span>
             </div>
@@ -325,6 +329,8 @@ export function renderDetailDrawerContent(group) {
       </article>
     `;
   })}`);
+
+  bindStarButtons(dom.detailBody);
 
   dom.detailBody.querySelectorAll('.trace-team-btn[data-trace-key]').forEach(btn => {
     btn.addEventListener('click', () => {

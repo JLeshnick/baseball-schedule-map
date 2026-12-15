@@ -41,16 +41,17 @@ Fixes that every visitor hits today. One commit for storage, one for NCAA venues
 - Deep link to a date outside the active range (e.g. `?date=2026-02-21` with only MLB on) snaps to the nearest in-range day; resolves itself once filters persist (Phase 2).
 - NCAA postseason (from late May) only shows with *Include Spring Training & Postseason* on, same as before.
 
-## Phase 2 — Remembered preferences: My Team & persistent filters
+## Phase 2 — Remembered preferences: My Team & persistent filters ✅
 
 Both are "remember what the user picked" features built on the same small prefs module, so they ship together.
 
 - [x] **2.0 Smooth map zoom** (`src/map.js`, `src/markers.js`, `styles.css`)
   - `zoomSnap: 0` so wheel / trackpad / pinch land on any fractional level (buttons still step 0.5); faster wheel response.
   - Marker size and pin-spreading interpolate continuously with zoom instead of stepping at whole levels; springy transform transition disabled while zooming so pins don't "pop".
-- [ ] **2.1 `src/prefs.js`**: versioned, validated `localStorage` read/write for user preferences (one key, JSON, schema version, ignore garbage).
-- [ ] **2.2 Persistent filters**: enabled leagues, selected orgs, club overrides, day/night, off-day pins, dim-unselected, travel trails. Restored on load. URLs remain date-only. "Reset filters" in Filters → More.
-- [ ] **2.3 My Team**: star a team (MLB or any loaded league) from the drawer or sidebar. On load: next/current game highlighted, map focused on it, its Home/Away strip and record shown, Calendar opens as its pocket schedule. A "My Team" chip in the header jumps to its next game; tapping again clears focus without unstarring.
+- [x] **2.1 `src/prefs.js`**: one versioned `localStorage` key; validated on load (unknown leagues/teams/garbage dropped). Saved once per render, so every filter change persists without per-handler wiring.
+- [x] **2.2 Persistent filters**: leagues, MLB orgs, club overrides, day/night, spring/postseason, travel trails, off-day pins, dim-unselected. A `?date=` link still wins for the date. **Filters → More → Reset filters** restores first-visit defaults (keeps My Team).
+- [x] **2.3 My Team** (`src/myteam.js`): ★ on every team row (MLB + clubs), in the drawer and on off-day cards. Header chip (★ + logo) jumps to the next game and opens its drawer; tapping again steps to the following game. Starred team's pins get a gold ring and sit on top. With no date link, the app opens on the starred team's next game. Starring a club turns its league on.
+  - Not done (optional follow-up): Calendar auto-opening as the starred team's pocket schedule. It does when filters isolate the team; doing it unconditionally would override multi-team calendar use.
 
 ## Phase 3 — Ballparks Visited
 

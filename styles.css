@@ -57,6 +57,7 @@
   --badge-text: #fafafa;
   --danger: #e5484d;
   --warning: #d97706;
+  --star: #fbbf24;
   --shadow-map: 0 2px 8px rgba(0, 0, 0, 0.45);
   --marker-bg: #18181b;
   --marker-border: #3f3f46;
@@ -84,6 +85,7 @@ html[data-theme="light"] {
   --badge-text: #09090b;
   --danger: #dc2626;
   --warning: #b45309;
+  --star: #d97706;
   --shadow-map: 0 2px 8px rgba(9, 9, 11, 0.14);
   --marker-bg: #ffffff;
   --marker-border: #d4d4d8;
@@ -548,6 +550,112 @@ html[data-theme="light"] .icon-sun {
 .team-sidebar.is-resizing {
   transition: none;
   user-select: none;
+}
+
+.saved-settings-note {
+  margin: 0 0 10px;
+}
+
+.saved-settings-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* ---- My Team: star buttons, header chip, pin ring ---- */
+.team-star-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0.45;
+  transition: opacity var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+
+.team-star-btn .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.team-row:hover .team-star-btn,
+.matchup-team-row:hover .team-star-btn,
+.team-star-btn:focus-visible,
+.team-star-btn:hover {
+  opacity: 1;
+}
+
+.team-star-btn:hover {
+  border-color: var(--border-focus);
+  color: var(--star);
+}
+
+.team-star-btn.is-active {
+  opacity: 1;
+  color: var(--star);
+}
+
+.team-star-btn.is-active .icon polygon {
+  fill: currentColor;
+}
+
+/* Rows in the sidebar are labels; keep star from shifting text */
+.offday-name-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.my-team-chip {
+  gap: 6px;
+  margin-left: 8px;
+  padding-right: 10px;
+}
+
+.my-team-chip .my-team-star .icon {
+  width: 14px;
+  height: 14px;
+  color: var(--star);
+}
+
+.my-team-chip .my-team-star .icon polygon {
+  fill: currentColor;
+}
+
+.my-team-abbr {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+@media (max-width: 680px) {
+  .my-team-chip .my-team-abbr,
+  .my-team-chip .badge-level {
+    display: none;
+  }
+
+  .my-team-chip {
+    margin-left: 4px;
+    padding: 0 8px;
+  }
+}
+
+.mlb-marker.is-my-team {
+  box-shadow: 0 0 0 2px var(--star), var(--shadow-map);
+}
+
+.mlb-marker.is-my-team.is-selected {
+  box-shadow: 0 0 0 2px var(--accent), 0 0 0 4px var(--star), var(--shadow-map);
+}
+
+.mlb-offday-marker.is-my-team .offday-logo-disc {
+  box-shadow: 0 0 0 2px var(--star);
 }
 
 /* Desktop drag handle: sibling of the sidebar inside .workspace, so it never scrolls with it */

@@ -7,6 +7,7 @@ import { renderCurrentDate } from './markers.js';
 import { syncLevelControlsUI, rebuildMilbSidebarList } from './sidebar.js';
 import { showLoading, hideLoading, showError, hideError, updateStaleBanner, showToast } from './ui.js';
 import { populateFullSeasonRouteSelect } from './events.js';
+import { getMyTeamDefaultDate } from './myteam.js';
 
 // --------------------------------------------------------------------------
 // 6. Filtering, Game Status & Phase Helpers
@@ -383,7 +384,7 @@ export function rebuildActiveDateRange({ preferResetDate = false } = {}) {
     else if (prevDate < first) targetDate = first;
     else targetDate = last;
   } else {
-    targetDate = pickDefaultDate(state.activeDates);
+    targetDate = (preferResetDate && getMyTeamDefaultDate()) || pickDefaultDate(state.activeDates);
   }
 
   state.pendingUrlDate = null;

@@ -53,6 +53,8 @@
           <span class="brand-name">Baseball Schedule Map</span>
           <span class="brand-subtitle">MLB, MiLB, NCAA D1 &amp; International</span>
         </div>
+
+        <button type="button" id="btn-my-team" class="control-btn my-team-chip hidden" data-tooltip="Jump to my team's next game"></button>
       </div>
 
       <div class="view-mode-switch" role="group" aria-label="View mode">
@@ -369,6 +371,16 @@
                     <button type="button" class="sub-tab-btn day-night-btn" data-dn="night" aria-pressed="false">Night</button>
                   </div>
                 </div>
+              </div>
+            </div>
+
+            <div class="option-box">
+              <div class="option-box-header">
+                <span class="option-box-title">Saved settings</span>
+              </div>
+              <p class="control-sub saved-settings-note">Leagues, teams, filters, and your starred team are remembered on this device.</p>
+              <div class="saved-settings-actions">
+                <button type="button" id="btn-reset-filters" class="btn btn-secondary btn-sm">Reset filters</button>
               </div>
             </div>
           </div>

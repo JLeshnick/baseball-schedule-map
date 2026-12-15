@@ -78,6 +78,7 @@ export const state = {
   fullSeasonRouteTeamKey: '',        // e.g. "1_147" or "11_552"
   showOffDayTeams: false,
   dimUnselected: false,
+  myTeamKey: '',                       // starred team, e.g. "1_147" (persisted in prefs)
 
   // Organization & MiLB team filtering
   selectedOrgs: new Set(MLB_TEAMS.map(t => t.id)),
