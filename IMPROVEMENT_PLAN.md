@@ -9,7 +9,7 @@ Living checklist. Each phase is one or a few commits that ship together and leav
 
 ---
 
-## Phase 1 — Data correctness & storage (in progress)
+## Phase 1 — Data correctness & storage ✅
 
 Fixes that every visitor hits today. One commit for storage, one for NCAA venues, one for time zones.
 
@@ -31,10 +31,15 @@ Fixes that every visitor hits today. One commit for storage, one for NCAA venues
   - Result: 5,536 of 5,536 2026 games included (was 2,902).
 - [ ] **1.4b Conference-tournament host parks** (`data/venues/ncaa_events.json`)
   - ESPN gives no venue for conference tournaments (≈245 games/yr). A small hand-kept `event name → host park` map (≈30 entries, updated each spring) would pin them. Needs yearly upkeep, so kept separate.
-- [ ] **1.5 Ballpark-local first-pitch times** (`src/api.js`, `src/utils.js`, `src/detail.js`, `src/markers.js`, `src/schedule.js`)
-  - Hydrate `venue(location,timezone)` and store the IANA zone (e.g. `America/Chicago`) on each venue. Format all first-pitch times in the ballpark's zone ("7:05 PM CDT"). NCAA venues get a zone derived from state (with an override field for split-zone states).
-  - Day/Night fallback heuristic uses ballpark local hour instead of the viewer's.
-  - Bump the cache schema version so old caches without zones are re-fetched.
+- [x] **1.5 Ballpark-local first-pitch times** (`src/utils.js`, `src/api.js`, `src/schedule.js`, `src/detail.js`, `src/markers.js`, `scripts/build-ncaa-venues.mjs`)
+  - MLB/MiLB/LMB/WBC/AFL: `hydrate=venue(location,timezone)` gives an IANA zone for every 2026 venue; stored as `venue.tz` (cache schema v4).
+  - NCAA: exact zone per park looked up once by coordinates (Open-Meteo) in the venue builder; Cookeville TN is Central, Chattanooga Eastern.
+  - Fallback for old seasons: state table plus longitude split for FL/KY/TN/IN/MI/TX/KS/NE/ND/SD/OR/ID (matches the API on all 170 2026 US/Canada MLB-affiliated parks).
+  - Day/Night fallback uses the ballpark's local hour. Tests run under Tokyo / Honolulu viewer zones.
+
+**Phase 1 notes / follow-ups**
+- Deep link to a date outside the active range (e.g. `?date=2026-02-21` with only MLB on) snaps to the nearest in-range day; resolves itself once filters persist (Phase 2).
+- NCAA postseason (from late May) only shows with *Include Spring Training & Postseason* on, same as before.
 
 ## Phase 2 — Remembered preferences: My Team & persistent filters
 

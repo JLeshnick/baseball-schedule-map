@@ -205,6 +205,7 @@ async function main() {
               country: 'USA',
               lat: vInfo.lat,
               lng: vInfo.lng,
+              tz: vInfo.tz || '',
               ...(String(vInfo.src || '').includes('campus') ? { approx: 'campus' } : {})
             };
           }
@@ -267,6 +268,7 @@ async function main() {
             country: 'USA',
             lat: venueMeta.lat,
             lng: venueMeta.lng,
+            tz: venueMeta.tz || '',
             ...(approx ? { approx } : {})
           }
         });

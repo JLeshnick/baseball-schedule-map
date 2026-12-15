@@ -1,6 +1,6 @@
 import { MLB_TEAMS, TEAM_BY_ID } from './teams.js';
 import { POSTSEASON_TYPES, SPRING_TYPES, state, REGULAR_GAME_TYPES, dom } from './state.js';
-import { parseYMD, getTodayYMD, buildDateRange, formatShortDate, getLevelCode, getLevelLabel, teamKey } from './utils.js';
+import { parseYMD, getTodayYMD, buildDateRange, formatShortDate, getLevelCode, getLevelLabel, teamKey, getBallparkLocalHour } from './utils.js';
 import { cacheKey, fetchLevelSchedule } from './api.js';
 import { renderTimelineDecorations, stopTimelapse } from './scrubber.js';
 import { renderCurrentDate } from './markers.js';
@@ -31,10 +31,9 @@ export function isTeamSelected(teamId, sportId, parentOrgId) {
 export function isDayGame(game) {
   if (game?.dn === 'day') return true;
   if (game?.dn === 'night') return false;
-  if (!game?.dt || game.tba) return null;
-  const d = new Date(game.dt);
-  if (Number.isNaN(d.getTime()) || d.getUTCMinutes() === 33) return null;
-  return d.getHours() < 17;
+  // Fallback when the API has no dayNight flag: before 5 PM at the ballpark (not in the viewer's zone)
+  const hour = getBallparkLocalHour(game);
+  return hour === null ? null : hour < 17;
 }
 
 export function isGameMatchingFilter(game) {

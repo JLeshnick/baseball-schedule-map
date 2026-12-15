@@ -16,7 +16,8 @@ const SCHEDULE_FIELDS = [
   'status', 'startTimeTBD', 'abstractGameState', 'statusCode', 'detailedState', 'reason',
   'teams', 'away', 'home', 'score', 'isWinner', 'leagueRecord', 'wins', 'losses',
   'team', 'id', 'name', 'abbreviation', 'parentOrgId', 'parentOrgName', 'league', 'division',
-  'venue', 'location', 'city', 'stateAbbrev', 'state', 'country', 'defaultCoordinates', 'latitude', 'longitude'
+  'venue', 'location', 'city', 'stateAbbrev', 'state', 'country', 'defaultCoordinates', 'latitude', 'longitude',
+  'timeZone'
 ].join(',');
 
 export function cacheKey(season, sportId) {
@@ -24,7 +25,7 @@ export function cacheKey(season, sportId) {
 }
 
 // Bump when the normalized game/venue shape changes so old caches are re-fetched.
-export const SCHEDULE_CACHE_VERSION = 3;
+export const SCHEDULE_CACHE_VERSION = 4; // v4: venue.tz (ballpark time zone)
 const STORE_PREFIX = 'sched_';
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -326,7 +327,8 @@ export async function normalizeSchedulePayload(season, sportId, rawJson) {
           state: venueInfo.state,
           country: venueInfo.country,
           lat: Number(venueInfo.lat.toFixed(5)),
-          lng: Number(venueInfo.lng.toFixed(5))
+          lng: Number(venueInfo.lng.toFixed(5)),
+          tz: g.venue?.timeZone?.id || ''
         }
       };
 
@@ -456,7 +458,7 @@ export async function fetchJsonWithRetry(url, { retries = FETCH_RETRIES, timeout
 
 function mlbScheduleUrl(sportId, leagueId, rangeParams) {
   const leagueParam = leagueId ? `&leagueId=${encodeURIComponent(leagueId)}` : '';
-  return `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}${leagueParam}&${rangeParams}&hydrate=team,venue(location)&fields=${SCHEDULE_FIELDS}`;
+  return `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}${leagueParam}&${rangeParams}&hydrate=team,venue(location,timezone)&fields=${SCHEDULE_FIELDS}`;
 }
 
 /** Replace every date in [startYMD, endYMD] of `base` with the freshly fetched `fresh` schedule. */

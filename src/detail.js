@@ -179,7 +179,7 @@ export function renderDetailDrawerContent(group) {
       statusLabel = g.dst === 'In Progress' ? 'Live' : g.dst;
     }
 
-    const firstPitch = formatLocalFirstPitch(g.dt, g.tba);
+    const firstPitch = formatLocalFirstPitch(g);
     const gameHeaderLeft = isTrueDoubleheader
       ? `Game ${g.gnum || idx + 1} · ${firstPitch}`
       : (games.length > 1 ? `${getLevelCode(g.sp)} · ${firstPitch}` : firstPitch);
@@ -433,7 +433,7 @@ export function renderGamesListContent() {
     const final = isFinalGame(g);
     const ppd = isPostponedOrCancelled(g);
     const showScore = (live || final) && g.away.score !== null && g.home.score !== null;
-    const statusText = ppd ? 'PPD' : (live ? 'Live' : (final ? 'Final' : formatLocalFirstPitch(g.dt, g.tba)));
+    const statusText = ppd ? 'PPD' : (live ? 'Live' : (final ? 'Final' : formatLocalFirstPitch(g)));
     const statusCls = live ? 'st-live' : (ppd ? 'st-postponed' : '');
     const scoreText = showScore ? `${g.away.score}–${g.home.score}` : '@';
 
@@ -609,7 +609,7 @@ export function renderScheduleTableView() {
         const final = isFinalGame(g);
         const ppd = isPostponedOrCancelled(g);
         const showScore = (live || final) && g.away.score !== null && g.home.score !== null;
-        const statusText = ppd ? 'PPD' : (live ? 'Live' : (final ? 'Final' : formatLocalFirstPitch(g.dt, g.tba)));
+        const statusText = ppd ? 'PPD' : (live ? 'Live' : (final ? 'Final' : formatLocalFirstPitch(g)));
         const statusCls = live ? 'st-live' : (ppd ? 'st-postponed' : '');
         const v = g.venue;
         const unplaced = isUnplacedGame(g);
@@ -891,7 +891,7 @@ export function renderCalendarView() {
         cellStyle = `--cal-accent: ${accent}`;
         cellExtraClass = isHome ? 'cal-is-home' : 'cal-is-away';
 
-        let subLine = formatLocalFirstPitch(g.dt, g.tba);
+        let subLine = formatLocalFirstPitch(g);
         if (ppd) subLine = 'PPD';
         else if (final && teamSide.score !== null && oppSide.score !== null) {
           subLine = `${teamSide.win ? 'W' : 'L'} ${teamSide.score}–${oppSide.score}`;
@@ -926,7 +926,7 @@ export function renderCalendarView() {
               const showScore = (live || final) && g.away.score !== null && g.home.score !== null;
               const right = ppd
                 ? 'PPD'
-                : (showScore ? `${g.away.score}–${g.home.score}` : formatLocalFirstPitch(g.dt, g.tba).replace(/\s+[A-Z]{2,5}$/, ''));
+                : (showScore ? `${g.away.score}–${g.home.score}` : formatLocalFirstPitch(g, { showZone: false }));
               return html`
                 <span class="cal-game-bar" style="--bar-color: ${barColor}">
                   <span class="cal-bar-teams">${g.away.abbr}@${g.home.abbr}</span>

@@ -1075,7 +1075,7 @@ export function renderMapMarkers(markerSpecs, { animate = true } = {}) {
           ? 'Final'
           : isLiveGame(g)
             ? 'Live'
-            : formatLocalFirstPitch(g.dt, g.tba);
+            : formatLocalFirstPitch(g);
       return html`<div class="mlb-tooltip-title">${prefix + scorePart} · ${statusPart}</div>`;
     });
 

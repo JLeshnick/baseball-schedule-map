@@ -344,6 +344,24 @@ async function main() {
   for (const id of Object.keys(next)) {
     if (next[id].conf) next[id].conf = shortConference(next[id].conf) || next[id].conf;
   }
+  // Exact IANA time zone per park (ESPN gives none; state-level guesses are wrong in split states,
+  // e.g. Cookeville TN is Central but Chattanooga is Eastern). Open-Meteo: free, no key.
+  let tzLookups = 0;
+  for (const id of Object.keys(next)) {
+    const v = next[id];
+    if (v.tz && !refresh) continue;
+    try {
+      const r = await fetchJson(`https://api.open-meteo.com/v1/forecast?latitude=${v.lat}&longitude=${v.lng}&current=temperature_2m&timezone=auto`);
+      if (r?.timezone && r.timezone !== 'GMT') {
+        v.tz = r.timezone;
+        tzLookups++;
+      }
+    } catch (err) {
+      console.warn(`No time zone for ${id} (${v.name}): ${err.message}`);
+    }
+    await sleep(120);
+  }
+  console.log(`Time zones looked up: ${tzLookups}.`);
   const lines = [...curatedIds, ...generatedIds].map(id => `  ${JSON.stringify(id)}: ${JSON.stringify(next[id])}`);
   fs.writeFileSync(venuesPath, `{\n${lines.join(',\n')}\n}\n`);
   console.log(`Wrote ${venuesPath} (${curatedIds.length + generatedIds.length} teams).`);
