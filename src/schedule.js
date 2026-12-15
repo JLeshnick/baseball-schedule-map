@@ -101,8 +101,13 @@ export function isFinalGame(game) {
   return game.abs === 'Final' && !isPostponedOrCancelled(game);
 }
 
+/** Game is at a neutral site whose location we don't know: list it, but don't pin it on the map. */
+export function isUnplacedGame(game) {
+  return game?.venue?.approx === 'neutral';
+}
+
 export function isNeutralSiteGame(game) {
-  if (game.gt === 'A') return true;
+  if (game.gt === 'A' || game.neutral) return true;
   if (SPRING_TYPES.has(game.gt)) return false;
   const sched = state.levelCache.get(cacheKey(state.season, game.sp));
   const expected = sched?.homeVenues?.[game.home.id];

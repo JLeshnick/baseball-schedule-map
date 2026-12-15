@@ -19,14 +19,18 @@ Fixes that every visitor hits today. One commit for storage, one for NCAA venues
   - Small user preferences (theme, map style, filters) stay in `localStorage`.
 - [x] **1.2 Incremental refresh for the current season** (`src/api.js`)
   - When the current-season cache expires (15 min), re-fetch only a window (yesterday → +10 days) and splice it in, instead of re-downloading the full ~1 MB season per level. Full re-fetch every 24 h or on **Refresh data**.
-- [ ] **1.3 NCAA D1 venue coverage: ~87 → ~280 home ballparks** (`scripts/build-ncaa-venues.mjs`, `data/venues/ncaa_d1.json`, `scripts/fetch-ncaa-d1.mjs`)
-  - ESPN never returns venue coordinates for college games, and its venue records only have city/state. 202 of 289 2026 home teams (2,634 of 5,536 games) were silently dropped.
-  - One-time builder script: list every ESPN D1 home team for a season → look up the school in Wikidata → use the baseball team's home venue (`P115`) coordinates when present, else the campus coordinates. Writes entries tagged `"src": "wikidata-venue" | "wikidata-campus"` so they can be reviewed and hand-corrected. Existing curated entries are never overwritten.
-  - App shows "Approximate location (campus)" in the drawer for campus-sourced entries.
-- [ ] **1.4 NCAA neutral-site & tournament games placed correctly** (`scripts/fetch-ncaa-d1.mjs`)
-  - Postseason games name their venue (e.g. "Hitchcock Field at Plainsman Park, Auburn") but the script pins them at the home team's park. Match ESPN's venue name/city against the venue dictionary (by stadium name) and use that.
-  - Regular-season neutral-site games have no venue at all: keep them, but mark `neutral: true` and show the event name (e.g. "Jax College Baseball Classic") instead of claiming they're at the home park.
-  - Print a coverage summary (placed / approximate / unplaced) in the workflow log.
+- [x] **1.3 NCAA D1 venue coverage: 87 → 289 home ballparks** (`scripts/build-ncaa-venues.mjs`, `data/venues/ncaa_d1.json`)
+  - ESPN never returns coordinates for college venues, so 202 of 289 home teams (2,634 of 5,536 2026 games) were silently dropped.
+  - One-off builder: ESPN home teams → Wikipedia "<Team> baseball" infobox `stadium` → stadium page coordinates (167), else university campus (13). Overrides for name mismatches; three venues from OpenStreetMap (incl. Smithson Field, whose Wikipedia coordinates were in rural NJ). Conferences read from the same infobox and normalized.
+  - Verified: every generated entry reverse-geocoded to the right state; 114 also cross-checked by name against ESPN's venue directory.
+  - Entries carry `src` (`wikipedia-stadium` / `wikipedia-campus` / `manual-osm*`); curated entries (no `src`) are never overwritten. Campus-sourced parks show "approx. location" in the drawer.
+- [x] **1.4 NCAA neutral-site & tournament games** (`scripts/fetch-ncaa-d1.mjs`, `src/markers.js`, `src/detail.js`, `sw.js`)
+  - NCAA postseason games (95) now sit at ESPN's named host park (e.g. UCF @ Auburn Regional → Plainsman Park), not the "home" team's campus.
+  - 526 regular-season / conference-tournament neutral games have no venue in ESPN at all: listed in the games list and Table with the event name, counted as "N off-map", but not pinned (previously pinned at the home team's park, e.g. LSU–Notre Dame in Baton Rouge instead of Jacksonville).
+  - `data/*.json` is now network-first in the service worker so a data deploy shows on the first visit, not the second.
+  - Result: 5,536 of 5,536 2026 games included (was 2,902).
+- [ ] **1.4b Conference-tournament host parks** (`data/venues/ncaa_events.json`)
+  - ESPN gives no venue for conference tournaments (≈245 games/yr). A small hand-kept `event name → host park` map (≈30 entries, updated each spring) would pin them. Needs yearly upkeep, so kept separate.
 - [ ] **1.5 Ballpark-local first-pitch times** (`src/api.js`, `src/utils.js`, `src/detail.js`, `src/markers.js`, `src/schedule.js`)
   - Hydrate `venue(location,timezone)` and store the IANA zone (e.g. `America/Chicago`) on each venue. Format all first-pitch times in the ballpark's zone ("7:05 PM CDT"). NCAA venues get a zone derived from state (with an override field for split-zone states).
   - Day/Night fallback heuristic uses ballpark local hour instead of the viewer's.

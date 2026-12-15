@@ -363,6 +363,7 @@
     sidebarOpen: false,
     activeVenueKey: null,
     currentRenderedVenues: [],
+    currentUnplacedGames: [],           // matched games at unknown neutral sites (listed, not pinned)
 
     // In-memory cache: `${season}_${sportId}` -> normalized schedule object
     levelCache: new Map(),
@@ -884,6 +885,8 @@
     dom.detailVenueName.textContent = v.name;
     const locParts = [v.city, v.state, v.country && v.country !== 'USA' ? v.country : ''].filter(Boolean);
     dom.detailVenueLocation.textContent = locParts.length > 0 ? `· ${locParts.join(', ')}` : '';
+    dom.detailVenueLocation.title = v.approx === 'campus' ? 'Approximate location (school campus)' : '';
+    if (v.approx === 'campus') dom.detailVenueLocation.textContent += ' · approx. location';
 
     if (group.type === 'offday') {
       const levelText = getLevelLabel(group.team.sportId);
@@ -1180,6 +1183,7 @@
         rows.push({ grp, g: entry.game });
       }
     }
+    for (const g of state.currentUnplacedGames) rows.push({ grp: null, g });
 
     const rank = g => {
       if (isLiveGame(g)) return 0;
@@ -1211,8 +1215,10 @@
       const statusCls = live ? 'st-live' : (ppd ? 'st-postponed' : '');
       const scoreText = showScore ? `${g.away.score}–${g.home.score}` : '@';
 
+      // Unknown-site neutral games: the event name is the most useful label; dashed border marks "off-map"
+      const placeLabel = grp ? (grp.venue.city || grp.venue.name) : g.venue.name;
       return html`
-        <button type="button" class="games-list-row" data-venue-key="${grp.key}">
+        <button type="button" class="games-list-row ${grp ? '' : 'is-unplaced'}" data-venue-key="${grp ? grp.key : ''}" ${grp ? '' : html`disabled title="${g.venue.name} — neutral site, location unknown (not on map)"`}>
           <span class="games-list-matchup">
             ${showLevel ? html`<span class="detail-badge badge-level">${getLevelCode(g.sp)}</span>` : ''}
             <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.away.id, g.away.abbr, 'team-mini-logo', { sportId: g.sp })}</span>
@@ -1223,13 +1229,13 @@
           </span>
           <span class="games-list-meta">
             <span class="game-status-text ${statusCls}">${statusText}</span>
-            <span class="games-list-venue">${grp.venue.city || grp.venue.name}</span>
+            <span class="games-list-venue">${placeLabel}</span>
           </span>
         </button>
       `;
     })}`);
 
-    dom.gamesListBody.querySelectorAll('.games-list-row').forEach(btn => {
+    dom.gamesListBody.querySelectorAll('.games-list-row:not(.is-unplaced)').forEach(btn => {
       btn.addEventListener('click', () => {
         const grp = state.currentRenderedVenues.find(v => v.key === btn.dataset.venueKey);
         if (!grp) return;
@@ -1384,12 +1390,13 @@
           const statusText = ppd ? 'PPD' : (live ? 'Live' : (final ? 'Final' : formatLocalFirstPitch(g.dt, g.tba)));
           const statusCls = live ? 'st-live' : (ppd ? 'st-postponed' : '');
           const v = g.venue;
-          const venueKey = `v-${v.id}-${v.lat.toFixed(3)}-${v.lng.toFixed(3)}`;
+          const unplaced = isUnplacedGame(g);
+          const venueKey = unplaced ? '' : `v-${v.id}-${v.lat.toFixed(3)}-${v.lng.toFixed(3)}`;
           const locParts = [v.city, v.state, v.country && v.country !== 'USA' ? v.country : ''].filter(Boolean);
-          const venueSub = locParts.join(', ');
+          const venueSub = unplaced ? 'Neutral site · location unknown' : locParts.join(', ');
 
           return html`
-            <button type="button" class="schedule-table-row" data-date="${ymd}" data-venue-key="${venueKey}" data-lat="${v.lat}" data-lng="${v.lng}">
+            <button type="button" class="schedule-table-row ${unplaced ? 'is-unplaced' : ''}" data-date="${ymd}" data-venue-key="${venueKey}" data-lat="${unplaced ? '' : v.lat}" data-lng="${unplaced ? '' : v.lng}">
               <span class="st-col-status">
                 <span class="game-status-text ${statusCls}">${statusText}</span>
               </span>
@@ -1410,7 +1417,7 @@
                 <span class="st-venue-name">${v.name}</span>
                 ${venueSub ? html`<span class="st-venue-city">${venueSub}</span>` : ''}
               </span>
-              <span class="st-col-action">Map ↗</span>
+              <span class="st-col-action">${unplaced ? 'Day ↗' : 'Map ↗'}</span>
             </button>
           `;
         });
@@ -1507,14 +1514,14 @@
       btn.addEventListener('click', () => {
         const targetDate = btn.dataset.date;
         const venueKey = btn.dataset.venueKey;
-        const lat = Number(btn.dataset.lat);
-        const lng = Number(btn.dataset.lng);
+        const lat = btn.dataset.lat ? Number(btn.dataset.lat) : NaN;
+        const lng = btn.dataset.lng ? Number(btn.dataset.lng) : NaN;
 
         setViewMode('map');
         if (targetDate && targetDate !== state.selectedDate) {
           setDateByYMD(targetDate);
         }
-        const grp = state.currentRenderedVenues.find(v => v.key === venueKey);
+        const grp = venueKey ? state.currentRenderedVenues.find(v => v.key === venueKey) : null;
         if (view.map && Number.isFinite(lat) && Number.isFinite(lng)) {
           const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
           const targetZoom = Math.max(view.map.getZoom(), 6);
@@ -2886,6 +2893,7 @@
   function renderCurrentDate() {
     if (!state.selectedDate) {
       state.currentRenderedVenues = [];
+      state.currentUnplacedGames = [];
       state.lastRenderPayload = [];
       renderTravelRoutes();
       renderMapMarkers([], { animate: false });
@@ -3037,7 +3045,12 @@
       activeTeamIdsToday.add(teamKey(g.sp, g.home.id));
     }
 
+    const unplacedGames = [];
     for (const entry of displayEntries) {
+      if (isUnplacedGame(entry.game)) {
+        if (!entry.dimmed) unplacedGames.push(entry.game);
+        continue;
+      }
       const v = entry.game.venue;
       const venueKey = `v-${v.id}-${v.lat.toFixed(3)}-${v.lng.toFixed(3)}`;
       occupiedVenueIds.add(String(v.id));
@@ -3054,6 +3067,15 @@
       const grp = venueGroups.get(venueKey);
       grp.entries.push(entry);
       if (!entry.dimmed) grp.allDimmed = false;
+    }
+
+    state.currentUnplacedGames = unplacedGames;
+    const unplacedCount = unplacedGames.length;
+    if (unplacedCount > 0) {
+      dom.gamesCountLabel.textContent += ` · ${unplacedCount} off-map`;
+      dom.gamesCountLabel.title = `${unplacedCount} neutral-site ${unplacedCount === 1 ? 'game has' : 'games have'} no known location — see the games list or Table`;
+    } else {
+      dom.gamesCountLabel.removeAttribute('title');
     }
 
     // Build marker items for de-overlapping layout
@@ -4725,8 +4747,13 @@
     return game.abs === 'Final' && !isPostponedOrCancelled(game);
   }
 
+  /** Game is at a neutral site whose location we don't know: list it, but don't pin it on the map. */
+  function isUnplacedGame(game) {
+    return game?.venue?.approx === 'neutral';
+  }
+
   function isNeutralSiteGame(game) {
-    if (game.gt === 'A') return true;
+    if (game.gt === 'A' || game.neutral) return true;
     if (SPRING_TYPES.has(game.gt)) return false;
     const sched = state.levelCache.get(cacheKey(state.season, game.sp));
     const expected = sched?.homeVenues?.[game.home.id];

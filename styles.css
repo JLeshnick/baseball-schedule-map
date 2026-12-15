@@ -2723,6 +2723,21 @@ footer.control-bar {
   border-color: var(--border-focus);
 }
 
+/* Neutral-site games with no known location: listed, but not clickable to a map pin */
+.games-list-row.is-unplaced {
+  cursor: default;
+  border-style: dashed;
+}
+
+.games-list-row.is-unplaced:hover {
+  background-color: var(--bg-input);
+  border-color: var(--border);
+}
+
+.schedule-table-row.is-unplaced .st-venue-city {
+  font-style: italic;
+}
+
 .games-list-matchup {
   display: inline-flex;
   align-items: center;

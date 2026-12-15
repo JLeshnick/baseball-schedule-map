@@ -108,6 +108,7 @@ export const state = {
   sidebarOpen: false,
   activeVenueKey: null,
   currentRenderedVenues: [],
+  currentUnplacedGames: [],           // matched games at unknown neutral sites (listed, not pinned)
 
   // In-memory cache: `${season}_${sportId}` -> normalized schedule object
   levelCache: new Map(),

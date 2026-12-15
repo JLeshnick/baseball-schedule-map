@@ -4,7 +4,7 @@ import { MLB_TEAMS, TEAM_BY_ID } from './teams.js';
 import { REGULAR_GAME_TYPES, state, dom, view } from './state.js';
 import { formatDisplayDate, formatLocalFirstPitch, teamKey, teamLogoUrl, getTeamAccentColor, getLevelCode, html, raw, setHtml, clearHtml } from './utils.js';
 import { cacheKey } from './api.js';
-import { getLoadedSchedulesForEnabledLevels, getVisibleGamesForDate, isTeamSelected, isGameMatchingFilter, isPostponedOrCancelled, isLiveGame, isFinalGame, isRemoteInternationalCoords, detectDayPhase } from './schedule.js';
+import { getLoadedSchedulesForEnabledLevels, getVisibleGamesForDate, isTeamSelected, isGameMatchingFilter, isPostponedOrCancelled, isLiveGame, isFinalGame, isRemoteInternationalCoords, detectDayPhase, isUnplacedGame } from './schedule.js';
 import { updateFocusedTeamLegend } from './scrubber.js';
 import { getEffectiveMarkerScale } from './map.js';
 import { openDetailDrawer, closeDetailDrawer, renderDetailDrawerContent, renderGamesListContent, renderScheduleTableView, renderCalendarView } from './detail.js';
@@ -471,6 +471,7 @@ export function renderTravelRoutes() {
 export function renderCurrentDate() {
   if (!state.selectedDate) {
     state.currentRenderedVenues = [];
+    state.currentUnplacedGames = [];
     state.lastRenderPayload = [];
     renderTravelRoutes();
     renderMapMarkers([], { animate: false });
@@ -622,7 +623,12 @@ export function renderCurrentDate() {
     activeTeamIdsToday.add(teamKey(g.sp, g.home.id));
   }
 
+  const unplacedGames = [];
   for (const entry of displayEntries) {
+    if (isUnplacedGame(entry.game)) {
+      if (!entry.dimmed) unplacedGames.push(entry.game);
+      continue;
+    }
     const v = entry.game.venue;
     const venueKey = `v-${v.id}-${v.lat.toFixed(3)}-${v.lng.toFixed(3)}`;
     occupiedVenueIds.add(String(v.id));
@@ -639,6 +645,15 @@ export function renderCurrentDate() {
     const grp = venueGroups.get(venueKey);
     grp.entries.push(entry);
     if (!entry.dimmed) grp.allDimmed = false;
+  }
+
+  state.currentUnplacedGames = unplacedGames;
+  const unplacedCount = unplacedGames.length;
+  if (unplacedCount > 0) {
+    dom.gamesCountLabel.textContent += ` · ${unplacedCount} off-map`;
+    dom.gamesCountLabel.title = `${unplacedCount} neutral-site ${unplacedCount === 1 ? 'game has' : 'games have'} no known location — see the games list or Table`;
+  } else {
+    dom.gamesCountLabel.removeAttribute('title');
   }
 
   // Build marker items for de-overlapping layout

@@ -3,7 +3,7 @@ import { LEVELS, TEAM_BY_ID, getLevelSource } from './teams.js';
 import { formatDisplayDate, formatShortDate, formatLocalFirstPitch, getTodayYMD, formatYMD, parseYMD, getLevelCode, getLevelLabel, getTeamHomepageUrl, getTeamAccentColor, getTeamHomeAwayColors, html, raw, setHtml } from './utils.js';
 import { getCachedGameDetail, fetchGameDetails, cacheKey } from './api.js';
 import { renderTimelineDecorations, setDateByYMD, getSingleFocusedTeam } from './scrubber.js';
-import { getVisibleGamesForDate, isGameMatchingFilter, isPostponedOrCancelled, isSuspendedGame, isDelayedGame, isLiveGame, isFinalGame, isNeutralSiteGame, gameTypeLabel } from './schedule.js';
+import { getVisibleGamesForDate, isGameMatchingFilter, isPostponedOrCancelled, isSuspendedGame, isDelayedGame, isLiveGame, isFinalGame, isNeutralSiteGame, isUnplacedGame, gameTypeLabel } from './schedule.js';
 import { buildLogoImgHtml, renderCurrentDate } from './markers.js';
 
 // --------------------------------------------------------------------------
@@ -107,6 +107,8 @@ export function renderDetailDrawerContent(group) {
   dom.detailVenueName.textContent = v.name;
   const locParts = [v.city, v.state, v.country && v.country !== 'USA' ? v.country : ''].filter(Boolean);
   dom.detailVenueLocation.textContent = locParts.length > 0 ? `· ${locParts.join(', ')}` : '';
+  dom.detailVenueLocation.title = v.approx === 'campus' ? 'Approximate location (school campus)' : '';
+  if (v.approx === 'campus') dom.detailVenueLocation.textContent += ' · approx. location';
 
   if (group.type === 'offday') {
     const levelText = getLevelLabel(group.team.sportId);
@@ -403,6 +405,7 @@ export function renderGamesListContent() {
       rows.push({ grp, g: entry.game });
     }
   }
+  for (const g of state.currentUnplacedGames) rows.push({ grp: null, g });
 
   const rank = g => {
     if (isLiveGame(g)) return 0;
@@ -434,8 +437,10 @@ export function renderGamesListContent() {
     const statusCls = live ? 'st-live' : (ppd ? 'st-postponed' : '');
     const scoreText = showScore ? `${g.away.score}–${g.home.score}` : '@';
 
+    // Unknown-site neutral games: the event name is the most useful label; dashed border marks "off-map"
+    const placeLabel = grp ? (grp.venue.city || grp.venue.name) : g.venue.name;
     return html`
-      <button type="button" class="games-list-row" data-venue-key="${grp.key}">
+      <button type="button" class="games-list-row ${grp ? '' : 'is-unplaced'}" data-venue-key="${grp ? grp.key : ''}" ${grp ? '' : html`disabled title="${g.venue.name} — neutral site, location unknown (not on map)"`}>
         <span class="games-list-matchup">
           ${showLevel ? html`<span class="detail-badge badge-level">${getLevelCode(g.sp)}</span>` : ''}
           <span class="team-mini-logo-wrap">${buildLogoImgHtml(g.away.id, g.away.abbr, 'team-mini-logo', { sportId: g.sp })}</span>
@@ -446,13 +451,13 @@ export function renderGamesListContent() {
         </span>
         <span class="games-list-meta">
           <span class="game-status-text ${statusCls}">${statusText}</span>
-          <span class="games-list-venue">${grp.venue.city || grp.venue.name}</span>
+          <span class="games-list-venue">${placeLabel}</span>
         </span>
       </button>
     `;
   })}`);
 
-  dom.gamesListBody.querySelectorAll('.games-list-row').forEach(btn => {
+  dom.gamesListBody.querySelectorAll('.games-list-row:not(.is-unplaced)').forEach(btn => {
     btn.addEventListener('click', () => {
       const grp = state.currentRenderedVenues.find(v => v.key === btn.dataset.venueKey);
       if (!grp) return;
@@ -607,12 +612,13 @@ export function renderScheduleTableView() {
         const statusText = ppd ? 'PPD' : (live ? 'Live' : (final ? 'Final' : formatLocalFirstPitch(g.dt, g.tba)));
         const statusCls = live ? 'st-live' : (ppd ? 'st-postponed' : '');
         const v = g.venue;
-        const venueKey = `v-${v.id}-${v.lat.toFixed(3)}-${v.lng.toFixed(3)}`;
+        const unplaced = isUnplacedGame(g);
+        const venueKey = unplaced ? '' : `v-${v.id}-${v.lat.toFixed(3)}-${v.lng.toFixed(3)}`;
         const locParts = [v.city, v.state, v.country && v.country !== 'USA' ? v.country : ''].filter(Boolean);
-        const venueSub = locParts.join(', ');
+        const venueSub = unplaced ? 'Neutral site · location unknown' : locParts.join(', ');
 
         return html`
-          <button type="button" class="schedule-table-row" data-date="${ymd}" data-venue-key="${venueKey}" data-lat="${v.lat}" data-lng="${v.lng}">
+          <button type="button" class="schedule-table-row ${unplaced ? 'is-unplaced' : ''}" data-date="${ymd}" data-venue-key="${venueKey}" data-lat="${unplaced ? '' : v.lat}" data-lng="${unplaced ? '' : v.lng}">
             <span class="st-col-status">
               <span class="game-status-text ${statusCls}">${statusText}</span>
             </span>
@@ -633,7 +639,7 @@ export function renderScheduleTableView() {
               <span class="st-venue-name">${v.name}</span>
               ${venueSub ? html`<span class="st-venue-city">${venueSub}</span>` : ''}
             </span>
-            <span class="st-col-action">Map ↗</span>
+            <span class="st-col-action">${unplaced ? 'Day ↗' : 'Map ↗'}</span>
           </button>
         `;
       });
@@ -730,14 +736,14 @@ export function renderScheduleTableView() {
     btn.addEventListener('click', () => {
       const targetDate = btn.dataset.date;
       const venueKey = btn.dataset.venueKey;
-      const lat = Number(btn.dataset.lat);
-      const lng = Number(btn.dataset.lng);
+      const lat = btn.dataset.lat ? Number(btn.dataset.lat) : NaN;
+      const lng = btn.dataset.lng ? Number(btn.dataset.lng) : NaN;
 
       setViewMode('map');
       if (targetDate && targetDate !== state.selectedDate) {
         setDateByYMD(targetDate);
       }
-      const grp = state.currentRenderedVenues.find(v => v.key === venueKey);
+      const grp = venueKey ? state.currentRenderedVenues.find(v => v.key === venueKey) : null;
       if (view.map && Number.isFinite(lat) && Number.isFinite(lng)) {
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const targetZoom = Math.max(view.map.getZoom(), 6);

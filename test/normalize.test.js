@@ -104,11 +104,15 @@ test('NCAA D1 venue dictionary and generated 2026 schedule JSON have valid schem
   const root = path.resolve(import.meta.dirname, '..');
   const venues = JSON.parse(fs.readFileSync(path.join(root, 'data/venues/ncaa_d1.json'), 'utf8'));
   const venueEntries = Object.values(venues);
-  assert.ok(venueEntries.length >= 80, 'at least 80 curated D1 ballparks');
-  for (const v of venueEntries) {
-    assert.ok(typeof v.lat === 'number' && v.lat > 18 && v.lat < 55);
-    assert.ok(typeof v.lng === 'number' && v.lng > -130 && v.lng < -65);
-    assert.ok(v.name && v.city && v.conf);
+  assert.ok(venueEntries.length >= 250, 'D1 home ballparks cover (nearly) every home team');
+  const SOURCES = new Set([undefined, 'wikipedia-stadium', 'wikipedia-campus', 'manual-osm', 'manual-osm-campus']);
+  for (const [id, v] of Object.entries(venues)) {
+    const hawaii = v.state === 'HI';
+    assert.ok(typeof v.lat === 'number' && v.lat > 18 && v.lat < 55, `${id} lat`);
+    assert.ok(typeof v.lng === 'number' && v.lng > (hawaii ? -161 : -130) && v.lng < -65, `${id} lng`);
+    assert.ok(v.name && v.city && v.conf, `${id} name/city/conf`);
+    assert.match(v.state, /^[A-Z]{2}$/, `${id} state is a 2-letter code`);
+    assert.ok(SOURCES.has(v.src), `${id} has a known src tag`);
   }
 
   const schedPath = path.join(root, 'data/2026_ncaa_d1.json');
@@ -124,6 +128,17 @@ test('NCAA D1 venue dictionary and generated 2026 schedule JSON have valid schem
       assert.equal(g.sp, 22);
       assert.ok(typeof g.venue?.lat === 'number' && typeof g.venue?.lng === 'number');
       assert.ok(g.away?.id && g.home?.id);
+      // Unknown-site neutral games must be flagged so the app lists them without a (misleading) pin
+      if (g.venue.approx === 'neutral') assert.equal(g.neutral, true);
     }
   }
+});
+
+test('isUnplacedGame: neutral games with unknown site are listed but not pinned', async () => {
+  const { isUnplacedGame, isNeutralSiteGame } = await import('../src/schedule.js');
+  const base = { gt: 'R', sp: 22, home: { id: 1 }, venue: { id: 'ncaa-1', lat: 30, lng: -90 } };
+  assert.equal(isUnplacedGame(base), false);
+  assert.equal(isUnplacedGame({ ...base, neutral: true, venue: { ...base.venue, approx: 'neutral' } }), true);
+  assert.equal(isUnplacedGame({ ...base, venue: { ...base.venue, approx: 'campus' } }), false, 'campus-approx parks still get pins');
+  assert.equal(isNeutralSiteGame({ ...base, neutral: true }), true);
 });

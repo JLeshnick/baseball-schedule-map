@@ -1,11 +1,12 @@
 // Service worker: makes the app shell installable and usable offline.
 // - App shell code (index.html, styles.css, app.js, manifest): network-first so HTML/JS/CSS never desync on deploy.
+// - Generated data (data/*.json): network-first, cached copy offline.
 // - Static vendor/fonts/icons & team logos: stale-while-revalidate.
-// - MLB Stats API & map tiles: never touched (the app has its own localStorage schedule cache).
+// - MLB Stats API & map tiles: never touched (the app keeps its own IndexedDB schedule cache).
 //
 // Bump CACHE_VERSION when changing the shell list. test/sw.test.js verifies the list matches.
 
-const CACHE_VERSION = 'v5';
+const CACHE_VERSION = 'v6';
 const SHELL_CACHE = `shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `runtime-${CACHE_VERSION}`;
 
@@ -89,7 +90,9 @@ self.addEventListener('fetch', event => {
       return;
     }
     if (url.pathname.includes('/data/') && url.pathname.endsWith('.json')) {
-      event.respondWith(staleWhileRevalidate(request, RUNTIME_CACHE));
+      // Network-first: a fresh deploy (e.g. the daily NCAA refresh) shows on the first visit,
+      // not the second; the cached copy is only the offline fallback.
+      event.respondWith(networkFirst(request, RUNTIME_CACHE));
       return;
     }
     event.respondWith(staleWhileRevalidate(request, SHELL_CACHE));

@@ -15,6 +15,26 @@ const root = path.resolve(import.meta.dirname, '..');
 const venuesPath = path.join(root, 'data', 'venues', 'ncaa_d1.json');
 const venuesByTeamId = JSON.parse(fs.readFileSync(venuesPath, 'utf8'));
 
+// Stadium-name index (for tournament / neutral games where ESPN names the host park)
+const normName = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
+const venueByStadiumName = new Map();
+for (const [teamId, v] of Object.entries(venuesByTeamId)) {
+  const key = normName(v.name);
+  if (key && !venueByStadiumName.has(key)) venueByStadiumName.set(key, { ...v, teamId });
+}
+
+/** Resolve ESPN's competition.venue (tournament games) to coordinates from our dictionary. */
+function matchEspnVenue(espnVenue) {
+  if (!espnVenue?.fullName) return null;
+  const key = normName(espnVenue.fullName);
+  if (venueByStadiumName.has(key)) return venueByStadiumName.get(key);
+  // "Hitchcock Field at Plainsman Park" vs "Plainsman Park"; match when either name contains the other
+  for (const [k, v] of venueByStadiumName) {
+    if (k.length >= 8 && (key.includes(k) || k.includes(key))) return v;
+  }
+  return null;
+}
+
 const args = process.argv.slice(2);
 const getArg = (flag, fallback = null) => {
   const idx = args.indexOf(flag);
@@ -96,6 +116,8 @@ async function main() {
   const teams = { ...(existing.teams || {}) };
   const homeVenues = { ...(existing.homeVenues || {}) };
   const unmatchedHome = new Map();
+  const unmatchedHostVenues = new Map();
+  const coverage = { neutralPlaced: 0, neutralApprox: 0, unplaced: 0 };
   let placed = 0;
 
   const CONCURRENCY = 6;
@@ -124,11 +146,35 @@ async function main() {
 
         const homeIdStr = String(homeComp.team.id);
         const awayIdStr = String(awayComp.team.id);
-        const venueMeta = venuesByTeamId[homeIdStr];
+        const isNeutral = Boolean(comp.neutralSite);
+        const eventName = comp.notes?.[0]?.headline || '';
+
+        // Placement priority: ESPN-named host park (tournaments) -> home team's park
+        let venueMeta = null;
+        let venueId = '';
+        let approx = '';
+        const hostVenue = matchEspnVenue(comp.venue);
+        if (hostVenue) {
+          venueMeta = hostVenue;
+          venueId = `ncaa-${hostVenue.teamId}`;
+          if (isNeutral) coverage.neutralPlaced++;
+        } else if (venuesByTeamId[homeIdStr]) {
+          venueMeta = venuesByTeamId[homeIdStr];
+          venueId = `ncaa-${homeIdStr}`;
+          if (isNeutral) {
+            // Site unknown (ESPN gives no venue for most regular-season neutral games): pin at the
+            // home team's park but say so, rather than claiming the game is played there.
+            approx = 'neutral';
+            coverage.neutralApprox++;
+            if (comp.venue?.fullName) unmatchedHostVenues.set(comp.venue.fullName, comp.venue.address?.city || '');
+          }
+        }
         if (!venueMeta) {
           unmatchedHome.set(homeIdStr, homeComp.team.displayName || homeIdStr);
+          coverage.unplaced++;
           continue;
         }
+        if (!approx && String(venueMeta.src || '').includes('campus')) approx = 'campus';
 
         const registerTeam = (compSide, idStr) => {
           const meta = espnTeams.get(idStr);
@@ -149,7 +195,8 @@ async function main() {
               logo: meta?.logo || compSide.team.logo || ''
             };
           }
-          if (vInfo && !homeVenues[numId]) {
+          // Always rebuild from the dictionary so venue corrections reach rolling (merged) files
+          if (vInfo) {
             homeVenues[numId] = {
               id: `ncaa-${numId}`,
               name: vInfo.name,
@@ -157,7 +204,8 @@ async function main() {
               state: vInfo.state,
               country: 'USA',
               lat: vInfo.lat,
-              lng: vInfo.lng
+              lng: vInfo.lng,
+              ...(String(vInfo.src || '').includes('campus') ? { approx: 'campus' } : {})
             };
           }
           return teams[numId];
@@ -169,7 +217,8 @@ async function main() {
         const homeScore = homeComp.score != null && homeComp.score !== '' ? Number(homeComp.score) : null;
         const awayScore = awayComp.score != null && awayComp.score !== '' ? Number(awayComp.score) : null;
 
-        const isPost = ymd >= `${season}-05-28`;
+        // ESPN season type 3 = NCAA postseason (regionals, super regionals, CWS)
+        const isPost = ev.season?.type === 3 || ymd >= `${season}-05-28`;
         dayGames.push({
           pk: Number(ev.id) || ev.id,
           sp: 22,
@@ -187,7 +236,8 @@ async function main() {
           gnum: 1,
           sgn: 0,
           gis: 0,
-          desc: isPost ? 'NCAA Tournament' : '',
+          desc: eventName || (isPost ? 'NCAA Tournament' : ''),
+          neutral: isNeutral,
           league: homeInfo.leagueName,
           away: {
             id: awayInfo.id,
@@ -210,13 +260,14 @@ async function main() {
             rec: homeComp.records?.[0]?.summary || ''
           },
           venue: {
-            id: `ncaa-${homeInfo.id}`,
-            name: venueMeta.name,
-            city: venueMeta.city,
-            state: venueMeta.state,
+            id: approx === 'neutral' ? `ncaa-neutral-${homeInfo.id}` : venueId,
+            name: approx === 'neutral' ? (eventName || 'Neutral site') : venueMeta.name,
+            city: approx === 'neutral' ? '' : venueMeta.city,
+            state: approx === 'neutral' ? '' : venueMeta.state,
             country: 'USA',
             lat: venueMeta.lat,
-            lng: venueMeta.lng
+            lng: venueMeta.lng,
+            ...(approx ? { approx } : {})
           }
         });
         placed++;
@@ -243,6 +294,10 @@ async function main() {
   fs.writeFileSync(outPath, JSON.stringify(output));
   const kb = (fs.statSync(outPath).size / 1024).toFixed(1);
   console.log(`Wrote ${outPath} (${kb} KB): ${placed} games across ${Object.keys(gamesByDate).length} dates, ${Object.keys(teams).length} teams.`);
+  console.log(`Coverage: ${placed} placed (${coverage.neutralPlaced} neutral at named host park, ${coverage.neutralApprox} neutral with unknown site), ${coverage.unplaced} dropped.`);
+  if (unmatchedHostVenues.size > 0) {
+    console.log(`Host venues not in data/venues/ncaa_d1.json (${unmatchedHostVenues.size}):`, [...unmatchedHostVenues.entries()].slice(0, 15).map(([n, c]) => `${n} (${c})`).join('; '));
+  }
   if (unmatchedHome.size > 0) {
     console.log(`Unmatched home teams (${unmatchedHome.size}):`, [...unmatchedHome.entries()].slice(0, 10).map(([id, n]) => `${id}:${n}`).join(', '));
   }
