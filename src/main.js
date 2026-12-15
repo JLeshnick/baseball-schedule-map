@@ -6,7 +6,7 @@ import { bindDrawerSwipe } from './detail.js';
 import { startLiveRefresh, purgeLegacyLocalStorageCache } from './api.js';
 import { loadEnabledLevels } from './schedule.js';
 import { initMap } from './map.js';
-import { syncLevelControlsUI, buildOrgSidebarList, rebuildMilbSidebarList } from './sidebar.js';
+import { syncLevelControlsUI, buildOrgSidebarList, rebuildMilbSidebarList, bindSidebarResize } from './sidebar.js';
 import { populateSeasonSelect, populateFullSeasonRouteSelect, bindEvents, syncDayNightUI } from './events.js';
 
 // --------------------------------------------------------------------------
@@ -193,6 +193,7 @@ export function init() {
   bindEvents();
   bindKeyboardShortcuts();
   bindDrawerSwipe();
+  bindSidebarResize();
   initFloatingTooltips();
   renderShortcutsList();
   maybeShowWelcomeOnFirstVisit();

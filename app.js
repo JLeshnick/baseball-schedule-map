@@ -308,6 +308,7 @@
   const STORAGE_MAP_STYLE_KEY = 'baseball_sched_map_style';
   const STORAGE_MARKER_SIZE_KEY = 'baseball_sched_marker_size';
   const STORAGE_WELCOME_KEY = 'baseball_sched_welcome_seen';
+  const STORAGE_SIDEBAR_WIDTH_KEY = 'baseball_sched_sidebar_width';
   const MARKER_SIZE_SCALES = { small: 0.85, normal: 1.0, large: 1.24 };
   const SPEED_INTERVALS_MS = { 1: 900, 2: 420, 4: 180 };
 
@@ -2517,6 +2518,111 @@
     if (view.map && window.innerWidth > 880) {
       setTimeout(() => view.map.invalidateSize({ pan: false }), 240);
     }
+  }
+
+  // --------------------------------------------------------------------------
+  // Desktop sidebar width: drag the right-edge handle (or arrow keys); remembered in localStorage.
+  // --------------------------------------------------------------------------
+  const SIDEBAR_WIDTH_DEFAULT = 360;
+  const SIDEBAR_WIDTH_MIN = 300;
+  const SIDEBAR_WIDTH_MAX = 560;
+
+  function clampSidebarWidth(px, viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1440) {
+    const n = Number(px);
+    if (!Number.isFinite(n)) return SIDEBAR_WIDTH_DEFAULT;
+    // Never let the panel eat more than half the window, so the map stays usable
+    const max = Math.max(SIDEBAR_WIDTH_MIN, Math.min(SIDEBAR_WIDTH_MAX, Math.floor(viewportWidth * 0.5)));
+    return Math.round(Math.min(max, Math.max(SIDEBAR_WIDTH_MIN, n)));
+  }
+
+  function applySidebarWidth(px, { save = false } = {}) {
+    const w = clampSidebarWidth(px);
+    dom.teamSidebar.style.setProperty('--sidebar-w', `${w}px`);
+    document.getElementById('sidebar-resize-handle')?.setAttribute('aria-valuenow', String(w));
+    if (save) {
+      try {
+        localStorage.setItem(STORAGE_SIDEBAR_WIDTH_KEY, String(w));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    return w;
+  }
+
+  function resizeMapSoon() {
+    if (view.map) view.map.invalidateSize({ pan: false });
+  }
+
+  function bindSidebarResize() {
+    const handle = document.getElementById('sidebar-resize-handle');
+    if (!handle || !dom.teamSidebar) return;
+
+    let saved = SIDEBAR_WIDTH_DEFAULT;
+    try {
+      saved = Number(localStorage.getItem(STORAGE_SIDEBAR_WIDTH_KEY)) || SIDEBAR_WIDTH_DEFAULT;
+    } catch {
+      // Ignore storage errors
+    }
+    applySidebarWidth(saved);
+
+    let startX = null;
+    let startW = 0;
+    let raf = null;
+
+    handle.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      startX = e.clientX;
+      startW = dom.teamSidebar.getBoundingClientRect().width;
+      handle.setPointerCapture(e.pointerId);
+      handle.classList.add('is-dragging');
+      dom.teamSidebar.classList.add('is-resizing');
+      e.preventDefault();
+    });
+    handle.addEventListener('pointermove', e => {
+      if (startX === null) return;
+      applySidebarWidth(startW + (e.clientX - startX));
+      if (!raf) {
+        raf = requestAnimationFrame(() => {
+          raf = null;
+          resizeMapSoon();
+        });
+      }
+    });
+    const end = () => {
+      if (startX === null) return;
+      startX = null;
+      handle.classList.remove('is-dragging');
+      dom.teamSidebar.classList.remove('is-resizing');
+      applySidebarWidth(dom.teamSidebar.getBoundingClientRect().width, { save: true });
+      resizeMapSoon();
+    };
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+
+    handle.addEventListener('dblclick', () => {
+      applySidebarWidth(SIDEBAR_WIDTH_DEFAULT, { save: true });
+      resizeMapSoon();
+    });
+
+    handle.addEventListener('keydown', e => {
+      const cur = dom.teamSidebar.getBoundingClientRect().width;
+      let next = null;
+      if (e.key === 'ArrowLeft') next = cur - (e.shiftKey ? 48 : 16);
+      else if (e.key === 'ArrowRight') next = cur + (e.shiftKey ? 48 : 16);
+      else if (e.key === 'Home') next = SIDEBAR_WIDTH_MIN;
+      else if (e.key === 'End') next = SIDEBAR_WIDTH_MAX;
+      if (next === null) return;
+      e.preventDefault();
+      e.stopPropagation(); // don't also change the date
+      applySidebarWidth(next, { save: true });
+      resizeMapSoon();
+    });
+
+    // Re-clamp if the window shrinks below what the saved width allows
+    window.addEventListener('resize', () => {
+      const cur = parseInt(dom.teamSidebar.style.getPropertyValue('--sidebar-w'), 10) || SIDEBAR_WIDTH_DEFAULT;
+      applySidebarWidth(cur);
+    });
   }
   // --- src/markers.js ---
   function buildLogoImgHtml(teamId, abbr, sizeClass = 'marker-logo-img', { lazy = false, sportId = 1, logo = '' } = {}) {
@@ -5978,6 +6084,7 @@
     bindEvents();
     bindKeyboardShortcuts();
     bindDrawerSwipe();
+    bindSidebarResize();
     initFloatingTooltips();
     renderShortcutsList();
     maybeShowWelcomeOnFirstVisit();

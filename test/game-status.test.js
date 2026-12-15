@@ -146,3 +146,12 @@ test('composite teamKey isolates non-MLB overrides from MLB team IDs', () => {
   assert.equal(isTeamSelected(147, 1, 147), true);
   assert.equal(isTeamSelected(147, 23, null), false);
 });
+
+test('sidebar width clamps to 300–560px and never more than half the window', async () => {
+  const { clampSidebarWidth, SIDEBAR_WIDTH_DEFAULT } = await import('../src/sidebar.js');
+  assert.equal(clampSidebarWidth(200, 1600), 300);
+  assert.equal(clampSidebarWidth(420, 1600), 420);
+  assert.equal(clampSidebarWidth(900, 1600), 560);
+  assert.equal(clampSidebarWidth(500, 900), 450, 'half of a 900px window');
+  assert.equal(clampSidebarWidth('garbage', 1600), SIDEBAR_WIDTH_DEFAULT);
+});

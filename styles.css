@@ -522,7 +522,9 @@ html[data-theme="light"] .icon-sun {
 
 /* Left Collapsible Filter Sidebar */
 .team-sidebar {
-  width: 304px;
+  --sidebar-w: 360px;
+  position: relative;
+  width: var(--sidebar-w);
   max-width: 88vw;
   background-color: var(--bg-card);
   border-right: 1px solid var(--border);
@@ -532,7 +534,7 @@ html[data-theme="light"] .icon-sun {
   z-index: 1040;
   overflow-x: hidden;
   overflow-y: auto;
-  margin-left: -304px;
+  margin-left: calc(-1 * var(--sidebar-w));
   visibility: hidden;
   transition: margin-left var(--dur-med) var(--ease), visibility var(--dur-med) var(--ease);
 }
@@ -540,6 +542,35 @@ html[data-theme="light"] .icon-sun {
 .team-sidebar.is-open {
   margin-left: 0;
   visibility: visible;
+}
+
+/* No slide animation while the user is dragging the width */
+.team-sidebar.is-resizing {
+  transition: none;
+  user-select: none;
+}
+
+/* Desktop drag handle: sibling of the sidebar inside .workspace, so it never scrolls with it */
+.sidebar-resize-handle {
+  flex: 0 0 6px;
+  margin-left: -3px;
+  margin-right: -3px;
+  z-index: 1045;
+  cursor: col-resize;
+  background: transparent;
+  outline: none;
+  touch-action: none;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.sidebar-resize-handle:hover,
+.sidebar-resize-handle:focus-visible,
+.sidebar-resize-handle.is-dragging {
+  background-color: var(--border-focus);
+}
+
+.team-sidebar:not(.is-open) + .sidebar-resize-handle {
+  display: none;
 }
 
 .sidebar-header {
@@ -3273,7 +3304,12 @@ footer.control-bar {
    Responsive Breakpoints
    ========================================================================== */
 @media (max-width: 880px) {
+  .sidebar-resize-handle {
+    display: none;
+  }
+
   .team-sidebar {
+    width: 304px;
     position: fixed;
     top: 0;
     bottom: 0;

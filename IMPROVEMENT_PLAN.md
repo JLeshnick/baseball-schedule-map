@@ -78,6 +78,7 @@ Do this before or alongside heavy CSS work. Needs `npm install` to work (local A
 - [ ] **6.3 Add `<meta name="mobile-web-app-capable">`** alongside the deprecated Apple tag.
 - [x] **6.4 `.gitignore` `.playwright-mcp/`**.
 - [ ] **6.5 Enable GitHub Pages via GitHub Actions** (repo Settings → Pages → Source = *GitHub Actions*) so the daily NCAA refresh in `pages.yml` actually deploys. *Manual repo setting.*
+- [x] **6.7 Wider, resizable desktop Filters sidebar**: default 304 → 360px; drag the right edge (or focus it and use ←/→, Shift for bigger steps, Home/End) between 300–560px (max half the window); double-click resets; width remembered. Mobile keeps the 304px slide-over.
 - [ ] **6.6 Mobile-first CSS cleanup** of `styles.css` (27 `!important`, overlapping desktop/mobile overrides), guarded by the 5.2 screenshot tests.
 
 ## Parked
