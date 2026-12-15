@@ -60,7 +60,7 @@ test('static-json level source fetches ./data JSON and skips live polling', asyn
     assert.equal(src.type, 'static-json');
     assert.equal(src.supportsLivePolling, false);
     assert.equal(src.supportsDetailHydration, false);
-    assert.equal(src.useLocalStorageCache, false);
+    assert.equal(src.usePersistentCache, false);
 
     let fetchedUrl = '';
     globalThis.fetch = async url => {

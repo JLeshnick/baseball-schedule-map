@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { normalizeSchedulePayload, resolveCoordinates } from '../src/api.js';
+import { normalizeSchedulePayload, resolveCoordinates, SCHEDULE_CACHE_VERSION } from '../src/api.js';
 import { game, payload } from './fixtures.js';
 
 test('normalizes a basic MLB game', async () => {
@@ -14,7 +14,7 @@ test('normalizes a basic MLB game', async () => {
   assert.equal(g.abs, 'Preview');
   assert.equal(g.away.score, null);
   assert.equal(g.dh, '');
-  assert.equal(out.v, 2);
+  assert.equal(out.v, SCHEDULE_CACHE_VERSION);
 });
 
 test('keeps scores, winners and records for finished games', async () => {

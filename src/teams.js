@@ -35,7 +35,7 @@ export function getLevelSource(sportId) {
     leagueId: lvl?.leagueId || null,
     supportsLivePolling: src.supportsLivePolling ?? isMlbApi,
     supportsDetailHydration: src.supportsDetailHydration ?? isMlbApi,
-    useLocalStorageCache: src.useLocalStorageCache ?? isMlbApi,
+    usePersistentCache: src.usePersistentCache ?? isMlbApi,
     logoUrl: src.logoUrl || (isMlbApi ? (teamId => `https://www.mlbstatic.com/team-logos/${teamId}.svg`) : (() => '')),
     gameUrl: src.gameUrl || (isMlbApi ? (g => `https://www.mlb.com/gameday/${g.pk}`) : (() => '')),
     gameUrlLabel: src.gameUrlLabel || 'Gameday'

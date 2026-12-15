@@ -47,7 +47,8 @@ export const TILE_LAYERS = {
 };
 
 export const DEFAULT_MAP_CENTER = [39.4, -96.2];
-export const CACHE_PREFIX = 'mlb_sched_map_v2_';
+// Old localStorage schedule-cache keys (mlb_sched_map_v1_/v2_…), purged on startup
+export const LEGACY_CACHE_PREFIX = 'mlb_sched_map_v';
 export const STORAGE_THEME_KEY = 'baseball_sched_theme';
 export const STORAGE_MAP_STYLE_KEY = 'baseball_sched_map_style';
 export const STORAGE_MARKER_SIZE_KEY = 'baseball_sched_marker_size';

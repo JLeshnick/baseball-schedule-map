@@ -3,7 +3,7 @@ import { html, setHtml } from './utils.js';
 import { applyUrlState } from './url.js';
 import { bindKeyboardShortcuts, SHORTCUTS, updateStaleBanner, initFloatingTooltips, maybeShowWelcomeOnFirstVisit } from './ui.js';
 import { bindDrawerSwipe } from './detail.js';
-import { startLiveRefresh } from './api.js';
+import { startLiveRefresh, purgeLegacyLocalStorageCache } from './api.js';
 import { loadEnabledLevels } from './schedule.js';
 import { initMap } from './map.js';
 import { syncLevelControlsUI, buildOrgSidebarList, rebuildMilbSidebarList } from './sidebar.js';
@@ -180,6 +180,7 @@ function registerServiceWorker() {
 
 export function init() {
   cacheDomReferences();
+  purgeLegacyLocalStorageCache();
   const fromUrl = applyUrlState();
   installLogoFallback();
   populateSeasonSelect();

@@ -1,6 +1,7 @@
-import { CACHE_PREFIX, state } from './state.js';
+import { LEGACY_CACHE_PREFIX, state } from './state.js';
+import { storeGet, storeSet, storeDelete, storeKeys } from './store.js';
 import { MLB_TEAMS, TEAM_BY_ID, SPECIAL_VENUE_COORDS, getLevelSource } from './teams.js';
-import { getLevelLabel, getTodayYMD } from './utils.js';
+import { getLevelLabel, getTodayYMD, parseYMD, formatYMD } from './utils.js';
 import { renderCurrentDate } from './markers.js';
 import { isLiveGame, isFinalGame, isPostponedOrCancelled, getVisibleGamesForDate } from './schedule.js';
 import { updateStaleBanner } from './ui.js';
@@ -22,89 +23,105 @@ export function cacheKey(season, sportId) {
   return `${season}_${sportId}`;
 }
 
-export function getCacheTTLMs(season) {
-  const currentYear = new Date().getFullYear();
-  if (season < currentYear) return 7 * 24 * 60 * 60 * 1000;
-  if (season === currentYear) return 15 * 60 * 1000;
-  return 12 * 60 * 60 * 1000;
+// Bump when the normalized game/venue shape changes so old caches are re-fetched.
+export const SCHEDULE_CACHE_VERSION = 3;
+const STORE_PREFIX = 'sched_';
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+// Current season in progress: patch a small date window often, re-pull the full season daily.
+export const PATCH_TTL_MS = 15 * MINUTE;
+export const PATCH_WINDOW_BEFORE_DAYS = 1;
+export const PATCH_WINDOW_AFTER_DAYS = 10;
+
+function addDaysYMD(ymd, delta) {
+  const d = parseYMD(ymd);
+  d.setDate(d.getDate() + delta);
+  return formatYMD(d);
 }
 
-export function readLocalCache(season, sportId, { allowStale = false } = {}) {
+/** True while today falls within (or just after) the cached season's game dates. */
+export function isSeasonInProgress(sched, today = getTodayYMD()) {
+  const dates = Object.keys(sched?.gamesByDate || {});
+  if (dates.length === 0) return false;
+  let first = dates[0];
+  let last = dates[0];
+  for (const d of dates) {
+    if (d < first) first = d;
+    if (d > last) last = d;
+  }
+  return today >= addDaysYMD(first, -3) && today <= addDaysYMD(last, 2);
+}
+
+/** How long a full-season download stays valid before re-pulling everything. */
+export function getCacheTTLMs(season, sched = null) {
+  const currentYear = new Date().getFullYear();
+  if (season < currentYear) return 7 * DAY;
+  if (season === currentYear) return sched && !isSeasonInProgress(sched) ? 2 * DAY : DAY;
+  return 12 * HOUR;
+}
+
+/** Does this cached season need its near-term window re-fetched before use? */
+export function needsWindowPatch(sched, now = Date.now()) {
+  if (!sched || !isSeasonInProgress(sched)) return false;
+  return now - (sched.patchedAt || sched.fetchedAt || 0) > PATCH_TTL_MS;
+}
+
+export async function readCachedSchedule(season, sportId, { allowStale = false } = {}) {
   try {
-    const raw = localStorage.getItem(CACHE_PREFIX + cacheKey(season, sportId));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || parsed.v !== 2 || !parsed.gamesByDate) return null;
-    if (!allowStale && Date.now() - (parsed.fetchedAt || 0) > getCacheTTLMs(season)) return null;
-    if (parsed.venues) {
-      for (const list of Object.values(parsed.gamesByDate)) {
-        for (const g of list) {
-          if (!g.venue && g.vid != null && parsed.venues[g.vid]) {
-            g.venue = parsed.venues[g.vid];
-            delete g.vid;
-          }
-        }
-      }
-      delete parsed.venues;
-    }
-    return parsed;
+    const entry = await storeGet(STORE_PREFIX + cacheKey(season, sportId));
+    if (!entry || entry.v !== SCHEDULE_CACHE_VERSION || !entry.gamesByDate) return null;
+    if (!allowStale && Date.now() - (entry.fetchedAt || 0) > getCacheTTLMs(season, entry)) return null;
+    return entry;
   } catch {
     return null;
   }
 }
 
-export function compactScheduleForStorage(normalized) {
-  if (!normalized?.gamesByDate) return normalized;
-  const venues = {};
-  const compactGamesByDate = {};
-  for (const [d, list] of Object.entries(normalized.gamesByDate)) {
-    compactGamesByDate[d] = list.map(g => {
-      if (!g.venue) return g;
-      const vid = String(g.venue.id ?? `${g.venue.lat},${g.venue.lng}`);
-      if (!venues[vid]) venues[vid] = g.venue;
-      const copy = { ...g, vid };
-      delete copy.venue;
-      return copy;
-    });
+export async function writeCachedSchedule(season, sportId, normalized) {
+  const key = STORE_PREFIX + cacheKey(season, sportId);
+  const value = { ...normalized, v: SCHEDULE_CACHE_VERSION, lastUsedAt: Date.now() };
+  try {
+    await storeSet(key, value);
+    return;
+  } catch {
+    // Quota: evict least-recently-used schedules one at a time until it fits
   }
-  return { ...normalized, venues, gamesByDate: compactGamesByDate };
+  try {
+    const keys = (await storeKeys()).filter(k => typeof k === 'string' && k.startsWith(STORE_PREFIX) && k !== key);
+    const entries = [];
+    for (const k of keys) {
+      const e = await storeGet(k);
+      entries.push({ k, used: Number(e?.lastUsedAt || e?.fetchedAt) || 0 });
+    }
+    entries.sort((a, b) => a.used - b.used);
+    for (const { k } of entries) {
+      await storeDelete(k);
+      try {
+        await storeSet(key, value);
+        return;
+      } catch {
+        // Keep evicting
+      }
+    }
+  } catch {
+    // In-memory levelCache still keeps scrubbing instant this session
+  }
 }
 
-export function writeLocalCache(season, sportId, normalized) {
-  const key = CACHE_PREFIX + cacheKey(season, sportId);
-  const serialized = JSON.stringify(compactScheduleForStorage(normalized));
+/** One-time cleanup: schedules used to live in localStorage and could fill its 5 MB quota. */
+export function purgeLegacyLocalStorageCache() {
   try {
-    localStorage.setItem(key, serialized);
-  } catch {
-    // Evict oldest cached level entries one by one (LRU by fetchedAt) until it fits
-    try {
-      const entries = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && (k.startsWith(CACHE_PREFIX) || k.startsWith('mlb_sched_map_v1_')) && k !== key) {
-          let fetchedAt = 0;
-          try {
-            const parsed = JSON.parse(localStorage.getItem(k) || '');
-            fetchedAt = Number(parsed?.fetchedAt) || 0;
-          } catch {
-            fetchedAt = 0;
-          }
-          entries.push({ k, fetchedAt });
-        }
-      }
-      entries.sort((a, b) => a.fetchedAt - b.fetchedAt);
-      for (const entry of entries) {
-        localStorage.removeItem(entry.k);
-        try {
-          localStorage.setItem(key, serialized);
-          return;
-        } catch {
-          // Keep evicting until space is freed
-        }
-      }
-    } catch {
-      // In-memory cache still keeps scrubbing instantaneous
+    if (typeof localStorage === 'undefined') return;
+    const doomed = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(LEGACY_CACHE_PREFIX)) doomed.push(k);
     }
+    doomed.forEach(k => localStorage.removeItem(k));
+  } catch {
+    // Ignore storage errors
   }
 }
 
@@ -348,7 +365,7 @@ export async function normalizeSchedulePayload(season, sportId, rawJson) {
   }
 
   return {
-    v: 2,
+    v: SCHEDULE_CACHE_VERSION,
     season,
     sportId,
     fetchedAt: Date.now(),
@@ -437,6 +454,44 @@ export async function fetchJsonWithRetry(url, { retries = FETCH_RETRIES, timeout
   throw lastErr;
 }
 
+function mlbScheduleUrl(sportId, leagueId, rangeParams) {
+  const leagueParam = leagueId ? `&leagueId=${encodeURIComponent(leagueId)}` : '';
+  return `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}${leagueParam}&${rangeParams}&hydrate=team,venue(location)&fields=${SCHEDULE_FIELDS}`;
+}
+
+/** Replace every date in [startYMD, endYMD] of `base` with the freshly fetched `fresh` schedule. */
+export function spliceScheduleRange(base, fresh, startYMD, endYMD) {
+  const gamesByDate = {};
+  for (const [d, list] of Object.entries(base.gamesByDate || {})) {
+    if (d < startYMD || d > endYMD) gamesByDate[d] = list;
+  }
+  for (const [d, list] of Object.entries(fresh.gamesByDate || {})) {
+    if (d >= startYMD && d <= endYMD) gamesByDate[d] = list;
+  }
+  return {
+    ...base,
+    gamesByDate,
+    teams: { ...fresh.teams, ...base.teams },
+    patchedAt: fresh.fetchedAt
+  };
+}
+
+async function fetchScheduleRange(season, sportId, startYMD, endYMD) {
+  const src = getLevelSource(sportId);
+  const url = mlbScheduleUrl(sportId, src.leagueId, `startDate=${startYMD}&endDate=${endYMD}`);
+  const json = await fetchJsonWithRetry(url, { retries: 1 });
+  return normalizeSchedulePayload(season, sportId, json);
+}
+
+/** Cheap in-season refresh: re-pull yesterday..+10 days and splice it into a cached season. */
+async function patchCurrentWindow(season, sportId, cached) {
+  const today = getTodayYMD();
+  const startYMD = addDaysYMD(today, -PATCH_WINDOW_BEFORE_DAYS);
+  const endYMD = addDaysYMD(today, PATCH_WINDOW_AFTER_DAYS);
+  const fresh = await fetchScheduleRange(season, sportId, startYMD, endYMD);
+  return spliceScheduleRange(cached, fresh, startYMD, endYMD);
+}
+
 export async function fetchLevelSchedule(season, sportId, { forceRefresh = false } = {}) {
   const key = cacheKey(season, sportId);
   const src = getLevelSource(sportId);
@@ -445,19 +500,28 @@ export async function fetchLevelSchedule(season, sportId, { forceRefresh = false
     return state.levelCache.get(key);
   }
 
-  if (!forceRefresh && src.useLocalStorageCache) {
-    const cached = readLocalCache(season, sportId);
-    if (cached) {
-      state.levelCache.set(key, cached);
-      return cached;
-    }
-  }
-
   if (!forceRefresh && state.pendingFetches.has(key)) {
     return state.pendingFetches.get(key);
   }
 
   const promise = (async () => {
+    if (!forceRefresh && src.usePersistentCache) {
+      const cached = await readCachedSchedule(season, sportId);
+      if (cached) {
+        let result = cached;
+        if (needsWindowPatch(cached)) {
+          try {
+            result = await patchCurrentWindow(season, sportId, cached);
+            writeCachedSchedule(season, sportId, result);
+          } catch {
+            // Offline: the cached season is still within its full-refresh TTL, so use it as-is
+          }
+        }
+        state.levelCache.set(key, result);
+        return result;
+      }
+    }
+
     try {
       let normalized;
       if (src.type === 'static-json') {
@@ -473,7 +537,7 @@ export async function fetchLevelSchedule(season, sportId, { forceRefresh = false
           }
         }
         normalized = {
-          v: 2,
+          v: SCHEDULE_CACHE_VERSION,
           season,
           sportId,
           fetchedAt: Date.now(),
@@ -482,21 +546,19 @@ export async function fetchLevelSchedule(season, sportId, { forceRefresh = false
           homeVenues: json?.homeVenues || {}
         };
       } else {
-        const leagueParam = src.leagueId ? `&leagueId=${encodeURIComponent(src.leagueId)}` : '';
-        const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}${leagueParam}&season=${encodeURIComponent(season)}&hydrate=team,venue(location)&fields=${SCHEDULE_FIELDS}`;
-        const json = await fetchJsonWithRetry(url);
+        const json = await fetchJsonWithRetry(mlbScheduleUrl(sportId, src.leagueId, `season=${encodeURIComponent(season)}`));
         normalized = await normalizeSchedulePayload(season, sportId, json);
       }
 
       state.levelCache.set(key, normalized);
-      if (src.useLocalStorageCache) {
-        writeLocalCache(season, sportId, normalized);
+      if (src.usePersistentCache) {
+        writeCachedSchedule(season, sportId, normalized);
       }
       state.lastUpdatedAt = normalized.fetchedAt;
       return normalized;
     } catch (err) {
       // Offline / API down: fall back to whatever we saved last time, however old.
-      const stale = (src.useLocalStorageCache ? readLocalCache(season, sportId, { allowStale: true }) : null) ||
+      const stale = (src.usePersistentCache ? await readCachedSchedule(season, sportId, { allowStale: true }) : null) ||
         state.levelCache.get(key);
       if (stale) {
         state.levelCache.set(key, stale);
@@ -527,23 +589,14 @@ export async function refreshScheduleDate(season, sportId, ymd) {
   const cached = state.levelCache.get(key);
   if (!cached) return null;
 
-  const leagueParam = src.leagueId ? `&leagueId=${encodeURIComponent(src.leagueId)}` : '';
-  const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=${encodeURIComponent(sportId)}${leagueParam}&startDate=${ymd}&endDate=${ymd}&hydrate=team,venue(location)&fields=${SCHEDULE_FIELDS}`;
-  const json = await fetchJsonWithRetry(url, { retries: 1 });
-  const fresh = await normalizeSchedulePayload(season, sportId, json);
-
-  const next = {
-    ...cached,
-    gamesByDate: { ...cached.gamesByDate },
-    teams: { ...fresh.teams, ...cached.teams }
-  };
-  if (fresh.gamesByDate[ymd]) next.gamesByDate[ymd] = fresh.gamesByDate[ymd];
-  else delete next.gamesByDate[ymd];
+  const fresh = await fetchScheduleRange(season, sportId, ymd, ymd);
+  // Live ticks must not reset the window-patch clock (only a full window patch does)
+  const next = { ...spliceScheduleRange(cached, fresh, ymd, ymd), patchedAt: cached.patchedAt };
 
   state.levelCache.set(key, next);
   state.lastUpdatedAt = fresh.fetchedAt; // season-level fetchedAt (cache TTL) is intentionally unchanged
-  if (src.useLocalStorageCache) {
-    writeLocalCache(season, sportId, next);
+  if (src.usePersistentCache) {
+    writeCachedSchedule(season, sportId, next);
   }
   return next;
 }
