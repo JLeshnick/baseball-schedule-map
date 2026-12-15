@@ -1890,16 +1890,27 @@
     });
   }
   // --- src/map.js ---
+  // Marker size grows smoothly with zoom (was stepped at whole zoom levels, which made pins "pop").
+  // Same anchor values as before at integer zooms: z4 = 1.0 … z9+ = 1.62.
+  const ZOOM_SCALE_STOPS = [[4, 1.0], [5, 1.1], [6, 1.22], [7, 1.35], [8, 1.48], [9, 1.62]];
+
+  function zoomScaleBoost(zoom) {
+    if (!Number.isFinite(zoom)) return 1.0;
+    if (zoom <= ZOOM_SCALE_STOPS[0][0]) return ZOOM_SCALE_STOPS[0][1];
+    for (let i = 1; i < ZOOM_SCALE_STOPS.length; i++) {
+      const [z1, s1] = ZOOM_SCALE_STOPS[i];
+      if (zoom <= z1) {
+        const [z0, s0] = ZOOM_SCALE_STOPS[i - 1];
+        return s0 + ((zoom - z0) / (z1 - z0)) * (s1 - s0);
+      }
+    }
+    return ZOOM_SCALE_STOPS[ZOOM_SCALE_STOPS.length - 1][1];
+  }
+
   function getEffectiveMarkerScale() {
     const base = MARKER_SIZE_SCALES[state.markerSize] || 1.0;
     const zoom = view.map ? view.map.getZoom() : 4;
-    let zoomBoost = 1.0;
-    if (zoom >= 9) zoomBoost = 1.62;
-    else if (zoom >= 8) zoomBoost = 1.48;
-    else if (zoom >= 7) zoomBoost = 1.35;
-    else if (zoom >= 6) zoomBoost = 1.22;
-    else if (zoom >= 5) zoomBoost = 1.1;
-    return Number((base * zoomBoost).toFixed(3));
+    return Number((base * zoomScaleBoost(zoom)).toFixed(3));
   }
 
   function applyMarkerScale() {
@@ -1919,9 +1930,11 @@
       zoom: isNarrow ? 3 : 4,
       minZoom: 2,
       maxZoom: 16,
-      zoomSnap: 0.5,
+      // Smooth zoom: wheel/trackpad/pinch land on any fractional level; +/- buttons still step by 0.5
+      zoomSnap: 0,
       zoomDelta: 0.5,
-      wheelPxPerZoomLevel: 120,
+      wheelPxPerZoomLevel: 90,
+      wheelDebounceTime: 20,
       zoomControl: false,
       worldCopyJump: true
     });
@@ -1945,6 +1958,9 @@
       updateOutOfViewChips();
     });
 
+    const mapEl = view.map.getContainer();
+    view.map.on('zoomstart', () => mapEl.classList.add('is-zooming'));
+
     let zoomRaf = null;
     view.map.on('zoom', () => {
       if (zoomRaf) return;
@@ -1958,6 +1974,7 @@
     });
 
     view.map.on('zoomend', () => {
+      mapEl.classList.remove('is-zooming');
       applyMarkerScale();
       updateOutOfViewChips();
       repositionExistingMarkers();
@@ -2656,6 +2673,32 @@
     return venue.name || cityStr || '';
   }
 
+  // Pin-spreading strength by zoom. Anchors match the old stepped values (z<=4, z5-6, z>=7),
+  // blended linearly in between so fractional zoom changes layout gradually.
+  const DEOVERLAP_STOPS = [
+    [4, { boxScale: 0.28, pad: 2, maxDisp: 20 }],
+    [5, { boxScale: 0.56, pad: 4, maxDisp: 44 }],
+    [6, { boxScale: 0.56, pad: 4, maxDisp: 44 }],
+    [7, { boxScale: 1.0, pad: 6, maxDisp: 120 }]
+  ];
+
+  function deoverlapParamsForZoom(zoom) {
+    const first = DEOVERLAP_STOPS[0];
+    const last = DEOVERLAP_STOPS[DEOVERLAP_STOPS.length - 1];
+    if (!Number.isFinite(zoom) || zoom <= first[0]) return { ...first[1] };
+    if (zoom >= last[0]) return { ...last[1] };
+    for (let i = 1; i < DEOVERLAP_STOPS.length; i++) {
+      const [z1, b] = DEOVERLAP_STOPS[i];
+      if (zoom <= z1) {
+        const [z0, a] = DEOVERLAP_STOPS[i - 1];
+        const t = (zoom - z0) / (z1 - z0);
+        const mix = k => a[k] + (b[k] - a[k]) * t;
+        return { boxScale: mix('boxScale'), pad: mix('pad'), maxDisp: mix('maxDisp') };
+      }
+    }
+    return { ...last[1] };
+  }
+
   function computeDeoverlappedPositions(items) {
     if (!view.map || items.length === 0) return [];
 
@@ -2665,20 +2708,9 @@
     // - Far zoom (<= 4): allow natural city overlap; only nudge coincident parks into a tight stack
     // - Mid zoom (5-6): moderate fan-out capped tightly to land
     // - Close zoom (>= 7): full separation for dense metro / Spring Training clusters
-    let boxScale = 1.0;
-    let pad = 6;
-    let maxDisp = 120;
+    // Interpolated so fractional (smooth) zoom doesn't make the layout jump at z4/z6 boundaries
+    const { boxScale, pad, maxDisp } = deoverlapParamsForZoom(zoom);
     const leaderThreshold = 2;
-
-    if (zoom <= 4) {
-      boxScale = 0.28;
-      pad = 2;
-      maxDisp = 20;
-    } else if (zoom <= 6) {
-      boxScale = 0.56;
-      pad = 4;
-      maxDisp = 44;
-    }
 
     const scale = getEffectiveMarkerScale();
     let maxDim = 24;
@@ -2732,7 +2764,7 @@
       }
     };
 
-    const ITERATIONS = zoom <= 4 ? 14 : (nodes.length > 60 ? 22 : 34);
+    const ITERATIONS = zoom <= 4.5 ? 14 : (nodes.length > 60 ? 22 : 34);
     const useGrid = nodes.length > 32;
     const cellSize = Math.max(24, maxDim + pad + 4);
 

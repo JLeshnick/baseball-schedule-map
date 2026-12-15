@@ -155,3 +155,23 @@ test('sidebar width clamps to 300–560px and never more than half the window', 
   assert.equal(clampSidebarWidth(500, 900), 450, 'half of a 900px window');
   assert.equal(clampSidebarWidth('garbage', 1600), SIDEBAR_WIDTH_DEFAULT);
 });
+
+test('smooth zoom: marker scale and pin-spreading interpolate between zoom levels (no steps)', async () => {
+  const { zoomScaleBoost } = await import('../src/map.js');
+  const { deoverlapParamsForZoom } = await import('../src/markers.js');
+  // Same anchor values as the old stepped table at integer zooms
+  assert.equal(zoomScaleBoost(4), 1.0);
+  assert.equal(zoomScaleBoost(6), 1.22);
+  assert.equal(zoomScaleBoost(12), 1.62);
+  // Halfway between z5 (1.1) and z6 (1.22)
+  assert.ok(Math.abs(zoomScaleBoost(5.5) - 1.16) < 1e-9);
+  // Monotonic and continuous: small zoom change -> small scale change
+  for (let z = 3; z < 10; z += 0.05) {
+    assert.ok(zoomScaleBoost(z + 0.05) >= zoomScaleBoost(z));
+    assert.ok(zoomScaleBoost(z + 0.05) - zoomScaleBoost(z) < 0.01);
+  }
+  assert.deepEqual(deoverlapParamsForZoom(3), { boxScale: 0.28, pad: 2, maxDisp: 20 });
+  assert.deepEqual(deoverlapParamsForZoom(8), { boxScale: 1.0, pad: 6, maxDisp: 120 });
+  const mid = deoverlapParamsForZoom(6.5);
+  assert.ok(mid.boxScale > 0.56 && mid.boxScale < 1.0);
+});

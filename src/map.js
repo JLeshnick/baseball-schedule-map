@@ -3,16 +3,27 @@ import { renderTimelineDecorations } from './scrubber.js';
 import { repositionExistingMarkers, updateOutOfViewChips, renderTravelRoutes } from './markers.js';
 import { closeDetailDrawer, closeGamesListDrawer } from './detail.js';
 
+// Marker size grows smoothly with zoom (was stepped at whole zoom levels, which made pins "pop").
+// Same anchor values as before at integer zooms: z4 = 1.0 … z9+ = 1.62.
+const ZOOM_SCALE_STOPS = [[4, 1.0], [5, 1.1], [6, 1.22], [7, 1.35], [8, 1.48], [9, 1.62]];
+
+export function zoomScaleBoost(zoom) {
+  if (!Number.isFinite(zoom)) return 1.0;
+  if (zoom <= ZOOM_SCALE_STOPS[0][0]) return ZOOM_SCALE_STOPS[0][1];
+  for (let i = 1; i < ZOOM_SCALE_STOPS.length; i++) {
+    const [z1, s1] = ZOOM_SCALE_STOPS[i];
+    if (zoom <= z1) {
+      const [z0, s0] = ZOOM_SCALE_STOPS[i - 1];
+      return s0 + ((zoom - z0) / (z1 - z0)) * (s1 - s0);
+    }
+  }
+  return ZOOM_SCALE_STOPS[ZOOM_SCALE_STOPS.length - 1][1];
+}
+
 export function getEffectiveMarkerScale() {
   const base = MARKER_SIZE_SCALES[state.markerSize] || 1.0;
   const zoom = view.map ? view.map.getZoom() : 4;
-  let zoomBoost = 1.0;
-  if (zoom >= 9) zoomBoost = 1.62;
-  else if (zoom >= 8) zoomBoost = 1.48;
-  else if (zoom >= 7) zoomBoost = 1.35;
-  else if (zoom >= 6) zoomBoost = 1.22;
-  else if (zoom >= 5) zoomBoost = 1.1;
-  return Number((base * zoomBoost).toFixed(3));
+  return Number((base * zoomScaleBoost(zoom)).toFixed(3));
 }
 
 export function applyMarkerScale() {
@@ -32,9 +43,11 @@ export function initMap() {
     zoom: isNarrow ? 3 : 4,
     minZoom: 2,
     maxZoom: 16,
-    zoomSnap: 0.5,
+    // Smooth zoom: wheel/trackpad/pinch land on any fractional level; +/- buttons still step by 0.5
+    zoomSnap: 0,
     zoomDelta: 0.5,
-    wheelPxPerZoomLevel: 120,
+    wheelPxPerZoomLevel: 90,
+    wheelDebounceTime: 20,
     zoomControl: false,
     worldCopyJump: true
   });
@@ -58,6 +71,9 @@ export function initMap() {
     updateOutOfViewChips();
   });
 
+  const mapEl = view.map.getContainer();
+  view.map.on('zoomstart', () => mapEl.classList.add('is-zooming'));
+
   let zoomRaf = null;
   view.map.on('zoom', () => {
     if (zoomRaf) return;
@@ -71,6 +87,7 @@ export function initMap() {
   });
 
   view.map.on('zoomend', () => {
+    mapEl.classList.remove('is-zooming');
     applyMarkerScale();
     updateOutOfViewChips();
     repositionExistingMarkers();

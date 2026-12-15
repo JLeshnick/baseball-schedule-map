@@ -3075,6 +3075,12 @@ footer.control-bar {
   transition: border-color var(--dur-fast) var(--ease);
 }
 
+/* While the map zooms, size follows the zoom frame-by-frame: no springy transform easing */
+.is-zooming .mlb-marker,
+.is-zooming .mlb-offday-marker {
+  transition: none;
+}
+
 .mlb-marker.is-entering {
   animation: pinBounceIn 320ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
   animation-delay: var(--enter-delay, 0ms);

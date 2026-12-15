@@ -45,6 +45,9 @@ Fixes that every visitor hits today. One commit for storage, one for NCAA venues
 
 Both are "remember what the user picked" features built on the same small prefs module, so they ship together.
 
+- [x] **2.0 Smooth map zoom** (`src/map.js`, `src/markers.js`, `styles.css`)
+  - `zoomSnap: 0` so wheel / trackpad / pinch land on any fractional level (buttons still step 0.5); faster wheel response.
+  - Marker size and pin-spreading interpolate continuously with zoom instead of stepping at whole levels; springy transform transition disabled while zooming so pins don't "pop".
 - [ ] **2.1 `src/prefs.js`**: versioned, validated `localStorage` read/write for user preferences (one key, JSON, schema version, ignore garbage).
 - [ ] **2.2 Persistent filters**: enabled leagues, selected orgs, club overrides, day/night, off-day pins, dim-unselected, travel trails. Restored on load. URLs remain date-only. "Reset filters" in Filters → More.
 - [ ] **2.3 My Team**: star a team (MLB or any loaded league) from the drawer or sidebar. On load: next/current game highlighted, map focused on it, its Home/Away strip and record shown, Calendar opens as its pocket schedule. A "My Team" chip in the header jumps to its next game; tapping again clears focus without unstarring.

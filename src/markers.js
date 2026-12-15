@@ -41,6 +41,32 @@ export function formatVenueCityLine(venue) {
   return venue.name || cityStr || '';
 }
 
+// Pin-spreading strength by zoom. Anchors match the old stepped values (z<=4, z5-6, z>=7),
+// blended linearly in between so fractional zoom changes layout gradually.
+const DEOVERLAP_STOPS = [
+  [4, { boxScale: 0.28, pad: 2, maxDisp: 20 }],
+  [5, { boxScale: 0.56, pad: 4, maxDisp: 44 }],
+  [6, { boxScale: 0.56, pad: 4, maxDisp: 44 }],
+  [7, { boxScale: 1.0, pad: 6, maxDisp: 120 }]
+];
+
+export function deoverlapParamsForZoom(zoom) {
+  const first = DEOVERLAP_STOPS[0];
+  const last = DEOVERLAP_STOPS[DEOVERLAP_STOPS.length - 1];
+  if (!Number.isFinite(zoom) || zoom <= first[0]) return { ...first[1] };
+  if (zoom >= last[0]) return { ...last[1] };
+  for (let i = 1; i < DEOVERLAP_STOPS.length; i++) {
+    const [z1, b] = DEOVERLAP_STOPS[i];
+    if (zoom <= z1) {
+      const [z0, a] = DEOVERLAP_STOPS[i - 1];
+      const t = (zoom - z0) / (z1 - z0);
+      const mix = k => a[k] + (b[k] - a[k]) * t;
+      return { boxScale: mix('boxScale'), pad: mix('pad'), maxDisp: mix('maxDisp') };
+    }
+  }
+  return { ...last[1] };
+}
+
 export function computeDeoverlappedPositions(items) {
   if (!view.map || items.length === 0) return [];
 
@@ -50,20 +76,9 @@ export function computeDeoverlappedPositions(items) {
   // - Far zoom (<= 4): allow natural city overlap; only nudge coincident parks into a tight stack
   // - Mid zoom (5-6): moderate fan-out capped tightly to land
   // - Close zoom (>= 7): full separation for dense metro / Spring Training clusters
-  let boxScale = 1.0;
-  let pad = 6;
-  let maxDisp = 120;
+  // Interpolated so fractional (smooth) zoom doesn't make the layout jump at z4/z6 boundaries
+  const { boxScale, pad, maxDisp } = deoverlapParamsForZoom(zoom);
   const leaderThreshold = 2;
-
-  if (zoom <= 4) {
-    boxScale = 0.28;
-    pad = 2;
-    maxDisp = 20;
-  } else if (zoom <= 6) {
-    boxScale = 0.56;
-    pad = 4;
-    maxDisp = 44;
-  }
 
   const scale = getEffectiveMarkerScale();
   let maxDim = 24;
@@ -117,7 +132,7 @@ export function computeDeoverlappedPositions(items) {
     }
   };
 
-  const ITERATIONS = zoom <= 4 ? 14 : (nodes.length > 60 ? 22 : 34);
+  const ITERATIONS = zoom <= 4.5 ? 14 : (nodes.length > 60 ? 22 : 34);
   const useGrid = nodes.length > 32;
   const cellSize = Math.max(24, maxDim + pad + 4);
 
