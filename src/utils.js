@@ -32,9 +32,22 @@ export function buildDateRange(startYMD, endYMD) {
   return dates;
 }
 
+const dateTimeFormatCache = new Map();
+
+/** Memoized Intl.DateTimeFormat; constructing one per call is expensive in hot loops. */
+export function getDateTimeFormat(locale, options) {
+  const key = `${locale || ''}|${JSON.stringify(options || {})}`;
+  let fmt = dateTimeFormatCache.get(key);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, options);
+    dateTimeFormatCache.set(key, fmt);
+  }
+  return fmt;
+}
+
 export function formatDisplayDate(ymd) {
   if (!ymd) return '';
-  return new Intl.DateTimeFormat(undefined, {
+  return getDateTimeFormat(undefined, {
     weekday: 'long',
     month: 'long',
     day: 'numeric',
@@ -44,7 +57,7 @@ export function formatDisplayDate(ymd) {
 
 export function formatShortDate(ymd) {
   if (!ymd) return '';
-  return new Intl.DateTimeFormat(undefined, {
+  return getDateTimeFormat(undefined, {
     month: 'short',
     day: 'numeric'
   }).format(parseYMD(ymd));
@@ -128,10 +141,10 @@ export function formatLocalFirstPitch(gameOrIso, tbaOrOpts) {
   const fmt = { hour: 'numeric', minute: '2-digit' };
   if (showZone) fmt.timeZoneName = 'short';
   try {
-    return new Intl.DateTimeFormat(undefined, tz ? { ...fmt, timeZone: tz } : fmt).format(d);
+    return getDateTimeFormat(undefined, tz ? { ...fmt, timeZone: tz } : fmt).format(d);
   } catch {
     // Unknown zone id in this browser: fall back to the viewer's zone
-    return new Intl.DateTimeFormat(undefined, fmt).format(d);
+    return getDateTimeFormat(undefined, fmt).format(d);
   }
 }
 
@@ -143,7 +156,7 @@ export function getBallparkLocalHour(game) {
   const tz = venueTimeZone(game.venue);
   if (!tz) return d.getHours();
   try {
-    const h = new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: tz }).format(d);
+    const h = getDateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: tz }).format(d);
     return Number.parseInt(h, 10) % 24;
   } catch {
     return d.getHours();
@@ -154,8 +167,23 @@ export function teamKey(sportId, teamId) {
   return `${sportId}_${teamId}`;
 }
 
+const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+
+export function isSafeHttpsUrl(url) {
+  if (!url || typeof url !== 'string') return false;
+  try {
+    return new URL(url).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function sanitizeHexColor(color, fallback = '#52525b') {
+  return HEX_COLOR_RE.test(color) ? color : fallback;
+}
+
 export function teamLogoUrl(teamId, sportId = 1, customLogo = '') {
-  if (customLogo) return customLogo;
+  if (isSafeHttpsUrl(customLogo)) return customLogo;
   const src = getLevelSource(sportId);
   return src.logoUrl ? src.logoUrl(teamId) : `https://www.mlbstatic.com/team-logos/${teamId}.svg`;
 }
@@ -169,11 +197,11 @@ export function getTeamHomepageUrl(teamId, parentOrgId) {
 }
 
 export function getTeamAccentColor(teamId, parentOrgId, customColor = '') {
-  if (customColor) return customColor;
+  if (customColor) return sanitizeHexColor(customColor);
   const direct = TEAM_BY_ID.get(teamId);
-  if (direct) return direct.color;
+  if (direct) return sanitizeHexColor(direct.color);
   const parent = parentOrgId ? TEAM_BY_ID.get(parentOrgId) : null;
-  if (parent) return parent.color;
+  if (parent) return sanitizeHexColor(parent.color);
   return '#52525b';
 }
 

@@ -272,7 +272,12 @@ export async function loadEnabledLevels({ forceRefresh = false, allowSeasonFallb
       const emptyLevels = targetLevels.filter((id, i) => Object.keys(results[i]?.gamesByDate || {}).length === 0);
       if (emptyLevels.length > 0) {
         const names = emptyLevels.map(getLevelCode).join(', ');
-        showToast(`No ${state.season} ${names} schedule available yet — try ${state.season - 1}`, 4200);
+        showToast(
+          state.season > 2005
+            ? `No ${state.season} ${names} schedule available yet — try ${state.season - 1}`
+            : `No ${state.season} ${names} schedule available yet`,
+          4200
+        );
       }
     }
 
@@ -324,10 +329,15 @@ export async function toggleLevel(sportId, explicitState) {
     showLoading(`Loading ${seasonAtStart} ${getLevelLabel(id)} schedule`);
     hideError();
     try {
-    const sched = await fetchLevelSchedule(seasonAtStart, id, { forceRefresh: false });
+      const sched = await fetchLevelSchedule(seasonAtStart, id, { forceRefresh: false });
       if (state.season !== seasonAtStart || seqAtStart !== currentLoadSeq) return;
       if (Object.keys(sched?.gamesByDate || {}).length === 0) {
-        showToast(`No ${seasonAtStart} ${getLevelLabel(id)} schedule available yet — try ${seasonAtStart - 1}`, 4200);
+        showToast(
+          seasonAtStart > 2005
+            ? `No ${seasonAtStart} ${getLevelLabel(id)} schedule available yet — try ${seasonAtStart - 1}`
+            : `No ${seasonAtStart} ${getLevelLabel(id)} schedule available yet`,
+          4200
+        );
       }
     } catch (err) {
       state.loadingLevels.delete(id);
@@ -376,7 +386,7 @@ export function rebuildActiveDateRange({ preferResetDate = false } = {}) {
   dom.rangeStartLabel.textContent = formatShortDate(first);
   dom.rangeEndLabel.textContent = formatShortDate(last);
 
-  let targetDate = null;
+  let targetDate;
   if (state.pendingUrlDate && state.activeDates.includes(state.pendingUrlDate)) {
     targetDate = state.pendingUrlDate;
   } else if (!preferResetDate && prevDate) {

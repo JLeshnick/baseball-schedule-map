@@ -42,9 +42,9 @@ export function easeZoom(current, target, dtMs) {
 /**
  * Attach to a Leaflet map. Disables Leaflet's own scrollWheelZoom.
  * @param {L.Map} map
- * @param {{ onFrame?: () => void, onSettle?: () => void }} hooks
+ * @param {{ onStart?: () => void, onFrame?: () => void, onSettle?: () => void }} hooks
  */
-export function enableSmoothWheelZoom(map, { onFrame, onSettle } = {}) {
+export function enableSmoothWheelZoom(map, { onStart, onFrame, onSettle } = {}) {
   map.scrollWheelZoom.disable();
   const container = map.getContainer();
 
@@ -54,11 +54,14 @@ export function enableSmoothWheelZoom(map, { onFrame, onSettle } = {}) {
   let lastT = 0;
   let settleTimer = null;
   let active = false;
+  let applying = false;  // true while we call setZoomAround ourselves
 
   const stop = () => {
     if (raf) cancelAnimationFrame(raf);
     raf = null;
     target = null;
+    clearTimeout(settleTimer);
+    settleTimer = null;
     if (active) {
       active = false;
       container.classList.remove('is-zooming');
@@ -74,8 +77,14 @@ export function enableSmoothWheelZoom(map, { onFrame, onSettle } = {}) {
     const cur = map.getZoom();
     const next = easeZoom(cur, target, Math.min(dt, 50));
     if (next !== cur) {
-      // setZoomAround keeps the point under the cursor fixed; no Leaflet animation
-      map.setZoomAround(anchor, next, { animate: false });
+      // setZoomAround keeps the point under the cursor fixed; no Leaflet animation.
+      // Leaflet still fires zoomstart/zoom/zoomend/moveend on every frame.
+      applying = true;
+      try {
+        map.setZoomAround(anchor, next, { animate: false });
+      } finally {
+        applying = false;
+      }
       onFrame?.();
     }
     if (next === target) {
@@ -104,6 +113,7 @@ export function enableSmoothWheelZoom(map, { onFrame, onSettle } = {}) {
     if (!active) {
       active = true;
       container.classList.add('is-zooming');
+      onStart?.();
     }
     clearTimeout(settleTimer);
     if (!raf) {
@@ -114,4 +124,8 @@ export function enableSmoothWheelZoom(map, { onFrame, onSettle } = {}) {
 
   // Dragging the map ends a wheel zoom in progress
   map.on('dragstart', stop);
+  // +/- buttons, flyTo, and other zooms should cancel an in-flight wheel ease
+  map.on('zoomstart', () => {
+    if (active && !applying) stop();
+  });
 }

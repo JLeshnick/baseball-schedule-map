@@ -288,7 +288,7 @@ export function renderFullSeasonSingleTeamRoute(teamKey) {
     const games = sched.gamesByDate?.[d] || [];
     for (const g of games) {
       if (!state.includeFullCalendar && !REGULAR_GAME_TYPES.has(g.gt)) continue;
-      if (isPostponedOrCancelled(g)) continue;
+      if (isPostponedOrCancelled(g) || isUnplacedGame(g)) continue;
       if (g.away.id !== teamId && g.home.id !== teamId) continue;
 
       const last = stops[stops.length - 1];
@@ -396,7 +396,7 @@ export function renderTravelRoutes() {
       const games = sched.gamesByDate?.[d] || [];
       for (const g of games) {
         if (!state.includeFullCalendar && !REGULAR_GAME_TYPES.has(g.gt)) continue;
-        if (isPostponedOrCancelled(g)) continue;
+        if (isPostponedOrCancelled(g) || isUnplacedGame(g)) continue;
 
         for (const side of [g.away, g.home]) {
           if (!isTeamSelected(side.id, g.sp, side.parentOrgId)) continue;
@@ -490,8 +490,10 @@ export function renderCurrentDate() {
     state.currentRenderedVenues = [];
     state.currentUnplacedGames = [];
     state.lastRenderPayload = [];
-    renderTravelRoutes();
-    renderMapMarkers([], { animate: false });
+    if (state.viewMode === 'map') {
+      renderTravelRoutes();
+      renderMapMarkers([], { animate: false });
+    }
     closeDetailDrawer();
     if (dom.gamesListDrawer && !dom.gamesListDrawer.classList.contains('hidden')) {
       renderGamesListContent();
@@ -577,7 +579,7 @@ export function renderCurrentDate() {
       ? ` · ${Array.from(state.enabledLevels).map(getLevelCode).join(', ')}`
       : '');
 
-  let countText = '';
+  let countText;
   if (totalCount === 0) {
     countText = '0 games';
   } else if (allUnfiltered) {
@@ -761,9 +763,12 @@ export function renderCurrentDate() {
   }
 
   state.lastRenderPayload = markerSpecs;
-  renderTravelRoutes();
-  const shouldAnimate = !state.isScrubbing && !(state.isPlaying && state.playSpeed > 1);
-  renderMapMarkers(markerSpecs, { animate: shouldAnimate });
+  const mapVisible = state.viewMode === 'map';
+  if (mapVisible) {
+    renderTravelRoutes();
+    const shouldAnimate = !state.isScrubbing && !(state.isPlaying && state.playSpeed > 1);
+    renderMapMarkers(markerSpecs, { animate: shouldAnimate });
+  }
 
   if (state.activeVenueKey) {
     if (activeDrawerGroup) renderDetailDrawerContent(activeDrawerGroup);
@@ -779,7 +784,7 @@ export function renderCurrentDate() {
     renderCalendarView();
   }
 
-  updateOutOfViewChips();
+  if (mapVisible) updateOutOfViewChips();
   scheduleUrlSync();
   savePrefs(state); // every filter change ends in a render, so this is the single persistence point
 }
@@ -857,9 +862,10 @@ export function repositionExistingMarkers() {
 }
 
 function wireMarkerInteractions(marker, group, ariaLabel) {
+  marker._group = group;
   marker.on('click', e => {
     L.DomEvent.stopPropagation(e);
-    openDetailDrawer(group);
+    openDetailDrawer(marker._group);
   });
 
   marker.addTo(view.markerLayer);
@@ -870,7 +876,7 @@ function wireMarkerInteractions(marker, group, ariaLabel) {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       e.stopPropagation();
-      openDetailDrawer(group);
+      openDetailDrawer(marker._group);
     }
   });
 }
@@ -942,6 +948,7 @@ export function renderMapMarkers(markerSpecs, { animate = true } = {}) {
       const zOffset = isSelected ? 500 : -200;
 
       if (existing && existing.sig === sig) {
+        existing.marker._group = offGroup;
         existing.marker.setLatLng([pos.lat, pos.lng]);
         existing.marker.setZIndexOffset(zOffset);
         view.activeMarkerRecords.push({
@@ -1024,6 +1031,7 @@ export function renderMapMarkers(markerSpecs, { animate = true } = {}) {
     }
 
     if (existing && existing.sig === sig) {
+      existing.marker._group = grp;
       existing.marker.setLatLng([pos.lat, pos.lng]);
       existing.marker.setZIndexOffset(zOffset);
       view.activeMarkerRecords.push({

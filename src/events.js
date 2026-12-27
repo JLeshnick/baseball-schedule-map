@@ -215,8 +215,9 @@ export function bindEvents() {
       try {
         await navigator.share({ title: document.title, url });
         return;
-      } catch {
-        // Fallback to clipboard if user cancels or share fails
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+        // Fallback to clipboard if share fails
       }
     }
     try {

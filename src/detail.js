@@ -1,6 +1,6 @@
 import { state, dom, view } from './state.js';
 import { LEVELS, TEAM_BY_ID, getLevelSource } from './teams.js';
-import { formatDisplayDate, formatShortDate, formatLocalFirstPitch, getTodayYMD, formatYMD, parseYMD, getLevelCode, getLevelLabel, getTeamHomepageUrl, getTeamAccentColor, getTeamHomeAwayColors, html, raw, setHtml } from './utils.js';
+import { formatDisplayDate, formatShortDate, formatLocalFirstPitch, getTodayYMD, formatYMD, parseYMD, getLevelCode, getLevelLabel, getTeamHomepageUrl, getTeamAccentColor, getTeamHomeAwayColors, getDateTimeFormat, html, raw, setHtml } from './utils.js';
 import { getCachedGameDetail, fetchGameDetails, cacheKey } from './api.js';
 import { renderTimelineDecorations, setDateByYMD, getSingleFocusedTeam } from './scrubber.js';
 import { getVisibleGamesForDate, isGameMatchingFilter, isPostponedOrCancelled, isSuspendedGame, isDelayedGame, isLiveGame, isFinalGame, isNeutralSiteGame, isUnplacedGame, gameTypeLabel } from './schedule.js';
@@ -338,6 +338,11 @@ export function renderDetailDrawerContent(group) {
       const next = state.fullSeasonRouteTeamKey === key ? '' : key;
       state.fullSeasonRouteTeamKey = next;
       if (dom.selectFullSeasonRoute) dom.selectFullSeasonRoute.value = next;
+      document.querySelectorAll('.team-trace-btn[data-trace-key]').forEach(traceBtn => {
+        const active = state.fullSeasonRouteTeamKey === traceBtn.dataset.traceKey;
+        traceBtn.classList.toggle('is-active', active);
+        traceBtn.setAttribute('aria-pressed', String(active));
+      });
       renderTimelineDecorations();
       renderCurrentDate();
     });
@@ -471,12 +476,6 @@ export function renderGamesListContent() {
       if (state.viewMode !== 'map') {
         setViewMode('map');
       }
-      if (view.map && grp.venue?.lat != null && grp.venue?.lng != null) {
-        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const targetZoom = Math.max(view.map.getZoom(), 6);
-        if (reduced) view.map.setView([grp.venue.lat, grp.venue.lng], targetZoom, { animate: false });
-        else view.map.flyTo([grp.venue.lat, grp.venue.lng], targetZoom, { duration: 0.55 });
-      }
       openDetailDrawer(grp);
     });
   });
@@ -485,6 +484,10 @@ export function renderGamesListContent() {
     dom.btnGamesOpenMap.classList.toggle('hidden', state.viewMode === 'map');
   }
 }
+
+const TABLE_CHEVRON_SVG = raw(
+  `<svg class="collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>`
+);
 
 // --------------------------------------------------------------------------
 // 8c. Full-Stage Schedule Table View (Grouped by Day & League)
@@ -520,6 +523,7 @@ export function setViewMode(mode) {
     syncCalendarMonthToSelected();
     renderCalendarView();
   } else if (view.map) {
+    renderCurrentDate();
     setTimeout(() => view.map.invalidateSize({ pan: false }), 60);
   }
 }
@@ -661,13 +665,10 @@ export function renderScheduleTableView() {
       const sortedLevels = Array.from(byLevel.entries()).sort(
         ([a], [b]) => (levelOrder.get(a) ?? 99) - (levelOrder.get(b) ?? 99)
       );
-      const tableChevronSvg = raw(
-        `<svg class="collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>`
-      );
       dayContent = sortedLevels.map(([sp, list]) => html`
         <details class="table-league-group" open>
           <summary class="table-league-header">
-            ${tableChevronSvg}
+            ${TABLE_CHEVRON_SVG}
             <span class="detail-badge badge-level">${getLevelCode(sp)}</span>
             <span class="table-league-name">${getLevelLabel(sp)}</span>
             <span class="table-league-count">${list.length}</span>
@@ -679,15 +680,11 @@ export function renderScheduleTableView() {
       dayContent = html`<div class="table-rows">${renderRows(slice)}</div>`;
     }
 
-    const dayChevronSvg = raw(
-      `<svg class="collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>`
-    );
-
     dayBlocks.push(html`
       <details class="table-day-group" open>
         <summary class="table-day-header">
           <span class="table-day-title">
-            ${dayChevronSvg}
+            ${TABLE_CHEVRON_SVG}
             <span>${displayDate}</span>
           </span>
           <span class="table-day-count">${matching.length} ${matching.length === 1 ? 'game' : 'games'}</span>
@@ -750,13 +747,14 @@ export function renderScheduleTableView() {
         setDateByYMD(targetDate);
       }
       const grp = venueKey ? state.currentRenderedVenues.find(v => v.key === venueKey) : null;
-      if (view.map && Number.isFinite(lat) && Number.isFinite(lng)) {
+      if (grp) {
+        openDetailDrawer(grp);
+      } else if (view.map && Number.isFinite(lat) && Number.isFinite(lng)) {
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const targetZoom = Math.max(view.map.getZoom(), 6);
         if (reduced) view.map.setView([lat, lng], targetZoom, { animate: false });
         else view.map.flyTo([lat, lng], targetZoom, { duration: 0.55 });
       }
-      if (grp) openDetailDrawer(grp);
     });
   });
 }
@@ -764,6 +762,8 @@ export function renderScheduleTableView() {
 // --------------------------------------------------------------------------
 // 8d. Full-Stage Month Calendar View (Single-Team Pocket Schedule + Multi-League Overview)
 // --------------------------------------------------------------------------
+let calendarAnchoredSeason = null;
+
 export function syncCalendarMonthToSelected() {
   if (state.selectedDate) {
     const d = parseYMD(state.selectedDate);
@@ -798,10 +798,14 @@ export function renderCalendarView() {
     syncCalendarMonthToSelected();
   }
 
-  // Keep calendar anchored to the selected season if user switched seasons
+  // Re-anchor after a season switch. Keep the adjacent-year guard so stepping
+  // from December into January (or the reverse) does not snap back.
   if (state.selectedDate) {
     const selYear = Number(state.selectedDate.slice(0, 4));
-    if (Math.abs(state.calendarYear - selYear) > 1) {
+    if (calendarAnchoredSeason !== state.season) {
+      syncCalendarMonthToSelected();
+      calendarAnchoredSeason = state.season;
+    } else if (Math.abs(state.calendarYear - selYear) > 1) {
       syncCalendarMonthToSelected();
     }
   }
@@ -809,7 +813,7 @@ export function renderCalendarView() {
   const year = state.calendarYear;
   const month = state.calendarMonth;
   const monthStart = new Date(year, month, 1, 12);
-  const monthLabel = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(monthStart);
+  const monthLabel = getDateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(monthStart);
 
   if (dom.calendarMonthTitle) dom.calendarMonthTitle.textContent = monthLabel;
 
@@ -822,7 +826,7 @@ export function renderCalendarView() {
       if (!seen.has(ym)) {
         seen.add(ym);
         const [y, m] = ym.split('-').map(Number);
-        const shortM = new Intl.DateTimeFormat(undefined, { month: 'short' }).format(new Date(y, m - 1, 1, 12));
+        const shortM = getDateTimeFormat(undefined, { month: 'short' }).format(new Date(y, m - 1, 1, 12));
         monthKeys.push({ y, m: m - 1, label: shortM });
       }
     }

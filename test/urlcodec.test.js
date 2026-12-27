@@ -20,6 +20,7 @@ test('malformed, unknown, or legacy verbose params are ignored', () => {
     '?season=2025&date=2026-13-45&levels=1,23&orgs=147&milb=552:1&venue=v-1&map=40,-74,5&full=1'
   );
   assert.deepEqual(d, {});
+  assert.deepEqual(decodeUrlState('?date=2026-02-31'), {});
 });
 
 test('applyUrlState resets date on popstate back to root', () => {

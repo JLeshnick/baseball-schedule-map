@@ -82,7 +82,7 @@ export const state = {
 
   // Organization & MiLB team filtering
   selectedOrgs: new Set(MLB_TEAMS.map(t => t.id)),
-  milbOverrides: new Map(),            // teamId -> boolean (explicit overrides from MiLB clubs tab)
+  milbOverrides: new Map(),            // `${sportId}_${teamId}` -> boolean (explicit overrides from clubs tab)
   sidebarMainTab: 'teams',             // 'teams' | 'appearance' | 'more'
   sidebarTab: 'orgs',                  // 'orgs' | 'milb'
   sidebarClubLevelFilter: 'all',       // 'all' | sportId

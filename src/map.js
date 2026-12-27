@@ -67,17 +67,25 @@ export function initMap() {
     closeDetailDrawer();
     closeGamesListDrawer();
   });
+  // Leaflet fires zoom/zoomend/moveend on every setZoomAround frame during smooth
+  // wheel zoom. Skip the heavy listeners then; onFrame/onSettle own that work.
+  let wheelZoomActive = false;
+
   view.map.on('moveend', () => {
+    if (wheelZoomActive) return;
     updateOutOfViewChips();
   });
 
   const mapEl = view.map.getContainer();
   view.map.on('zoomstart', () => mapEl.classList.add('is-zooming'));
 
-  // Wheel zoom changes zoom every frame without zoomstart/zoomend pairs, so it drives the
-  // same marker updates directly: live scale each frame, full re-layout once it settles.
+  // Wheel zoom changes zoom every frame; it drives the same marker updates
+  // directly: live scale each frame, full re-layout once it settles.
   let wheelLayoutRaf = null;
   enableSmoothWheelZoom(view.map, {
+    onStart: () => {
+      wheelZoomActive = true;
+    },
     onFrame: () => {
       applyMarkerScale();
       if (view.activeMarkerRecords.length <= 50 && !wheelLayoutRaf) {
@@ -88,6 +96,7 @@ export function initMap() {
       }
     },
     onSettle: () => {
+      wheelZoomActive = false;
       applyMarkerScale();
       updateOutOfViewChips();
       repositionExistingMarkers();
@@ -96,6 +105,7 @@ export function initMap() {
 
   let zoomRaf = null;
   view.map.on('zoom', () => {
+    if (wheelZoomActive) return;
     if (zoomRaf) return;
     zoomRaf = requestAnimationFrame(() => {
       zoomRaf = null;
@@ -107,6 +117,7 @@ export function initMap() {
   });
 
   view.map.on('zoomend', () => {
+    if (wheelZoomActive) return;
     mapEl.classList.remove('is-zooming');
     applyMarkerScale();
     updateOutOfViewChips();

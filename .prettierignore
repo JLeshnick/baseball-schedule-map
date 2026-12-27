@@ -1,4 +1,8 @@
 node_modules
+_site
 package-lock.json
 .legacy-app.js.bak
 fonts
+app.js
+assets/vendor
+data

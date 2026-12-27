@@ -6,7 +6,7 @@ import { setDateByYMD } from './scrubber.js';
 import { openDetailDrawer, setViewMode } from './detail.js';
 import { html, setHtml } from './utils.js';
 import { applyUrlState } from './url.js';
-import { bindKeyboardShortcuts, SHORTCUTS, updateStaleBanner, initFloatingTooltips, maybeShowWelcomeOnFirstVisit, loadAppVersion } from './ui.js';
+import { bindKeyboardShortcuts, SHORTCUTS, updateStaleBanner, initFloatingTooltips, maybeShowWelcomeOnFirstVisit, loadAppVersion, showError } from './ui.js';
 import { bindDrawerSwipe } from './detail.js';
 import { startLiveRefresh, purgeLegacyLocalStorageCache } from './api.js';
 import { loadEnabledLevels } from './schedule.js';
@@ -137,8 +137,6 @@ export function cacheDomReferences() {
   dom.statusStale = document.getElementById('status-stale');
   dom.btnRetryStale = document.getElementById('btn-retry-stale');
   dom.srAnnouncer = document.getElementById('sr-announcer');
-  dom.shortcutsDialog = document.getElementById('shortcuts-dialog');
-  dom.shortcutsList = document.getElementById('shortcuts-list');
   dom.btnShortcuts = document.getElementById('btn-shortcuts');
   dom.welcomeDialog = document.getElementById('welcome-dialog');
   dom.btnHelpGuide = document.getElementById('btn-help-guide');
@@ -163,7 +161,6 @@ function installLogoFallback() {
 
 function renderShortcutsList() {
   const markup = html`${SHORTCUTS.map(s => html`<div><dt><kbd>${s.keys}</kbd></dt><dd>${s.label}</dd></div>`)}`;
-  if (dom.shortcutsList) setHtml(dom.shortcutsList, markup);
   if (dom.welcomeShortcutsList) setHtml(dom.welcomeShortcutsList, markup);
 }
 
@@ -219,6 +216,9 @@ export function init() {
       renderMyTeamChip(); // team names/logos for non-MLB clubs arrive with their schedule
       updateStaleBanner();
       startLiveRefresh();
+    })
+    .catch(err => {
+      showError(`Could not load ${state.season} schedule (${err?.message || err})`);
     });
   registerServiceWorker();
   loadAppVersion();

@@ -1,7 +1,7 @@
 {
   "name": "Baseball Schedule Map",
   "short_name": "Ballpark Map",
-  "description": "See where MLB and MiLB teams play on any date of the season.",
+  "description": "See where MLB, MiLB, NCAA D1, LMB, WBC, and AFL teams play on any date of the season.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

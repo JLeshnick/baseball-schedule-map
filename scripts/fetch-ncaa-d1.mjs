@@ -10,13 +10,14 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const root = path.resolve(import.meta.dirname, '..');
 const venuesPath = path.join(root, 'data', 'venues', 'ncaa_d1.json');
 const venuesByTeamId = JSON.parse(fs.readFileSync(venuesPath, 'utf8'));
 
 // Stadium-name index (for tournament / neutral games where ESPN names the host park)
-const normName = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
+const normName = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
 const venueByStadiumName = new Map();
 for (const [teamId, v] of Object.entries(venuesByTeamId)) {
   const key = normName(v.name);
@@ -45,11 +46,31 @@ const season = Number(getArg('--season', String(new Date().getFullYear())));
 const rolling = args.includes('--rolling');
 const outPath = path.join(root, 'data', `${season}_ncaa_d1.json`);
 
-function formatYMD(d) {
+export function formatYMD(d) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+export function ncaaSeasonBounds(season) {
+  return { startYMD: `${season}-02-13`, endYMD: `${season}-06-25` };
+}
+
+/**
+ * Yesterday..+14 days, clamped to the NCAA season window.
+ * Returns null when the rolling window does not intersect the season.
+ */
+export function rollingWindowForSeason(season, now = new Date()) {
+  const { startYMD: seasonStart, endYMD: seasonEnd } = ncaaSeasonBounds(season);
+  const s = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12);
+  const e = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 14, 12);
+  let startYMD = formatYMD(s);
+  let endYMD = formatYMD(e);
+  if (endYMD < seasonStart || startYMD > seasonEnd) return null;
+  if (startYMD < seasonStart) startYMD = seasonStart;
+  if (endYMD > seasonEnd) endYMD = seasonEnd;
+  return { startYMD, endYMD };
 }
 
 function buildDateRange(startYMD, endYMD) {
@@ -65,10 +86,24 @@ function buildDateRange(startYMD, endYMD) {
   return dates;
 }
 
-async function fetchJson(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
-  return res.json();
+async function fetchJson(url, { retries = 2, timeoutMs = 20000 } = {}) {
+  let lastErr;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+      if (res.ok) return res.json();
+      lastErr = Object.assign(new Error(`HTTP ${res.status} for ${url}`), { status: res.status });
+      const permanent = res.status >= 400 && res.status < 500 && res.status !== 429;
+      if (permanent) throw lastErr;
+    } catch (err) {
+      lastErr = err.name === 'TimeoutError' || err.name === 'AbortError'
+        ? new Error(`request timed out for ${url}`)
+        : err;
+      if (lastErr.status >= 400 && lastErr.status < 500 && lastErr.status !== 429) throw lastErr;
+    }
+    if (attempt < retries) await new Promise(r => setTimeout(r, 600 * 2 ** attempt));
+  }
+  throw lastErr;
 }
 
 function mapStatus(st) {
@@ -98,17 +133,20 @@ async function main() {
     });
   }
 
-  let startYMD = `${season}-02-13`;
-  let endYMD = `${season}-06-25`;
+  const bounds = ncaaSeasonBounds(season);
+  let startYMD = bounds.startYMD;
+  let endYMD = bounds.endYMD;
   let existing = { gamesByDate: {}, teams: {}, homeVenues: {} };
 
   if (rolling && fs.existsSync(outPath)) {
+    const window = rollingWindowForSeason(season);
+    if (!window) {
+      console.log(`Rolling window does not intersect the ${season} NCAA season (${bounds.startYMD}..${bounds.endYMD}); leaving ${outPath} unchanged.`);
+      return;
+    }
     existing = JSON.parse(fs.readFileSync(outPath, 'utf8'));
-    const now = new Date();
-    const s = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12);
-    const e = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 14, 12);
-    startYMD = formatYMD(s);
-    endYMD = formatYMD(e);
+    startYMD = window.startYMD;
+    endYMD = window.endYMD;
   }
 
   const dates = buildDateRange(startYMD, endYMD);
@@ -305,7 +343,10 @@ async function main() {
   }
 }
 
-main().catch(err => {
-  console.error(err);
-  process.exit(1);
-});
+const isDirectRun = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+if (isDirectRun) {
+  main().catch(err => {
+    console.error(err);
+    process.exit(1);
+  });
+}

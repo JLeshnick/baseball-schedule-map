@@ -17,6 +17,12 @@ test('every precached file exists', () => {
   for (const p of listed) assert.ok(fs.existsSync(path.join(root, p)), `${p} missing`);
 });
 
+test('service worker precaches the maskable icon and Leaflet marker images', () => {
+  assert.match(sw, /icon-maskable-512\.png/);
+  assert.match(sw, /leaflet\/images\/marker-icon\.png/);
+  assert.match(sw, /CACHE_VERSION = 'v8'/);
+});
+
 test('index.html references only files that exist', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   for (const m of html.matchAll(/(?:href|src)="(\.\/[^"]+)"/g)) {
