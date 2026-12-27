@@ -378,6 +378,16 @@ export async function normalizeSchedulePayload(season, sportId, rawJson) {
 }
 
 const gameDetailCache = new Map();
+const GAME_DETAIL_CACHE_MAX = 200;
+
+function rememberGameDetail(pk, entry) {
+  if (gameDetailCache.has(pk)) gameDetailCache.delete(pk);
+  gameDetailCache.set(pk, entry);
+  while (gameDetailCache.size > GAME_DETAIL_CACHE_MAX) {
+    const oldest = gameDetailCache.keys().next().value;
+    gameDetailCache.delete(oldest);
+  }
+}
 
 export function getCachedGameDetail(pk) {
   return gameDetailCache.get(pk)?.data || null;
@@ -422,7 +432,7 @@ export async function fetchGameDetails(gamePks) {
           save: g.decisions.save?.fullName || ''
         } : null
       };
-      gameDetailCache.set(g.gamePk, {
+      rememberGameDetail(g.gamePk, {
         fetchedAt: Date.now(),
         isFinal: g.status?.abstractGameState === 'Final',
         data: detail
@@ -494,6 +504,8 @@ async function patchCurrentWindow(season, sportId, cached) {
   return spliceScheduleRange(cached, fresh, startYMD, endYMD);
 }
 
+const fetchGeneration = new Map(); // `${season}_${sportId}` -> latest fetch id
+
 export async function fetchLevelSchedule(season, sportId, { forceRefresh = false } = {}) {
   const key = cacheKey(season, sportId);
   const src = getLevelSource(sportId);
@@ -506,6 +518,9 @@ export async function fetchLevelSchedule(season, sportId, { forceRefresh = false
     return state.pendingFetches.get(key);
   }
 
+  const generation = (fetchGeneration.get(key) || 0) + 1;
+  fetchGeneration.set(key, generation);
+
   const promise = (async () => {
     if (!forceRefresh && src.usePersistentCache) {
       const cached = await readCachedSchedule(season, sportId);
@@ -514,12 +529,17 @@ export async function fetchLevelSchedule(season, sportId, { forceRefresh = false
         if (needsWindowPatch(cached)) {
           try {
             result = await patchCurrentWindow(season, sportId, cached);
-            writeCachedSchedule(season, sportId, result);
+            if (fetchGeneration.get(key) === generation) writeCachedSchedule(season, sportId, result);
           } catch {
             // Offline: the cached season is still within its full-refresh TTL, so use it as-is
           }
         }
-        state.levelCache.set(key, result);
+        if (fetchGeneration.get(key) === generation) state.levelCache.set(key, result);
+        if (fetchGeneration.get(key) !== generation) {
+          const newer = state.pendingFetches.get(key);
+          if (newer && newer !== promise) return newer;
+          return state.levelCache.get(key) || result;
+        }
         return result;
       }
     }
@@ -542,7 +562,7 @@ export async function fetchLevelSchedule(season, sportId, { forceRefresh = false
           v: SCHEDULE_CACHE_VERSION,
           season,
           sportId,
-          fetchedAt: Date.now(),
+          fetchedAt: Number.isFinite(json?.fetchedAt) ? json.fetchedAt : Date.now(),
           gamesByDate: json?.gamesByDate || {},
           teams: json?.teams || {},
           homeVenues: json?.homeVenues || {}
@@ -552,19 +572,28 @@ export async function fetchLevelSchedule(season, sportId, { forceRefresh = false
         normalized = await normalizeSchedulePayload(season, sportId, json);
       }
 
-      state.levelCache.set(key, normalized);
-      if (src.usePersistentCache) {
-        writeCachedSchedule(season, sportId, normalized);
+      if (fetchGeneration.get(key) === generation) {
+        state.levelCache.set(key, normalized);
+        if (src.usePersistentCache) {
+          writeCachedSchedule(season, sportId, normalized);
+        }
+        state.lastUpdatedAt = normalized.fetchedAt;
       }
-      state.lastUpdatedAt = normalized.fetchedAt;
+      if (fetchGeneration.get(key) !== generation) {
+        const newer = state.pendingFetches.get(key);
+        if (newer && newer !== promise) return newer;
+        return state.levelCache.get(key) || normalized;
+      }
       return normalized;
     } catch (err) {
       // Offline / API down: fall back to whatever we saved last time, however old.
       const stale = (src.usePersistentCache ? await readCachedSchedule(season, sportId, { allowStale: true }) : null) ||
         state.levelCache.get(key);
       if (stale) {
-        state.levelCache.set(key, stale);
-        state.usingStaleData = true;
+        if (fetchGeneration.get(key) === generation) {
+          state.levelCache.set(key, stale);
+          state.usingStaleData = true;
+        }
         return stale;
       }
       throw err;
@@ -575,7 +604,7 @@ export async function fetchLevelSchedule(season, sportId, { forceRefresh = false
   try {
     return await promise;
   } finally {
-    state.pendingFetches.delete(key);
+    if (state.pendingFetches.get(key) === promise) state.pendingFetches.delete(key);
   }
 }
 
@@ -622,13 +651,21 @@ export function shouldLiveRefresh() {
 
 export async function liveRefreshTick({ force = false } = {}) {
   if (inFlight || document.hidden) return;
-  if (!force && !shouldLiveRefresh()) return;
+  if (!state.selectedDate || state.isPlaying) return;
+  if (force) {
+    if (state.selectedDate !== getTodayYMD()) return;
+  } else if (!shouldLiveRefresh()) {
+    return;
+  }
   inFlight = true;
   try {
     const ymd = state.selectedDate;
     const season = state.season;
-    await Promise.all(Array.from(state.enabledLevels).map(id => refreshScheduleDate(season, id, ymd)));
-    if (state.selectedDate === ymd && state.season === season) {
+    const results = await Promise.allSettled(
+      Array.from(state.enabledLevels).map(id => refreshScheduleDate(season, id, ymd))
+    );
+    const anyOk = results.some(r => r.status === 'fulfilled');
+    if (anyOk && state.selectedDate === ymd && state.season === season) {
       state.usingStaleData = false;
       renderCurrentDate();
       refreshActiveDrawerDetails();
@@ -646,6 +683,7 @@ function onVisibilityChange() {
 }
 
 function onOnline() {
+  if (!state.selectedDate || state.isPlaying) return;
   liveRefreshTick({ force: true });
 }
 

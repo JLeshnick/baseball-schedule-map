@@ -3,6 +3,7 @@ import { setDateByIndex, setDateByYMD, stopTimelapse, toggleTimelapse, jumpToNex
 import { pickDefaultDate } from './schedule.js';
 import { closeDetailDrawer, closeGamesListDrawer } from './detail.js';
 import { setSidebarOpen } from './sidebar.js';
+import { getDateTimeFormat } from './utils.js';
 
 // --------------------------------------------------------------------------
 // 11. Status Banner Helpers
@@ -98,21 +99,6 @@ function isNativeControlForKey(el, key) {
   return false;
 }
 
-export function openShortcutsHelp() {
-  if (!dom.shortcutsDialog) return;
-  if (typeof dom.shortcutsDialog.showModal === 'function') {
-    if (!dom.shortcutsDialog.open) dom.shortcutsDialog.showModal();
-  } else {
-    dom.shortcutsDialog.setAttribute('open', '');
-  }
-}
-
-export function closeShortcutsHelp() {
-  if (!dom.shortcutsDialog) return;
-  if (typeof dom.shortcutsDialog.close === 'function') dom.shortcutsDialog.close();
-  else dom.shortcutsDialog.removeAttribute('open');
-}
-
 export function setWelcomeTab(tab = 'guide') {
   const isGuide = tab !== 'shortcuts';
   dom.welcomeTabGuide?.classList.toggle('active', isGuide);
@@ -157,7 +143,7 @@ export function bindKeyboardShortcuts() {
 
     // Escape works everywhere (dialogs close themselves natively)
     if (e.key === 'Escape') {
-      if (dom.shortcutsDialog?.open || dom.welcomeDialog?.open) return;
+      if (dom.welcomeDialog?.open) return;
       if (state.activeVenueKey) {
         closeDetailDrawer();
         e.preventDefault();
@@ -182,7 +168,7 @@ export function bindKeyboardShortcuts() {
       return;
     }
 
-    if (dom.shortcutsDialog?.open || dom.welcomeDialog?.open) return;
+    if (dom.welcomeDialog?.open) return;
     if (isNativeControlForKey(e.target, e.key)) return;
 
     switch (e.key) {
@@ -314,7 +300,7 @@ export function formatVersionLabel(info, locale) {
   if (when && info.commit) {
     const d = new Date(when);
     if (!Number.isNaN(d.getTime())) {
-      parts.push(new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(d));
+      parts.push(getDateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(d));
     }
   }
   return parts.join(' · ');

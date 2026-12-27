@@ -306,8 +306,8 @@ async function main() {
     }
     const stadium = p.stadiumTitle ? linkedPages.get(p.stadiumTitle) : null;
     const uni = p.uniTitle ? linkedPages.get(p.uniTitle) : null;
-    let coords = null;
-    let src = '';
+    let coords;
+    let src;
     if (inUSBounds(stadium?.coords)) {
       coords = stadium.coords;
       src = 'wikipedia-stadium';

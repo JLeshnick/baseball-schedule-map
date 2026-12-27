@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 
 const root = path.resolve(import.meta.dirname, '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -20,8 +20,8 @@ const committedFallback = process.argv.includes('--committed');
 let sha = committedFallback ? '' : process.env.GITHUB_SHA || '';
 let committedAt = '';
 try {
-  if (!sha && !committedFallback) sha = execSync('git rev-parse HEAD', { cwd: root }).toString().trim();
-  if (sha) committedAt = execSync(`git show -s --format=%cI ${sha}`, { cwd: root }).toString().trim();
+  if (!sha && !committedFallback) sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root }).toString().trim();
+  if (sha) committedAt = execFileSync('git', ['show', '-s', '--format=%cI', sha], { cwd: root }).toString().trim();
 } catch {
   // Not a git checkout: leave blank
 }

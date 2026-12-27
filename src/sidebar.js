@@ -341,7 +341,6 @@ export function setSidebarTab(tab) {
   dom.orgQuickActions.classList.toggle('hidden', !isOrgs);
   dom.milbQuickActions.classList.toggle('hidden', isOrgs);
 
-  bindTraceButtons(dom.sidebarMilbList);
   applySidebarSearch();
 }
 

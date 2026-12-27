@@ -155,7 +155,9 @@ export async function jumpToMyTeam() {
   // your team's game steps forward to the following game; after the last game it wraps to the next.
   const today = getTodayYMD();
   const viewed = state.selectedDate || today;
-  const onTeamGameNow = (sched.gamesByDate[viewed] || []).some(g => g.home.id === t.teamId || g.away.id === t.teamId);
+  const onTeamGameNow = (sched.gamesByDate[viewed] || []).some(g =>
+    (g.home.id === t.teamId || g.away.id === t.teamId) && !isPostponedOrCancelled(g)
+  );
   let from = viewed > today ? viewed : today;
   if (onTeamGameNow && viewed >= today && state.activeVenueKey) from = addDay(viewed);
   let target = findTeamGameDate(sched.gamesByDate, t.teamId, from, { includeAllTypes: state.includeFullCalendar });
@@ -179,9 +181,12 @@ export async function jumpToMyTeam() {
     const g = (sched.gamesByDate[target] || []).find(x => x.home.id === t.teamId || x.away.id === t.teamId);
     if (g && isUnplacedGame(g)) {
       showToast(`${getMyTeamInfo()?.name}: ${g.venue.name} (neutral site, location unknown)`, 3600);
-    } else if (g && view.map) {
+    } else if (g && view.map && Number.isFinite(g.venue?.lat) && Number.isFinite(g.venue?.lng)) {
       // Team is filtered out today: still show where they play
-      view.map.flyTo([g.venue.lat, g.venue.lng], Math.max(view.map.getZoom(), 6), { duration: 0.6 });
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const targetZoom = Math.max(view.map.getZoom(), 6);
+      if (reduced) view.map.setView([g.venue.lat, g.venue.lng], targetZoom, { animate: false });
+      else view.map.flyTo([g.venue.lat, g.venue.lng], targetZoom, { duration: 0.6 });
       showToast('Your team is hidden by the current filters', 2800);
     }
   }

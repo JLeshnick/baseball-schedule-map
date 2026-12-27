@@ -1,4 +1,5 @@
 import { state, getInitialSeason } from './state.js';
+import { formatYMD, parseYMD } from './utils.js';
 
 // Pure (DOM-free) encode/decode of the shareable URL state. Unit-tested in test/urlcodec.test.js.
 // Kept intentionally clean and friendly: just the root URL or ?date=YYYY-MM-DD.
@@ -14,9 +15,9 @@ export function decodeUrlState(search) {
   const out = {};
 
   const date = p.get('date');
-  if (date && YMD_RE.test(date) && !Number.isNaN(Date.parse(date))) {
+  if (date && YMD_RE.test(date) && formatYMD(parseYMD(date)) === date) {
     const year = Number.parseInt(date.slice(0, 4), 10);
-    if (year >= 1990 && year <= 2100) {
+    if (year >= 2005 && year <= 2100) {
       out.date = date;
       out.season = year;
     }

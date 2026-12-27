@@ -13,7 +13,7 @@ An interactive ballpark map and schedule explorer showing where **MLB**, **Minor
 | Group | Leagues | Coverage | Source |
 | --- | --- | --- | --- |
 | **Pro Affiliated** | **MLB**, **AAA**, **AA**, **A+**, **A** | All 30 MLB orgs & full farm systems (`2005–Present`) | Live MLB Stats API |
-| **College** | **NCAA Division I (`D1`)** | 87 flagship ballparks (all SEC, ACC, Big 12, Big Ten + 24 top mid-majors), 300 schools | Daily GitHub Action (`data/2026_ncaa_d1.json`) |
+| **College** | **NCAA Division I (`D1`)** | 289 ballparks covering Division I programs | Daily GitHub Action (`data/<season>_ncaa_d1.json`) |
 | **International & Fall** | **Mexican League (`LMB`)**, **WBC**, **Arizona Fall League (`AFL`)** | 20 LMB parks across Mexico & Laredo TX, WBC venues worldwide, AFL parks | Live MLB Stats API |
 
 ---
@@ -29,7 +29,7 @@ An interactive ballpark map and schedule explorer showing where **MLB**, **Minor
 ### 📋 Schedule Table & Monthly Calendar Views
 - Switch between **Map**, **Table**, and **Calendar** right in the top toolbar.
 - **Table view:** Browse **1 day**, **7 days**, **14 days**, or the **Full Season** — grouped into collapsible **Day** and **League** sections with instant full-season search across teams, ballparks, cities/states, leagues, dates, and statuses. Click any row to jump straight to that ballpark on the map.
-- **Calendar view:** Monthly 7-day grid with quick month pills. Shows game counts & league badges across all active leagues, or automatically transforms into a color-coded **Home/Away pocket schedule** (opponent logo, score/time, doubleheaders) when focused on a single team. Click any day to view it on the map.
+- **Calendar view:** Monthly 7-day grid with quick month pills. Shows game counts & league badges across all active leagues, or automatically transforms into a color-coded **Home/Away pocket schedule** (opponent logo, score/time, doubleheaders) when focused on a single team. Click any day to open the Games List drawer for that date.
 
 ### ⏱️ Season Timeline & Travel Routes
 - Scrub any day of the season, jump to clickable holiday/milestone ticks (**Opening Day**, **Jackie Robinson Day**, **Memorial Day**, **July 4**, **All-Star Game**, **Labor Day**, **Postseason**), or run a **1x / 2x / 4x** timelapse.
@@ -88,7 +88,7 @@ npm start                                        # serve locally at http://local
 npm run build                                    # bundle src/ -> app.js (required after editing src/)
 npm run lint                                     # ESLint check
 npm test                                         # node --test test/*.test.js
-node scripts/fetch-ncaa-d1.mjs --season 2026     # refresh NCAA D1 schedule JSON
+node scripts/fetch-ncaa-d1.mjs --season "$(date -u +%Y)"     # refresh NCAA D1 schedule JSON
 ```
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) verifies `app.js` is up to date (`git diff --exit-code app.js`) and runs `npm run lint` + `npm test` on every push and PR.

@@ -6,7 +6,7 @@
 //
 // Bump CACHE_VERSION when changing the shell list. test/sw.test.js verifies the list matches.
 
-const CACHE_VERSION = 'v7';
+const CACHE_VERSION = 'v8';
 const SHELL_CACHE = `shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `runtime-${CACHE_VERSION}`;
 
@@ -21,6 +21,10 @@ const SHELL_FILES = [
   './assets/icons/icon.svg',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
+  './assets/icons/icon-maskable-512.png',
+  './assets/vendor/leaflet/images/marker-icon.png',
+  './assets/vendor/leaflet/images/marker-icon-2x.png',
+  './assets/vendor/leaflet/images/marker-shadow.png',
   './assets/fonts/inter-latin.woff2',
   './assets/fonts/jetbrains-mono-latin.woff2'
 ];
@@ -45,7 +49,7 @@ self.addEventListener('activate', event => {
   );
 });
 
-async function staleWhileRevalidate(request, cacheName) {
+async function staleWhileRevalidate(request, cacheName, event) {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request, { ignoreSearch: request.mode === 'navigate' });
   const network = fetch(request)
@@ -54,6 +58,7 @@ async function staleWhileRevalidate(request, cacheName) {
       return response;
     })
     .catch(() => null);
+  if (event) event.waitUntil(network.then(() => undefined));
   return cached || (await network) || Response.error();
 }
 
@@ -65,8 +70,10 @@ async function networkFirst(request, cacheName, fallbackKey = null) {
     const response = await fetch(request, { cache: 'no-cache' });
     if (response && response.ok) {
       cache.put(fallbackKey || request, response.clone());
+      return response;
     }
-    return response;
+    const cached = await cache.match(fallbackKey || request, { ignoreSearch: Boolean(fallbackKey) });
+    return cached || response;
   } catch {
     const cached = await cache.match(fallbackKey || request, { ignoreSearch: Boolean(fallbackKey) });
     return cached || Response.error();
@@ -95,11 +102,11 @@ self.addEventListener('fetch', event => {
       event.respondWith(networkFirst(request, RUNTIME_CACHE));
       return;
     }
-    event.respondWith(staleWhileRevalidate(request, SHELL_CACHE));
+    event.respondWith(staleWhileRevalidate(request, SHELL_CACHE, event));
     return;
   }
 
   if (RUNTIME_HOSTS.has(url.hostname)) {
-    event.respondWith(staleWhileRevalidate(request, RUNTIME_CACHE));
+    event.respondWith(staleWhileRevalidate(request, RUNTIME_CACHE, event));
   }
 });
